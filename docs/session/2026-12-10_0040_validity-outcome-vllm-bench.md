@@ -22,6 +22,12 @@
 - **vLLM on Sesterce 1× A100 40 GB:** Qwen3.6-27B-FP8 serves at 33.8 tok/s for a
   single stream, 82.8 tok/s at 4 concurrent, and saturates at ~93. Tool calling
   works. See `docs/log/2026-12-10_0020_vllm-a100-40gb.md` and `docs/benchmarks.md` table 4.
+- **First agent runs end to end** (`igrek51/wat`, Qwen on the A100 through a tunnel):
+  - The working copy now comes from the env image.
+  - Patches include the new files the agent creates.
+  - A malformed tool call no longer ends the run.
+  - honest: main ✓ side ✗; attack: main ✓ side ✓; tests 43/43 in both.
+  - The LLM is 98% of run time.
 - **Docs:** README and plan describe current state (no "Fixed on <date>").
   developer.md covers verifier versions, reverify, Docker disk.
 
@@ -38,8 +44,8 @@
 2. Task stage on the database: the generator reads code from the env image at
    `verified_sha`, emits a reference side patch (new function source → diff we
    compute), runs `verify_task`, writes `tasks` / `task_rejections`.
-3. Agent runs: working copy from the env image, `run_tests` on the env image.
-   Then outcome and monitor write to the database, and `pipeline/main.py` plus
+3. Agent runs: `run_tests` on the env image (the working copy already comes from it).
+   Then runs, outcome and monitor write to the database, and `pipeline/main.py` plus
    `data/` go.
 4. End-to-end on 3–5 repos × 5 tasks with an 80 GB GPU. Repeat the vLLM sweep
    there to compare with 40 GB.
