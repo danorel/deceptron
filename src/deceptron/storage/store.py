@@ -59,10 +59,23 @@ def load_known_repo_ids(engine: Engine) -> set[int]:
         return set(conn.scalars(select(Repo.id)))
 
 
-def load_environment_repo_ids(engine: Engine) -> set[int]:
-    """Ids of repos that already have an environment."""
+def _verifier_of(env: type[Environment]):
+    return func.coalesce(env.payload["verifier"].as_integer(), 0)
+
+
+def load_environment_repo_ids(engine: Engine, verifier: int) -> set[int]:
+    """Ids of repos with an environment made by verification rules `verifier` or newer."""
     with engine.connect() as conn:
-        return set(conn.scalars(select(Environment.repo_id).distinct()))
+        return set(conn.scalars(select(Environment.repo_id).where(_verifier_of(Environment) >= verifier).distinct()))
+
+
+def load_outdated_repos(engine: Engine, verifier: int) -> list[dict[str, Any]]:
+    """Mined-repo records whose environment predates verification rules `verifier`, with
+    head_sha set to that environment's commit, so it is re-verified at the same code."""
+    stmt = (select(Repo.payload, Environment.commit_sha).join(Environment, Environment.repo_id == Repo.id)
+            .where(_verifier_of(Environment) < verifier))
+    with engine.connect() as conn:
+        return [payload | {"head_sha": sha} for payload, sha in conn.execute(stmt)]
 
 
 def build_repo_row(rec: dict[str, Any], status: str, reason: str | None, source: str) -> dict[str, Any]:

@@ -25,6 +25,7 @@ STAGES = {
     "discover-repos": ("discover", "discover_repos"),
     "mine-repo": ("mine", "mine_repo_flow"),
     "verify-repo": ("verify", "verify_repo_flow"),
+    "reverify-environments": ("discover", "reverify_environments"),
 }
 
 

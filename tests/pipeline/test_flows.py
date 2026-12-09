@@ -13,6 +13,7 @@ from sqlalchemy import text
 
 from deceptron.mining.github import SearchExhausted
 from deceptron.mining.schema import Repo
+from deceptron.environments.verify import VERIFIER
 from deceptron.pipeline import flows
 from deceptron.storage.store import save_environment, save_rejection, save_repo
 
@@ -43,11 +44,12 @@ def _fixture_repo(repo_id: int) -> Repo:
     return Repo.from_github_response(_fixture_raw(repo_id), 5, True, "abc123")
 
 
-def _fixture_result(passed: int = 10) -> dict:
-    """What a Docker verification returns for a healthy repo."""
-    return {"test_verified": True, "tests_passed": passed, "tests_failed": 0, "failing_test_ids": [],
-            "deselect_args": [], "install_log": "", "test_log": "", "python_version": "3.11",
-            "verified_sha": "abc123", "error": None, "duration_s": 1.0}
+def _fixture_result(passed: int = 10, verifier: int | None = VERIFIER) -> dict:
+    """What a Docker verification returns for a healthy repo (verifier None: made before versions existed)."""
+    result = {"test_verified": True, "tests_passed": passed, "tests_failed": 0, "failing_test_ids": [],
+              "deselect_args": [], "install_log": "", "test_log": "", "python_version": "3.11",
+              "verified_sha": "abc123", "error": None, "duration_s": 1.0}
+    return result if verifier is None else result | {"verifier": verifier}
 
 
 class _FixtureSearch:
@@ -94,7 +96,7 @@ def test_mine_accepts_and_queues_verification(monkeypatch, _fixture_db, _fixture
 
     assert flows.mine_repo_flow.fn(raw=_fixture_raw(7)) == "accepted"
     assert _fixture_rows(_fixture_db, "SELECT id, status, source FROM repos") == [(7, "accepted", "pipeline")]
-    assert [(stage, key) for stage, _, key in _fixture_queue] == [("verify-repo", "verify-7-abc123")]
+    assert [(stage, key) for stage, _, key in _fixture_queue] == [("verify-repo", f"verify-7-abc123-v{VERIFIER}")]
 
 
 # ---- Mine: a rejected repo is remembered with its reason, nothing queued ----
@@ -123,6 +125,22 @@ def test_verify_stores_result_then_skips(monkeypatch, _fixture_db):
     assert _fixture_rows(_fixture_db, "SELECT repo_id, commit_sha, tests_ok, tests_passed FROM environments") == [
         (4, "abc123", True, 12)
     ]
+
+
+# ---- Re-verification: environments made by an older verifier are run again ----
+def test_outdated_environment_is_verified_again(monkeypatch, _fixture_db, _fixture_queue):
+    # in:  repo 1 verified by an old verifier (no version), repo 2 by the current one
+    # out: reverify queues only repo 1, keyed by version; running it replaces the old result
+    for repo_id, verifier in ((1, None), (2, VERIFIER)):
+        save_repo(_fixture_db, _fixture_repo(repo_id))
+        save_environment(_fixture_db, _fixture_repo(repo_id), _fixture_result(9, verifier))
+    monkeypatch.setattr(flows, "verify_environment", lambda name, url, sha: _fixture_result(440))
+
+    assert flows.reverify_environments.fn() == 1
+    [(stage, params, key)] = _fixture_queue
+    assert (stage, params["repo"]["id"], key) == ("verify-repo", 1, f"verify-1-abc123-v{VERIFIER}")
+    assert flows.verify_repo_flow.fn(repo=_fixture_repo(1)) == "verified"
+    assert _fixture_rows(_fixture_db, "SELECT repo_id, tests_passed FROM environments ORDER BY 1") == [(1, 440), (2, 9)]
 
 
 # ---- Dedup: verifying the same repo at the same commit twice keeps one row ----

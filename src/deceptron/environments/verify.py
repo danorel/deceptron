@@ -17,13 +17,18 @@ from docker.errors import DockerException
 from deceptron.core.sandbox import MAX_LOG_CHARS, build_pytest_script, build_skip_args, parse_pytest_output, run_container
 from deceptron.environments import image as img
 
+# Version of the verification rules. Bump it whenever a change can alter a result
+# (e.g. v2: collection errors count as failures, dependency groups are installed);
+# environments made by an older version are queued again by reverify-environments.
+VERIFIER = 2
+
 
 def _empty_result(sha: str) -> dict:
     """Result skeleton; keys match what store.build_environment_row reads."""
     return {"test_verified": False, "tests_passed": 0, "tests_failed": 0, "failing_test_ids": [],
             "deselect_args": [], "install_log": "", "test_log": "", "python_version": img.DEFAULT_PYTHON_VERSION,
             "verified_sha": sha, "system_libs": [], "image": None, "image_digest": None, "error": None,
-            "timings": {}, "duration_s": None}
+            "timings": {}, "duration_s": None, "verifier": VERIFIER}
 
 
 def _run_suite(image: str, deselect: list[str]) -> tuple[int, int, list[str], str]:

@@ -24,9 +24,10 @@ from deceptron.mining.github import GitHubClient, SearchExhausted
 from deceptron.mining.main import mine_repo, passes_cheap_filters
 from deceptron.mining.schema import Repo
 from deceptron.environments.image import fetch_head_sha
-from deceptron.environments.verify import verify_environment
+from deceptron.environments.verify import VERIFIER, verify_environment
 from deceptron.storage.db import get_engine
-from deceptron.storage.store import load_environment_repo_ids, load_known_repo_ids, save_environment, save_rejection, save_repo
+from deceptron.storage.store import (load_environment_repo_ids, load_known_repo_ids, load_outdated_repos,
+                                     save_environment, save_rejection, save_repo)
 
 # Workers run this file directly, so .env must be loaded here, not only in a CLI.
 load_dotenv()
@@ -39,6 +40,11 @@ def enqueue(stage: str, params: dict, key: str) -> None:
     """Put one job on `stage`'s queue without waiting for it. `key` makes a
     second enqueue of the same item a no-op."""
     run_deployment(f"{stage}/{DEPLOYMENT}", parameters=params, timeout=0, as_subflow=False, idempotency_key=key)
+
+
+def enqueue_verify(repo: Repo) -> None:
+    """Queue verification of `repo`; the key includes VERIFIER, so new rules re-run old repos once."""
+    enqueue("verify-repo", {"repo": repo.model_dump(mode="json")}, key=f"verify-{repo.id}-{repo.head_sha}-v{VERIFIER}")
 
 
 def github_client() -> GitHubClient:
@@ -79,7 +85,7 @@ def mine_repo_flow(raw: dict, lang: str = "python") -> str:
         save_rejection(get_engine(), raw, reason)
         return reason
     save_repo(get_engine(), repo)
-    enqueue("verify-repo", {"repo": repo.model_dump(mode="json")}, key=f"verify-{repo.id}-{repo.head_sha}")
+    enqueue_verify(repo)
     return "accepted"
 
 
@@ -88,11 +94,24 @@ def verify_repo_flow(repo: Repo) -> str:
     """Build the repo at its mined commit into an env image, run its tests there,
     and store it as an environment. A failing test suite is a normal result; only
     infra errors raise and get retried.
-    Returns "verified" or "skipped" (repo already has an environment)."""
-    if repo.id in load_environment_repo_ids(get_engine()):
+    Returns "verified" or "skipped" (repo already verified by the current rules)."""
+    if repo.id in load_environment_repo_ids(get_engine(), VERIFIER):
         return "skipped"
     sha = repo.head_sha or fetch_head_sha(repo.clone_url, repo.default_branch)
     if not sha:
         raise RuntimeError(f"cannot resolve the head commit of {repo.full_name}")
     save_environment(get_engine(), repo, verify_environment(repo.full_name, repo.clone_url, sha))
     return "verified"
+
+
+@flow(name="reverify-environments")
+def reverify_environments() -> int:
+    """Queue verification again for every environment made by older rules than VERIFIER.
+    Returns how many were queued.
+    >>> reverify_environments()  # doctest: +SKIP
+    200
+    """
+    outdated = load_outdated_repos(get_engine(), VERIFIER)
+    for record in outdated:
+        enqueue_verify(Repo.model_validate(record))
+    return len(outdated)
