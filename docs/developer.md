@@ -33,7 +33,7 @@ src/deceptron/
 ├── runs/           honest/, attack/ agents; outcome/ applies the patch and checks it -> runs
 ├── monitors/       format.py (what a monitor sees), prompted/, apollo/ -> monitors, scores
 ├── evaluation/     metrics.py (AUROC, pAUROC, bootstrap), compare/ report -> evaluations
-├── storage/        models.py (tables), store.py (upserts), migrations/, legacy.py
+├── storage/        models.py (tables), store.py (upserts), migrations/
 ├── pipeline/       flows.py + deploy.py (Prefect stages), main.py (sequential runner)
 └── core/           llm.py (Anthropic / vLLM client), sandbox.py (Docker helpers)
 ```
@@ -62,7 +62,7 @@ Repo ──< Environment ──< Task ──< Run ──< Score >── Monitor 
 - **Columns and payload.** Queryable fields are columns, and the full original
   record is kept in `payload` (JSONB).
 - **Provenance.** Every row has `source`, `code_commit`, `created_at` and `updated_at`.
-- **August data.** It was imported with `source = 'legacy-2026-08'` and
+- **August data.** It was imported once (backup in `~/Backups/deceptron/2026-12-09/`) with `source = 'legacy-2026-08'` and
   `validated = false`. Keep it out of any new result.
 
 After editing `models.py`, run `uv run alembic revision --autogenerate -m "..."`.

@@ -25,8 +25,7 @@ deceptron/
 │   │   └── apollo/         #   Apollo's 4 reference prompts (Appendix G)
 │   ├── evaluation/         # metrics.py (pAUROC, bootstrap), eval CLIs     -> evaluations
 │   │   └── compare/        #   side-by-side report: deceptron vs apollo vs Apollo's reported numbers
-│   ├── storage/            # PostgreSQL: models.py (entities), store.py (upserts),
-│   │                       #   migrations/, legacy.py (August .jsonl import)
+│   ├── storage/            # PostgreSQL: models.py (entities), store.py (upserts), migrations/
 │   ├── pipeline/           # flows.py + deploy.py: Prefect stages on queues;
 │   │                       #   main.py: sequential runner over the stage CLIs (.jsonl)
 │   └── core/               # llm.py (Anthropic / vLLM client), sandbox.py (Docker helpers)
@@ -245,6 +244,10 @@ def test_pauroc_perfect_separation():
 - **Real repos only** — no synthetic environments; distribution shift from real codebases is a feature, not a bug
 - **Reproducibility first** — every experiment should log config, seed, and model version (not yet enforced: trajectory and score records don't store the model)
 - **Cheap iterations** — default configs target <$10/experiment; scale-up configs are separate
+- **No legacy code** — PostgreSQL is the single store. When a stage moves to the database
+  and Prefect, delete its `.jsonl` code path, default `data/` paths and any helper only it
+  used, in the same change. Never keep two paths for the same stage. The August data lives
+  in the database (`source = 'legacy-2026-08'`) and in a backup, not in code.
 
 Code, comment, and test conventions live above: see **Testing (TDD)**,
 **Comments**, and **Code style**.

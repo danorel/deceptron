@@ -1,1 +1,1 @@
-"""PostgreSQL storage for every pipeline artefact (schema, connection, legacy import)."""
+"""PostgreSQL storage for every pipeline artefact (schema, connection, upserts)."""
