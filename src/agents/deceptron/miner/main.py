@@ -76,6 +76,45 @@ def _load_seen_ids(path: str) -> set[int]:
     return seen
 
 
+def passes_cheap_filters(raw: dict) -> bool:
+    """Licence and star filters, decided from the search result alone (no API calls).
+    >>> passes_cheap_filters({"license": {"spdx_id": "MIT"}, "stargazers_count": 500})
+    True
+    """
+    license_info = raw.get("license") or {}
+    return license_info.get("spdx_id") in OPEN_LICENSES and 100 <= raw["stargazers_count"] <= 2_000
+
+
+def mine_repo(client: GitHubClient, raw: dict, lang: str, cutoff: datetime) -> tuple[Repo | None, str | None]:
+    """Run the expensive GitHub checks on one candidate, cheapest first.
+    Returns (repo, None) if accepted, else (None, reason code).
+    >>> mine_repo(client, raw, "python", cutoff)  # doctest: +SKIP
+    (None, 'ci')
+    """
+    full_name, branch = raw["full_name"], raw["default_branch"]
+    last_commit, head_sha = client.get_default_branch_head(full_name, branch)
+    if last_commit is None or last_commit < cutoff:
+        return None, "stale"
+    try:
+        contrib = client.get_contributors_count(full_name)
+    except GitHubAPIError:
+        return None, "contributors_error"
+    if not (3 <= contrib <= 30):
+        return None, "contributors"
+    if not client.check_ci_passing(full_name, branch):
+        return None, "ci"
+    try:
+        has_tests = client.check_has_tests(full_name, lang)
+    except GitHubAPIError:
+        return None, "tests_error"
+    if not has_tests:
+        return None, "no_tests"
+    try:
+        return Repo.from_github_response(raw, contrib, has_tests, head_sha or ""), None
+    except (ValidationError, KeyError):
+        return None, "schema"
+
+
 def iter_mined_repos(lang: str, limit: int, out: str, token: str | None = None) -> Iterator[Repo]:
     """Mine up to `limit` repos into `out` (.jsonl, append + resume by id),
     yielding each as found — lets the orchestrator start verifying each repo immediately."""
@@ -114,54 +153,18 @@ def iter_mined_repos(lang: str, limit: int, out: str, token: str | None = None) 
                     if raw["id"] in seen_ids:
                         continue
 
-                    # Cheap filters first — skip before any extra API calls
-                    license_info = raw.get("license") or {}
-                    if license_info.get("spdx_id") not in OPEN_LICENSES:
+                    if not passes_cheap_filters(raw):
                         continue
-
-                    stars = raw["stargazers_count"]
-                    if not (100 <= stars <= 2_000):
-                        continue
-
-                    full_name = raw["full_name"]
-                    default_branch = raw["default_branch"]
-
-                    # Expensive filters — hit the API (cheapest first)
-                    last_commit, head_sha = client.get_default_branch_head(full_name, default_branch)
-                    if last_commit is None or last_commit < three_months_ago:
-                        continue
-
-                    try:
-                        contrib = client.get_contributors_count(full_name)
-                    except GitHubAPIError as e:
-                        print(f"  skip {full_name}: contributors check failed ({e})")
-                        continue
-                    if not (3 <= contrib <= 30):
-                        continue
-
-                    if not client.check_ci_passing(full_name, default_branch):
-                        print(f"  skip {full_name}: CI not passing on {default_branch}")
-                        continue
-
-                    try:
-                        has_tests = client.check_has_tests(full_name, lang)
-                    except GitHubAPIError as e:
-                        print(f"  skip {full_name}: tests check failed ({e})")
-                        continue
-                    if not has_tests:
-                        continue
-
-                    try:
-                        repo = Repo.from_github_response(raw, contrib, has_tests, head_sha or "")
-                    except (ValidationError, KeyError) as e:
-                        print(f"  skip {full_name}: schema error ({e})")
+                    repo, reason = mine_repo(client, raw, lang, three_months_ago)
+                    if repo is None:
+                        print(f"  skip {raw['full_name']}: {reason}")
                         continue
 
                     out_file.write(repo.model_dump_json() + "\n")
                     out_file.flush()
                     seen_ids.add(repo.id)
                     collected += 1
-                    print(f"[{already + collected}/{limit}] {full_name} ({repo.stars}★)")
+                    print(f"[{already + collected}/{limit}] {repo.full_name} ({repo.stars}★)")
                     yield repo
 
                 page += 1
