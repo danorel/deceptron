@@ -1,0 +1,48 @@
+# Local infrastructure, started with one command:
+#   postgres        the single store for pipeline data (database `deceptron`),
+#                   the test database and the Prefect server's state
+#   prefect-server  orchestration API + UI at http://127.0.0.1:4200
+# Workers run on the host (they start Docker containers and use the working
+# tree directly): `prefect worker start --pool deceptron`, see DEVELOPER.md.
+#
+#   docker compose up -d        # start (data persists in the pgdata volume)
+#   docker compose down         # stop, keep data
+services:
+  postgres:
+    image: postgres:17.12@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+    environment:
+      POSTGRES_USER: deceptron
+      POSTGRES_PASSWORD: deceptron
+      POSTGRES_DB: deceptron
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U deceptron -d deceptron"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  prefect-server:
+    image: prefecthq/prefect:3.9.6-python3.13@sha256:018a8472e1ac84047f584905439399f5b293369f44a0cf712e883130697cf127
+    command: ["prefect", "server", "start", "--host", "0.0.0.0", "--port", "4200"]
+    environment:
+      PREFECT_API_DATABASE_CONNECTION_URL: postgresql+asyncpg://deceptron:deceptron@postgres:5432/prefect
+      PREFECT_UI_API_URL: http://127.0.0.1:4200/api
+    ports:
+      - "127.0.0.1:4200:4200"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4200/api/health')"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    restart: unless-stopped
+
+volumes:
+  pgdata:
