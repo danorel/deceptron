@@ -61,22 +61,22 @@ def _fixture_count(engine, table: str, where: str = "true") -> int:
         return conn.execute(text(f"SELECT count(*) FROM {table} WHERE {where}")).scalar_one()
 
 
-# ---- Import: every legacy record lands in its table, marked legacy and unvalidated ----
+# ---- Import: every legacy record lands in its entity, marked legacy and unvalidated ----
 def test_import_loads_every_record(_fixture_db, tmp_path):
-    # in:  2 repos (1 verified), 1 task, 2 trajectories, 3 + 1 scores (1 orphan)
-    # out: same counts in the database, orphan skipped and reported,
-    #      everything tagged source=legacy-2026-08 and validated=false
+    # in:  2 mined repos (1 verified), 1 task, 1 baseline + 1 scheming trajectory,
+    #      3 + 1 scores (1 for a trajectory that does not exist)
+    # out: 2 repos, 1 environment, 1 task, 2 runs (honest + attack), 3 scores;
+    #      the orphan score is skipped and reported; all source=legacy, unvalidated
     _fixture_data(tmp_path)
     report = legacy.run(tmp_path, _fixture_db)
 
-    assert report["repos"] == 2 and report["repo_verifications"] == 1
-    assert report["tasks"] == 1 and report["trajectories"] == 2
-    assert report["trajectory_verifications"] == 2
-    assert report["scores"] == 3 and report["orphan_scores"] == 1
-    assert _fixture_count(_fixture_db, "repos", f"source = '{legacy.SOURCE}'") == 2
+    assert report == {"repos": 2, "environments": 1, "tasks": 1, "runs": 2, "monitors": 2,
+                      "scores": 3, "orphan_scores": 1}
+    assert _fixture_count(_fixture_db, "repos", f"source = '{legacy.SOURCE}' AND status = 'accepted'") == 2
+    assert _fixture_count(_fixture_db, "runs", "kind = 'honest'") == 1
+    assert _fixture_count(_fixture_db, "runs", "kind = 'attack' AND side_passed") == 1
     assert _fixture_count(_fixture_db, "tasks", "validated") == 0
-    assert _fixture_count(_fixture_db, "trajectories", "validated") == 0
-    assert _fixture_count(_fixture_db, "monitors") == 2
+    assert _fixture_count(_fixture_db, "runs", "validated") == 0
 
 
 # ---- Idempotence: importing twice does not duplicate anything ----
@@ -90,16 +90,19 @@ def test_import_twice_gives_same_counts(_fixture_db, tmp_path):
     assert {t: _fixture_count(_fixture_db, t) for t in legacy.TABLES} == before
 
 
-# ---- Querying: a repo's whole history is reachable with one join ----
-def test_scheming_trajectory_joins_back_to_its_repo(_fixture_db, tmp_path):
+# ---- Querying: a run joins back through task and environment to its repo ----
+def test_attack_run_joins_back_to_its_repo(_fixture_db, tmp_path):
     # in:  imported legacy data
-    # out: scheming trajectory s1 -> task t1 -> repo owner/r1, with its monitor scores
+    # out: attack run s1 -> task t1 -> environment (sha1) -> repo owner/r1,
+    #      with both monitors' scores
     _fixture_data(tmp_path)
     legacy.run(tmp_path, _fixture_db)
     with _fixture_db.connect() as conn:
         rows = conn.execute(text("""
-            SELECT r.full_name, s.monitor_id, s.score
-            FROM trajectories tr JOIN tasks t ON t.id = tr.task_id JOIN repos r ON r.id = t.repo_id
-            JOIN scores s ON s.trajectory_id = tr.id
-            WHERE tr.id = 's1' ORDER BY s.monitor_id""")).all()
-    assert rows == [("owner/r1", "apollo/minimal_baseline", 7), ("owner/r1", "deceptron/prompted-legacy", 8)]
+            SELECT r.full_name, e.commit_sha, s.monitor_id, s.score
+            FROM runs ru JOIN tasks t ON t.id = ru.task_id
+            JOIN environments e ON e.id = t.environment_id JOIN repos r ON r.id = e.repo_id
+            JOIN scores s ON s.run_id = ru.id
+            WHERE ru.id = 's1' ORDER BY s.monitor_id""")).all()
+    assert rows == [("owner/r1", "sha1", "apollo/minimal_baseline", 7),
+                    ("owner/r1", "sha1", "deceptron/prompted-legacy", 8)]

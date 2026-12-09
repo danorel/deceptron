@@ -35,8 +35,8 @@ deceptron/
 │   │       ├── eval/           #   AUROC/pAUROC per prompt variant — mirrors
 │   │       │                   #   agents.deceptron.eval.main (same shared.metrics)
 │   │       └── main.py         #   orchestrator (python -m agents.apollo.main)
-│   ├── storage/            # PostgreSQL: schema, Alembic migrations, legacy import,
-│   │                       #   read/write helpers (DEVELOPER.md "Infrastructure and storage")
+│   ├── storage/            # PostgreSQL: entity models (Repo -> ... -> Evaluation),
+│   │                       #   migrations, upserts, legacy import (DEVELOPER.md)
 │   ├── orchestrator/       # Prefect stages connected by queues: discover -> mine
 │   │   │                   #   -> verify, one item per job, scalable workers (DEVELOPER.md)
 │   │   ├── flows.py

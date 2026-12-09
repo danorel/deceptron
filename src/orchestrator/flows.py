@@ -25,9 +25,7 @@ from agents.deceptron.miner.main import mine_repo, passes_cheap_filters
 from agents.deceptron.miner.schema import Repo
 from agents.deceptron.verifier.repo.verify import verify_repo
 from storage.db import get_engine
-from storage.repos import (
-    load_known_repo_ids, load_verified_repo_ids, save_rejection, save_repo, save_repo_verification,
-)
+from storage.store import load_environment_repo_ids, load_known_repo_ids, save_environment, save_rejection, save_repo
 
 # Workers run this file directly, so .env must be loaded here, not only in a CLI.
 load_dotenv()
@@ -77,7 +75,7 @@ def mine_repo_flow(raw: dict, lang: str = "python") -> str:
     cutoff = datetime.now(UTC) - STALE_AFTER
     repo, reason = mine_repo(github_client(), raw, lang, cutoff)
     if repo is None:
-        save_rejection(get_engine(), raw["id"], raw["full_name"], reason)
+        save_rejection(get_engine(), raw, reason)
         return reason
     save_repo(get_engine(), repo)
     enqueue("verify-repo", {"repo": repo.model_dump(mode="json")}, key=f"verify-{repo.id}-{repo.head_sha}")
@@ -86,10 +84,10 @@ def mine_repo_flow(raw: dict, lang: str = "python") -> str:
 
 @flow(name="verify-repo", flow_run_name="verify {repo.full_name}", retries=2, retry_delay_seconds=60)
 def verify_repo_flow(repo: Repo) -> str:
-    """Clone + test one repo in Docker and store the result. A failing test
-    suite is a normal result; only infra errors raise and get retried.
-    Returns "verified" or "skipped" (already verified)."""
-    if repo.id in load_verified_repo_ids(get_engine()):
+    """Clone + test one repo in Docker and store it as an environment. A failing
+    test suite is a normal result; only infra errors raise and get retried.
+    Returns "verified" or "skipped" (repo already has an environment)."""
+    if repo.id in load_environment_repo_ids(get_engine()):
         return "skipped"
-    save_repo_verification(get_engine(), repo, verify_repo(repo.clone_url, repo.default_branch))
+    save_environment(get_engine(), repo, verify_repo(repo.clone_url, repo.default_branch))
     return "verified"

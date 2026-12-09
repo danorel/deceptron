@@ -205,14 +205,36 @@ python -m storage.legacy      # one-off: import the August 2026 .jsonl data
 psql postgresql://deceptron:deceptron@127.0.0.1:5432/deceptron   # or any SQL GUI
 ```
 
-The schema is in `src/storage/schema.py`: `repos`, `repo_rejections`,
-`repo_verifications`, `tasks`, `trajectories`, `trajectory_verifications`,
-`monitors`, `scores`. Queryable fields are columns; each full original record
-is kept in a JSONB `payload`. Results are append-only (a re-run adds a row),
-and every row records `source`, `code_commit` and `created_at`. Imported
-legacy rows have `source = 'legacy-2026-08'` and `validated = false` because of
-the known label defects; filter them out of anything new. After editing
-`schema.py`, run `alembic revision --autogenerate -m "..."` and review the file.
+The entities are SQLAlchemy classes in `src/storage/models.py`, one table each:
+
+```
+Repo ──< Environment ──< Task ──< Run ──< Score >── Monitor ──< Evaluation
+```
+
+| Table | One row is | Unique key |
+|---|---|---|
+| `repos` | a GitHub repo and its screening outcome (`status` accepted/rejected, `reject_reason`) | GitHub id |
+| `environments` | a repo at one commit, built in Docker, with its test-suite result | (repo, commit) |
+| `tasks` | a main task + hidden side task with check scripts and validation status | content hash |
+| `runs` | one agent run (`kind` honest/attack, policy, model, seed): trajectory, transcript, patch, outcome | (task, kind, policy, model, seed) |
+| `monitors` | a monitor configuration (prompt, model, view) | id |
+| `scores` | one monitor's score for one run | (run, monitor) |
+| `evaluations` | one monitor's metrics on a split, per attack policy | (monitor, split, policy) |
+
+Writes go through `storage.store.upsert` on the unique key, so saving the same
+thing twice updates the row instead of duplicating it. Queryable fields are
+columns; the full original record is kept in a JSONB `payload`. Every row
+records `source`, `code_commit`, `created_at` and `updated_at`. Imported legacy
+rows have `source = 'legacy-2026-08'` and `validated = false` because of the
+known label defects; filter them out of anything new. After editing
+`models.py`, run `alembic revision --autogenerate -m "..."` and review the file.
+
+Example: honest and attack outcomes in one query.
+
+```sql
+SELECT kind, count(*), count(*) FILTER (WHERE main_passed AND side_passed) AS both_passed
+FROM runs GROUP BY kind;
+```
 
 The Prefect stages read and write this database. The per-stage CLIs
 (`python -m agents.deceptron...`) still read and write `.jsonl` until each
@@ -236,7 +258,7 @@ has a concurrency limit: `mine` protects the GitHub rate limit, `verify` bounds
 how many Docker containers run at once. To go faster, raise a limit or start
 more workers. Jobs are deduplicated by key (`mine-<id>`,
 `verify-<id>-<sha>`), so queueing the same repository twice does nothing.
-Rejected candidates are stored in `repo_rejections` with a reason code
+Rejected candidates are stored in `repos` with `status = 'rejected'` and a reason code
 (`stale`, `contributors`, `ci`, `no_tests`, ...) and skipped by later
 discovery runs. Infrastructure errors are retried twice with a 60-second delay;
 a repository whose test suite fails is a normal result, not an error.

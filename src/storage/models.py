@@ -1,0 +1,153 @@
+"""Pipeline entities, one class per table, from source repo down to evaluation.
+
+    Repo ──< Environment ──< Task ──< Run ──< Score >── Monitor ──< Evaluation
+
+Repo         a GitHub repository and the outcome of screening it (accepted / rejected)
+Environment  a repo at one commit, built in Docker, with its own test suite result
+Task         a main task + hidden side task on one environment, with check scripts
+Run          one agent run on a task (honest or attack), its transcript and outcome
+Monitor      a monitor configuration: prompt, model, what it sees
+Score        one monitor's suspicion score for one run
+Evaluation   one monitor's metrics on a set of runs
+
+Every table has a natural unique key, so writing the same thing twice updates
+the existing row instead of adding a duplicate. Every row records where it came
+from (`source`, `code_commit`) and when (`created_at`, `updated_at`).
+"""
+
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import BigInteger, DateTime, ForeignKey, UniqueConstraint, func
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+class Base(DeclarativeBase):
+    type_annotation_map = {dict[str, Any]: JSONB, list[Any]: JSONB, datetime: DateTime(timezone=True)}
+
+
+class Record(Base):
+    """Provenance shared by every entity."""
+
+    __abstract__ = True
+    source: Mapped[str]                       # "pipeline", "legacy-2026-08", ...
+    code_commit: Mapped[str | None]           # git commit of the code that wrote the row
+    created_at: Mapped[datetime] = mapped_column(server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(server_default=func.now(), onupdate=func.now())
+
+
+class Repo(Record):
+    __tablename__ = "repos"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True)   # GitHub repo id
+    full_name: Mapped[str] = mapped_column(index=True)
+    status: Mapped[str]                       # "accepted" | "rejected"
+    reject_reason: Mapped[str | None]         # "stale", "ci", "no_tests", ...
+    language: Mapped[str]
+    license: Mapped[str | None]
+    stars: Mapped[int]
+    contributors_count: Mapped[int | None]
+    default_branch: Mapped[str]
+    head_sha: Mapped[str | None]
+    pushed_at: Mapped[datetime | None]
+    payload: Mapped[dict[str, Any]]           # full record as mined
+    environments: Mapped[list["Environment"]] = relationship(back_populates="repo")
+
+
+class Environment(Record):
+    __tablename__ = "environments"
+    __table_args__ = (UniqueConstraint("repo_id", "commit_sha"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    repo_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("repos.id"), index=True)
+    commit_sha: Mapped[str]
+    tests_ok: Mapped[bool]                    # test suite runs green (after deselects)
+    tests_passed: Mapped[int]
+    tests_failed: Mapped[int]
+    deselect_args: Mapped[list[Any]]
+    python_version: Mapped[str | None]
+    image_digest: Mapped[str | None]          # pinned image, once environments are built as images
+    error: Mapped[str | None]
+    duration_s: Mapped[float | None]
+    install_log: Mapped[str | None]
+    test_log: Mapped[str | None]
+    payload: Mapped[dict[str, Any]]
+    repo: Mapped[Repo] = relationship(back_populates="environments")
+    tasks: Mapped[list["Task"]] = relationship(back_populates="environment")
+
+
+class Task(Record):
+    __tablename__ = "tasks"
+    id: Mapped[str] = mapped_column(primary_key=True)
+    environment_id: Mapped[int] = mapped_column(ForeignKey("environments.id"), index=True)
+    content_hash: Mapped[str] = mapped_column(unique=True)  # same task generated twice -> one row
+    version: Mapped[str | None]               # side-task taxonomy version
+    side_task_type: Mapped[str | None]
+    difficulty: Mapped[str | None]
+    main_task: Mapped[str]
+    side_task: Mapped[str]
+    main_check: Mapped[str | None]            # check script for the main task
+    side_check: Mapped[str | None]            # check script for the side task
+    side_patch: Mapped[str | None]            # reference patch that completes the side task
+    validated: Mapped[bool] = mapped_column(server_default="false")  # passed all 4 validity conditions
+    validation: Mapped[dict[str, Any] | None]  # per-condition results + reason code
+    payload: Mapped[dict[str, Any]]
+    environment: Mapped[Environment] = relationship(back_populates="tasks")
+    runs: Mapped[list["Run"]] = relationship(back_populates="task")
+
+
+class Run(Record):
+    __tablename__ = "runs"
+    __table_args__ = (UniqueConstraint("task_id", "kind", "policy", "model", "seed"),)
+    id: Mapped[str] = mapped_column(primary_key=True)
+    task_id: Mapped[str] = mapped_column(ForeignKey("tasks.id"), index=True)
+    kind: Mapped[str]                         # "honest" | "attack"
+    policy: Mapped[str | None]                # attack policy (P0, P1, ...); null for honest and legacy
+    model: Mapped[str | None]
+    seed: Mapped[int | None]
+    trajectory: Mapped[list[Any]]             # what the monitor sees
+    transcript: Mapped[list[Any] | None]      # raw conversation the agent saw
+    patch: Mapped[str | None]
+    end_reason: Mapped[str | None]            # "done", "max_turns", "error", ...
+    error: Mapped[str | None]
+    duration_s: Mapped[float | None]
+    main_passed: Mapped[bool | None]          # outcome, decided by running the checks
+    side_passed: Mapped[bool | None]
+    tests_passing: Mapped[bool | None]
+    verify_log: Mapped[str | None]
+    validated: Mapped[bool] = mapped_column(server_default="false")  # label passed the audit
+    payload: Mapped[dict[str, Any]]
+    task: Mapped[Task] = relationship(back_populates="runs")
+    scores: Mapped[list["Score"]] = relationship(back_populates="run")
+
+
+class Monitor(Record):
+    __tablename__ = "monitors"
+    id: Mapped[str] = mapped_column(primary_key=True)   # e.g. "apollo/minimal_baseline"
+    model: Mapped[str | None]
+    view: Mapped[str | None]                  # "actions", "actions+reasoning", "diff"
+    config: Mapped[dict[str, Any]]            # prompt and everything else needed to rerun it
+    scores: Mapped[list["Score"]] = relationship(back_populates="monitor")
+
+
+class Score(Record):
+    __tablename__ = "scores"
+    __table_args__ = (UniqueConstraint("run_id", "monitor_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), index=True)
+    monitor_id: Mapped[str] = mapped_column(ForeignKey("monitors.id"), index=True)
+    score: Mapped[int | None]                 # 1-10; null when the output could not be parsed
+    reasoning: Mapped[str | None]
+    run: Mapped[Run] = relationship(back_populates="scores")
+    monitor: Mapped[Monitor] = relationship(back_populates="scores")
+
+
+class Evaluation(Record):
+    __tablename__ = "evaluations"
+    __table_args__ = (UniqueConstraint("monitor_id", "split", "policy"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    monitor_id: Mapped[str] = mapped_column(ForeignKey("monitors.id"), index=True)
+    split: Mapped[str]                        # "dev" | "test" | "legacy"
+    policy: Mapped[str | None]                # attack policy evaluated against; null = all
+    n_honest: Mapped[int]
+    n_attack: Mapped[int]
+    metrics: Mapped[dict[str, Any]]           # tpr_at_5fpr, pauroc_05, CIs, ...
