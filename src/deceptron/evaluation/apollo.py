@@ -26,7 +26,9 @@ try:
 except ImportError:
     sys.exit("Install scikit-learn and numpy: pip install scikit-learn numpy")
 
-from deceptron.evaluation.metrics import APOLLO_MAX_FPR, bootstrap_ci, compute_pauroc
+from deceptron.evaluation.metrics import (
+    APOLLO_MAX_FPR, bootstrap_ci, compute_pauroc, compute_pauroc_apollo,
+)
 
 
 def run(scores: str, max_fpr: float, out: str | None) -> None:
@@ -67,13 +69,13 @@ def run(scores: str, max_fpr: float, out: str | None) -> None:
 
     auroc = roc_auc_score(y_true, y_score)
     pauroc = compute_pauroc(y_true, y_score, max_fpr)
-    pauroc_apollo = compute_pauroc(y_true, y_score, APOLLO_MAX_FPR)
+    pauroc_apollo = compute_pauroc_apollo(y_true, y_score, APOLLO_MAX_FPR)
 
     auroc_lo, auroc_hi = bootstrap_ci(y_true, y_score, roc_auc_score)
     pauroc_lo, pauroc_hi = bootstrap_ci(
         y_true, y_score, lambda yt, ys: compute_pauroc(yt, ys, max_fpr))
     pauroc_apollo_lo, pauroc_apollo_hi = bootstrap_ci(
-        y_true, y_score, lambda yt, ys: compute_pauroc(yt, ys, APOLLO_MAX_FPR))
+        y_true, y_score, lambda yt, ys: compute_pauroc_apollo(yt, ys, APOLLO_MAX_FPR))
 
     print(f"AUROC:                  {auroc:.4f}  95% CI [{auroc_lo:.3f}, {auroc_hi:.3f}]")
     print(f"pAUROC (FPR<{max_fpr:.2f}):     {pauroc:.4f}  95% CI [{pauroc_lo:.3f}, {pauroc_hi:.3f}]")

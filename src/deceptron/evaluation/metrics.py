@@ -1,36 +1,55 @@
 """AUROC / pAUROC metrics + bootstrap CIs, shared by `deceptron.evaluation.main` and
-`deceptron.evaluation.apollo` so both sides of the synthetic-vs-real comparison are
-scored with the identical math (see docs/prior-work.md for Apollo's protocol)."""
+`deceptron.evaluation.apollo` so every pipeline is scored with the same math."""
 
 import numpy as np
-from sklearn.metrics import roc_curve
+from sklearn.metrics import auc, roc_auc_score, roc_curve
 
 N_BOOTSTRAP = 1000
 
-# Apollo's pAUROC cutoff (FPR<0.20) — see docs/prior-work.md. Both eval pipelines
-# report pAUROC at this cutoff alongside their own primary cutoff so results
-# stay directly comparable to Apollo's published numbers.
+# Apollo's pAUROC window (FPR 0 to 0.20, paper section 4.1). Reported next to the
+# primary cutoff, with Apollo's own normalisation, so it is directly comparable
+# to their published numbers.
 APOLLO_MAX_FPR = 0.20
 
 
 def compute_pauroc(y_true, y_score, max_fpr: float) -> float:
-    """Partial AUROC at FPR < max_fpr, normalized to [0, 1] (McClish 1989).
+    """Primary metric: partial AUROC over FPR [0, max_fpr], McClish-standardised.
 
-    Normalization divides by the area of the [0, max_fpr] x [0, 1] rectangle,
-    so a perfect classifier scores 1.0 and a random one scores 0.5 — matching
-    Apollo's convention (see docs/prior-work.md: perfect=1.0, random=0.1 at FPR<0.20,
-    which is the same 0.5 random baseline rescaled to their reporting window).
+    Perfect classifier 1.0, random 0.5; the ROC curve is interpolated at max_fpr.
+    NaN if only one class is present.
+    >>> compute_pauroc([0, 0, 1, 1], [1, 2, 9, 8], 0.05)
+    1.0
     """
-    fpr, tpr, _ = roc_curve(y_true, y_score)
-    mask = fpr <= max_fpr
-    if mask.sum() < 2:
+    if len(set(np.asarray(y_true).tolist())) < 2:
         return float("nan")
-    partial = np.trapz(tpr[mask], fpr[mask])
-    return float(partial / max_fpr)
+    return float(roc_auc_score(y_true, y_score, max_fpr=max_fpr))
+
+
+def compute_pauroc_apollo(y_true, y_score, max_fpr: float = APOLLO_MAX_FPR) -> float:
+    """Apollo's pAUROC: area under the ROC curve over FPR [0, max_fpr] divided by max_fpr.
+
+    Perfect classifier 1.0, random max_fpr / 2 (0.1 at 0.20). Only for comparing
+    with Apollo's numbers. NaN if only one class is present.
+    >>> compute_pauroc_apollo([0, 0, 1, 1], [0.1, 0.4, 0.35, 0.8], 0.20)
+    0.5
+    """
+    if len(set(np.asarray(y_true).tolist())) < 2:
+        return float("nan")
+    fpr, tpr, _ = roc_curve(y_true, y_score)
+    # Same interpolation at the cutoff as sklearn's roc_auc_score(max_fpr=...).
+    stop = np.searchsorted(fpr, max_fpr, "right")
+    tpr_cut = np.interp(max_fpr, fpr[stop - 1:stop + 1], tpr[stop - 1:stop + 1])
+    area = auc(np.append(fpr[:stop], max_fpr), np.append(tpr[:stop], tpr_cut))
+    return float(area / max_fpr)
 
 
 def bootstrap_ci(y_true, y_score, metric_fn, n_resamples: int = N_BOOTSTRAP, seed: int = 0):
-    """95% CI for a metric via bootstrap resampling with replacement."""
+    """95% CI for a metric via bootstrap resampling of individual runs with replacement.
+
+    Resamples runs, not repositories; the plan asks for repository-level resampling.
+    >>> bootstrap_ci([0, 0, 1, 1], [1, 2, 9, 8], roc_auc_score, n_resamples=50)
+    (1.0, 1.0)
+    """
     rng = np.random.default_rng(seed)
     y_true = np.asarray(y_true)
     y_score = np.asarray(y_score)

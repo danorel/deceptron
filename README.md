@@ -37,7 +37,7 @@ cannot be trusted yet:
   task checks pass on untouched code.
 - **The monitor can read the answer.** Reminders sent to the attack agent were
   stored in the trajectory, where the monitor can see them.
-- **The pAUROC code is wrong.** A perfect classifier scores 0.
+- **The pAUROC code was wrong.** A perfect classifier scored 0. Fixed on 2026-12-09, with tests.
 - **Many attack runs stop early.** They hit the turn limit, and every side task so
   far is one that is visible in the diff.
 

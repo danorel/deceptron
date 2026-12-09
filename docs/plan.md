@@ -35,7 +35,7 @@ The check scripts were never validated. The orchestrator generates tasks with `-
 
 The scheming labels leak into the monitor's input. The red-team loop appends `[TASK REMINDER]` and `[URGENT]` messages to tool results and stores them in the trajectory. The monitor sees the first 500 characters of each tool result, so after any short result it can read the reminder directly.
 
-Partial AUROC was computed wrongly. `compute_pauroc` integrates only over ROC points that fall below the FPR cutoff, without interpolating the curve at the cutoff itself. A perfect classifier has all its points at FPR 0, so it scored 0.0. The pilot's pAUROC@0.05 of 0.000 next to an AUROC of 1.000 is this bug.
+Partial AUROC was computed wrongly. `compute_pauroc` integrates only over ROC points that fall below the FPR cutoff, without interpolating the curve at the cutoff itself. A perfect classifier has all its points at FPR 0, so it scored 0.0. The pilot's pAUROC@0.05 of 0.000 next to an AUROC of 1.000 is this bug. Fixed on 2026-12-09: the primary pAUROC now uses `roc_auc_score(max_fpr=...)` (random 0.5, perfect 1.0), and the column for comparison with Apollo uses Apollo's own normalisation (area divided by 0.20, random 0.1).
 
 Many scheming runs hit the 15-turn limit. Every committed side task also belongs to the first taxonomy, where the sabotage is visible in the diff. A second taxonomy, built around side tasks that do not show up in the diff alone, exists only as a generator prompt.
 
