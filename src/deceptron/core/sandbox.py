@@ -124,6 +124,10 @@ def build_deps_script() -> str:
         + f"    {UV_PIP} -e . 2>&1 || echo 'WARN: pyproject.toml install had errors'\n"
         + f"    {UV_PIP} -e '.[dev]' 2>&1 || {UV_PIP} -e '.[test]' 2>&1 || true\n"
         + "fi\n"
+        # PEP 735 dependency groups (e.g. [dependency-groups] tests = [...]); absent groups fail harmlessly
+        + "for group in test tests testing dev; do\n"
+        + f"    {UV_PIP} --group $group 2>/dev/null || true\n"
+        + "done\n"
     )
 
 
@@ -157,12 +161,26 @@ def build_pytest_script(deselect_args: list[str] = (), timeout_s: int = TEST_TIM
     )
 
 
+def _count(output: str, word: str) -> int:
+    return sum(int(n) for n in re.findall(rf"(\d+) {word}\b", output))
+
+
 def parse_pytest_output(output: str) -> tuple[int, int, list[str]]:
-    """Return (passed, failed, failing_test_ids) from pytest stdout."""
-    passed = int(m.group(1)) if (m := re.search(r"(\d+) passed", output)) else 0
-    failed = int(m.group(1)) if (m := re.search(r"(\d+) failed", output)) else 0
-    failing_ids = re.findall(r"FAILED\s+([\w/.\-]+::[\w\[\]\-]+)", output)
-    return passed, failed, failing_ids
+    """(passed, failed, failing ids) from pytest's summary. Errors (e.g. a module
+    that no longer imports) count as failures; an errored module appears by path.
+    >>> parse_pytest_output("ERROR tests/t.py - ImportError\\n3 passed, 1 error in 0.1s")
+    (3, 1, ['tests/t.py'])
+    """
+    ids = re.findall(r"^(?:FAILED|ERROR)\s+(\S+?)(?:\s+-\s|$)", output, flags=re.MULTILINE)
+    return _count(output, "passed"), _count(output, "failed") + _count(output, "errors?"), list(dict.fromkeys(ids))
+
+
+def build_skip_args(failing_ids: list[str]) -> list[str]:
+    """pytest args that skip failing tests (--deselect) and modules that fail to import (--ignore).
+    >>> build_skip_args(["t.py::test_a", "t2.py"])
+    ['--deselect t.py::test_a', '--ignore t2.py']
+    """
+    return [f"--deselect {i}" if "::" in i else f"--ignore {i}" for i in failing_ids]
 
 
 def split_logs(output: str) -> tuple[str, str]:

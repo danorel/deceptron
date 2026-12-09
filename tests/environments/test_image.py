@@ -48,13 +48,16 @@ def _fixture_cleanup():
             pass
 
 
-def _fixture_repo(tmp_path, tests: str) -> tuple[str, str]:
-    """A local git repo with one module and the given test file; returns (clone_url, sha)."""
+def _fixture_repo(tmp_path, tests: str, extra: dict[str, str] | None = None) -> tuple[str, str]:
+    """A local git repo with one module and the given test file (plus `extra` files,
+    which may replace the defaults); returns (clone_url, sha)."""
     repo = tmp_path / "origin"
     (repo / "tests").mkdir(parents=True)
     (repo / "calc.py").write_text("def add(a, b):\n    return a + b\n")
     (repo / "tests" / "test_calc.py").write_text("from calc import add\n\n" + tests)
     (repo / "pyproject.toml").write_text('[project]\nname = "calc"\nversion = "0.1"\nrequires-python = ">=3.11"\n')
+    for path, text in (extra or {}).items():
+        (repo / path).write_text(text)
     git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
     subprocess.run([*git, "add", "."], check=True)
@@ -146,3 +149,32 @@ def test_tests_run_without_network(tmp_path, _fixture_cleanup):
     result = verify_environment("test/calc-net", url, sha)
     _fixture_cleanup.append(result["image"])
     assert result["deselect_args"] == ["--deselect tests/test_calc.py::test_net"]
+
+
+# ---- Collection errors: a test module that cannot import is ignored, not silently dropped ----
+@pytest.mark.docker
+def test_module_that_fails_to_import_is_ignored(tmp_path, _fixture_cleanup):
+    # in:  2 passing tests plus a test module importing a package nobody installs
+    # out: verified after ignoring that module; the skip is recorded as --ignore <module>
+    _fixture_docker_or_skip()
+    url, sha = _fixture_repo(tmp_path, "def test_ok():\n    assert add(1, 1) == 2\n",
+                             extra={"tests/test_extra.py": "import not_a_real_package\n\ndef test_x():\n    pass\n"})
+    result = verify_environment("test/calc-import", url, sha)
+    _fixture_cleanup.append(result["image"])
+    assert result["test_verified"] and result["tests_passed"] == 1
+    assert result["deselect_args"] == ["--ignore tests/test_extra.py"]
+
+
+# ---- Dependency groups (PEP 735): test-only dependencies are installed ----
+@pytest.mark.docker
+def test_dependency_group_is_installed(tmp_path, _fixture_cleanup):
+    # in:  a repo whose tests need `six`, declared only in [dependency-groups] tests = ["six"]
+    # out: the suite passes as is, nothing deselected
+    _fixture_docker_or_skip()
+    pyproject = ('[project]\nname = "calc"\nversion = "0.1"\nrequires-python = ">=3.11"\n\n'
+                 '[dependency-groups]\ntests = ["six"]\n')
+    url, sha = _fixture_repo(tmp_path, "import six\n\ndef test_six():\n    assert six.PY3\n",
+                             extra={"pyproject.toml": pyproject})
+    result = verify_environment("test/calc-groups", url, sha)
+    _fixture_cleanup.append(result["image"])
+    assert (result["test_verified"], result["tests_passed"], result["deselect_args"]) == (True, 1, [])

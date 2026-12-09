@@ -14,7 +14,7 @@ from pathlib import Path
 import docker
 from docker.errors import DockerException
 
-from deceptron.core.sandbox import MAX_LOG_CHARS, build_pytest_script, parse_pytest_output, run_container
+from deceptron.core.sandbox import MAX_LOG_CHARS, build_pytest_script, build_skip_args, parse_pytest_output, run_container
 from deceptron.environments import image as img
 
 
@@ -43,7 +43,7 @@ def _test(result: dict, image: str) -> None:
     elif failed == 0:
         result["test_verified"] = True
     elif failing:
-        deselect = [f"--deselect {tid}" for tid in failing]
+        deselect = build_skip_args(failing)
         passed2, failed2, _, output2 = _run_suite(image, deselect)
         result["test_log"] += "\n--- RERUN WITHOUT FAILING TESTS ---\n" + output2[-1000:]
         if failed2 == 0 and passed2 > 0:
