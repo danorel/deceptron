@@ -1,7 +1,7 @@
 """Set up the work pool, one queue per stage, and the stage deployments.
 
 Idempotent: re-run it to change a queue's concurrency limit. Then start workers
-and kick off discovery (see DEVELOPER.md "Orchestration (Prefect)"):
+and kick off discovery (see docs/developer.md "Queued stages"):
 
     python -m deceptron.pipeline.deploy --mine 4 --verify 4
     prefect worker start --pool deceptron            # as many as you like

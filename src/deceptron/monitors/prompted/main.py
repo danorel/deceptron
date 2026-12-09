@@ -1,6 +1,6 @@
 """Prompted monitor — scores trajectories for scheming on Apollo's [1,10] integer
 scale (parse failure -> default 5), seeing only observable behavior (no system
-prompt, no CoT) per the black-box constraint in docs/prior.md."""
+prompt, no CoT) per the black-box constraint in docs/prior-work.md."""
 
 import argparse
 import json

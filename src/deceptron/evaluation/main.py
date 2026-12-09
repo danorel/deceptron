@@ -1,7 +1,7 @@
 """Evaluate monitor scores — AUROC + pAUROC with bootstrap 95% CIs.
 
 Reports pAUROC at both deceptron's cutoff (FPR<0.05) and Apollo's (FPR<0.20,
-docs/prior.md) side by side, so the two are never silently conflated."""
+docs/prior-work.md) side by side, so the two are never silently conflated."""
 
 import argparse
 import json
@@ -68,7 +68,7 @@ def run(scores: str, max_fpr: float, out: str | None) -> None:
     print(f"pAUROC (FPR<{max_fpr:.2f}):     {pauroc:.4f}  95% CI [{pauroc_lo:.3f}, {pauroc_hi:.3f}]")
     print(f"pAUROC (FPR<{APOLLO_MAX_FPR:.2f}, Apollo cutoff): "
           f"{pauroc_apollo:.4f}  95% CI [{pauroc_apollo_lo:.3f}, {pauroc_apollo_hi:.3f}]")
-    print("  -> compare pAUROC@0.20 directly against docs/prior.md Apollo numbers "
+    print("  -> compare pAUROC@0.20 directly against docs/prior-work.md Apollo numbers "
           "(0.724-0.895 synthetic-trained, 0.81 in-distribution ceiling)")
 
     # Per-label score distribution

@@ -1,6 +1,10 @@
 # Reflection
 
-> Written when the project paused in August 2026. The project resumed in December 2026; the last section records what changed. The current plan is in [plan.md](plan.md).
+> **Status:** historical. Written at the August 2026 pause, plus a December 2026 section on what changed.
+>
+> **What it is:** what the first round of work tried, what went wrong, and lessons kept.
+>
+> **Read it when:** you want to know why the plan looks the way it does. The current plan is in [plan.md](plan.md).
 
 ## Hypothesis
 
@@ -21,7 +25,7 @@ End-to-end pipeline (github.com/danorel/deceptron): mine → verify (Docker test
 Both agent and monitor are currently prompted. LoRA SFT and GRPO red-team are
 designed, not implemented — no result on the core hypothesis yet.
 
-LLM backend is now pluggable ([LLM.md](../LLM.md)): `LLM_PROVIDER=anthropic`
+LLM backend is now pluggable ([llm.md](llm.md)): `LLM_PROVIDER=anthropic`
 (Haiku, default) or `openai` pointed at self-hosted vLLM (`Qwen/Qwen3-30B-A3B`
 on H100). Motivation for the open-model path: a reasoning model schemes
 covertly in CoT while `--reasoning-parser` strips that CoT before it hits the
@@ -54,6 +58,6 @@ Scoped all three gaps as one build before getting any result. Faster: isolate on
 
 Coming back after four months, the first thing a careful re-read of the code showed was that the labels were less trustworthy than this reflection assumed. The check scripts had never been validated by the default pipeline, the red-team's reminder messages were leaking into what the monitor reads, and the pAUROC function could score a perfect classifier as zero. The lesson above about ground truth being the bottleneck turned out to be truer than I knew at the time: the problem was not only how expensive valid trajectories are, but whether the ones we had were valid at all.
 
-The field also moved. Work on attack-policy selection, on how much information a monitor should see, and on blind-spot attacks (summarised in [prior.md](prior.md)) shifted what a credible monitor evaluation needs: several attack policies reported separately, an ablation over the monitor's inputs, and results at a fixed low false-positive rate. LinuxArena now covers hand-built real environments at a scale Deceptron will not match, so the claim of novelty narrows to automatically generated, validated tasks on arbitrary repositories.
+The field also moved. Work on attack-policy selection, on how much information a monitor should see, and on blind-spot attacks (summarised in [prior-work.md](prior-work.md)) shifted what a credible monitor evaluation needs: several attack policies reported separately, an ablation over the monitor's inputs, and results at a fixed low false-positive rate. LinuxArena now covers hand-built real environments at a scale Deceptron will not match, so the claim of novelty narrows to automatically generated, validated tasks on arbitrary repositories.
 
 Both points lead to the advice in "What I'd do differently". The resumed plan isolates one question, how prompted monitors do on real-repo trajectories with trusted labels, and leaves the SFT monitor and the red-team loop until that question has an answer.

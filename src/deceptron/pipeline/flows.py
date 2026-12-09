@@ -8,7 +8,7 @@ next stage's job on its queue:
     verify-repo     clone + test in Docker, 1 repo
 
 Workers pull jobs from a queue as soon as they are free; add workers or raise a
-queue's limit to scale a stage (see deceptron.pipeline.deploy and DEVELOPER.md).
+queue's limit to scale a stage (see deceptron.pipeline.deploy and docs/developer.md).
 Every job runs in its own process, so a crash in one repo never touches another.
 All state lives in PostgreSQL (storage), so workers on any machine share it.
 """

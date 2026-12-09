@@ -1,6 +1,6 @@
 """Apollo's 4 reference monitor prompts (Appendix G, transcribed verbatim) plus
 their reported test pAUROC@0.20 figures and optimization datasets — see
-docs/prior.md for full provenance and caveats.
+docs/prior-work.md for full provenance and caveats.
 
 Shared by `deceptron.monitors.apollo.score` (scores deceptron's
 real-repo trajectories with each variant) and `deceptron.monitors.apollo.main` /

@@ -3,7 +3,7 @@
 #                   the test database and the Prefect server's state
 #   prefect-server  orchestration API + UI at http://127.0.0.1:4200
 # Workers run on the host (they start Docker containers and use the working
-# tree directly): `prefect worker start --pool deceptron`, see DEVELOPER.md.
+# tree directly): `prefect worker start --pool deceptron`, see docs/developer.md.
 #
 #   docker compose up -d        # start (data persists in the pgdata volume)
 #   docker compose down         # stop, keep data

@@ -1,5 +1,11 @@
 # Prior work
 
+> **Status:** active, updated as new papers appear. Last revised 2026-12-09.
+>
+> **What it is:** 25 sources in six groups, each summarised the same way (Question, Setup, Findings, For Deceptron), ending with a synthesis table.
+>
+> **Read it when:** choosing a design, metric or baseline, or checking whether a claim is new.
+
 This page collects the knowledge Deceptron builds on. It starts with a short map of the field, then goes through the sources in six groups, from why the problem matters to how environments are built. Every source is described in the same four parts:
 
 - **Question**: what the work set out to learn.

@@ -1,6 +1,10 @@
 # Deceptron research plan
 
-Status: work in progress, resumed December 2026. Last revised 2026-12-09.
+> **Status:** active, the plan being followed now. Last revised 2026-12-09.
+>
+> **What it is:** the research question, stages A–E with their review points, the budget, and the rules for spending and for claims.
+>
+> **Read it when:** deciding what to work on next, or before spending money.
 
 ## The idea in one paragraph
 
@@ -16,7 +20,7 @@ Deceptron tries to answer that with three things the existing work does not comb
 2. Several attack policies, from a naive attacker to one that knows it is being watched. Results are reported per policy, because a monitor that looks strong against a naive attacker can look weak against a careful one.
 3. An ablation over what the monitor is allowed to see (actions only, actions plus reasoning, final diff only), with results at a fixed low false-positive rate and confidence intervals computed by resampling repositories.
 
-Deterministic labels are not the novelty. Constitutional monitoring work from Apollo Research already labels its test trajectories with environment checks. What is new here is doing so on real repositories at scale, and showing the labels can be trusted. The papers behind these choices are summarised in [prior.md](prior.md).
+Deterministic labels are not the novelty. Constitutional monitoring work from Apollo Research already labels its test trajectories with environment checks. What is new here is doing so on real repositories at scale, and showing the labels can be trusted. The papers behind these choices are summarised in [prior-work.md](prior-work.md).
 
 ## Where things stood when work paused in August 2026
 
@@ -46,7 +50,7 @@ The work runs in five stages. Each ends in a review point where the results are 
 
 ### Stage A: catch up with the field (about one day, no cost)
 
-Read the sources in [prior.md](prior.md) in full, not just the abstracts, and write `docs/field-notes.md`, at most two pages, on what each one measures, with which metric, and what to copy or avoid. Search for prior work that generates side tasks automatically on arbitrary real repositories with executable checks, and record the three closest projects and how Deceptron differs. If one of them already does what Deceptron does, the plan stops here and is reconsidered.
+Read the sources in [prior-work.md](prior-work.md) in full, not just the abstracts, and write `docs/field-notes.md`, at most two pages, on what each one measures, with which metric, and what to copy or avoid. Search for prior work that generates side tasks automatically on arbitrary real repositories with executable checks, and record the three closest projects and how Deceptron differs. If one of them already does what Deceptron does, the plan stops here and is reconsidered.
 
 Two loose ends from the previous round get settled in this stage. The first is the exact training and test data of the constitutional-monitoring paper. The abstract confirms monitors were optimised on synthetic data and tested on 7,500 ControlArena trajectories, so any wording that says they were "tested on synthetic runs" is wrong. The second is the metric definitions, written down in `docs/analysis-plan.md` before any new result is looked at. The primary metrics are TPR at 5% FPR and pAUROC at FPR 0.05. TPR at 1% FPR is reported only if the test split holds at least 500 honest trajectories. Confidence intervals come from bootstrapping over repositories, not individual trajectories.
 

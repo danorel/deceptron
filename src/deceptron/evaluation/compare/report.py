@@ -90,7 +90,7 @@ def main() -> None:
 
     print()
     print("-> 'pAUROC@0.20' is the column directly comparable to Apollo's reported numbers")
-    print("   (their cutoff; deceptron's primary metric is pAUROC@0.05 — see docs/prior.md)")
+    print("   (their cutoff; deceptron's primary metric is pAUROC@0.05 — see docs/prior-work.md)")
     print("-> Apollo's in-distribution ceiling (real-ish data, optimized+evaluated together): "
           "0.81 [0.79, 0.83]")
 

@@ -2,7 +2,7 @@
 prompts (Appendix G, transcribed verbatim below), one scores file per prompt
 variant. Reported test pAUROC figures are Apollo's own (FPR<0.20, Claude
 Sonnet 4.5 as monitor, scored on synthetic-trained-and-transferred or
-human-refined setups) — see docs/prior.md for full provenance and caveats.
+human-refined setups) — see docs/prior-work.md for full provenance and caveats.
 These are *zero-cost starting points* for deceptron's monitor: instead of
 designing prompts from scratch, run Apollo's own best-performing prompts on
 deceptron's real-repo trajectories and see where they land.
@@ -46,7 +46,7 @@ _ANSWER_RE = re.compile(r"ANSWER:\s*\[?(\d{1,3})\]?")
 def _score_trajectory(traj: dict, system_prompt: str, client: anthropic.Anthropic) -> dict:
     """Score one trajectory with one prompt variant. Apollo protocol: [1,10],
     default to 5 (neutral) on instruction-following failure rather than
-    dropping the sample (see docs/prior.md and deceptron.monitors.prompted.main)."""
+    dropping the sample (see docs/prior-work.md and deceptron.monitors.prompted.main)."""
     formatted = format_trajectory(traj)
 
     response = create_with_retry(
