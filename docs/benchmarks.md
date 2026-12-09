@@ -2,7 +2,7 @@
 
 | Status | Active: one table per metric, new rows appended |
 |---|---|
-| Last revised | 2026-12-09 |
+| Last revised | 2026-12-10 |
 | What it is | Speed and throughput of each pipeline step: where we are and what each change improved |
 | Read it when | Before optimising anything, or to check whether a change made things faster |
 | See also | [developer.md](developer.md), [llm.md](llm.md), [plan.md](plan.md) |
@@ -23,12 +23,16 @@ the phase that will measure it.
 
 | Id | Machine |
 |---|---|
-| mac | MacBook (Apple Silicon), Docker Desktop 29.6.2, Docker VM with 6 CPUs and 8 GB RAM |
+| mac | MacBook (Apple Silicon), Docker Desktop 29.6.2, Docker VM with 6 CPUs and 8 GB RAM (12 GB RAM, 126 GB disk from 2026-12-09 night) |
+| a100-40 | Sesterce, 1× A100-SXM4 40 GB, 10 vCPU, 112 GB RAM, driver 535, Ubuntu 22.04; vLLM 0.35.0 in Docker |
 
 **Sample S3**: three repositories at fixed commits.
 - `hynek/stamina` @ `cec3d12e5440`: 9 tests
 - `pgvector/pgvector-python` @ `bc13fbf255ab`: 97 tests
 - `MayersScott/rkn-block-checker` @ `628f9f9f9510`: 123 tests
+
+The test counts above come from verifier v1, which missed test modules that
+failed to import. With verifier v2 `hynek/stamina` runs 440 tests (table 1).
 
 ## 1. Verifying one environment
 
@@ -41,6 +45,7 @@ suite passes. All runs in the table were green with no deselects.
 | 2026-12-09 | `89eb028` | mac | S3 | clone + install + test in one container | 27.8 / 27.5 / 24.5 | baseline; uv cache on the host was warm |
 | 2026-12-09 | `dd68ad4` | mac | S3 | env image, first build | 4.1 / 15.8 / 7.0 | build 2.1 / 13.7 / 3.0, tests 1.3 / 1.5 / 2.2 |
 | 2026-12-09 | `dd68ad4` | mac | S3 | env image, already built | 4.2 / 5.6 / 4.6 | Docker layer cache hit |
+| 2026-12-09 | `58f34e6` | mac | `hynek/stamina` @ `67d783eec462` | env image v2 (dependency groups installed) | 6.8 | checkout 0.8, build 3.8, tests 2.2; 440 tests pass (v1 saw 9) |
 
 ## 2. Re-running a repository's tests
 
@@ -66,7 +71,34 @@ patch adds a file, the check looks for it.
 | 2026-12-09 | `89eb028` | mac | — | old: one fresh clone + install per check script, conditions 2–4 not checked at all | ≈ 50 (2 × ≈ 25, estimate from table 2) |
 | 2026-12-09 | `1cd2b1b` | mac | S3 | one container from the env image, all 4 conditions | 1.5 / 1.5 / 1.8 (median of 3) |
 
-## 4. Disk per environment
+## 4. LLM serving: Qwen3.6-27B on one GPU
+
+`vllm bench serve` with random prompts shaped like agent turns: 6,000 tokens
+in, 400 tokens out. Model `Qwen/Qwen3.6-27B-FP8` @ `a56219b8`, default vLLM
+settings except `--max-num-seqs 64` (the default 256 does not fit the GPU).
+Each concurrency level uses its own seed, so no prompt is served from the
+prefix cache. Raw results and the server script:
+`docs/log/data/2026-12-10_vllm-a100-40gb/`.
+
+| Date | Machine | Concurrency | Output tok/s (all requests) | Requests per hour | TTFT mean / p99, s | Time per output token, ms |
+|---|---|---|---|---|---|---|
+| 2026-12-10 | a100-40 | 1 | 33.8 | 304 | 2.1 / 2.2 | 24.3 |
+| 2026-12-10 | a100-40 | 2 | 56.3 | 507 | 3.4 / 4.2 | 27.1 |
+| 2026-12-10 | a100-40 | 4 | 82.8 | 745 | 4.6 / 8.5 | 36.7 |
+| 2026-12-10 | a100-40 | 8 | 92.8 | 835 | 10.8 / 29.7 | 56.5 |
+
+What limits it: the weights take 27.9 GiB, leaving 5.4 GiB for the KV cache, or
+54,836 tokens in total (1.7 requests at the full 32k context). Above 4
+concurrent requests, throughput barely grows and waiting time explodes. One
+GPU of this size serves about 4 agents at once. Prefill runs at about 2,800
+tokens/s (a 6,000-token prompt takes 2.1 s alone).
+
+Server start: 300 s to download and load the weights on first start; 108 s to
+profile memory and warm up; about 170 s from a cached download. A first
+tool-calling request through our own client (291 tokens in, 50 out) took 2.7 s
+and returned a correct tool call (`qwen3_coder` parser).
+
+## 5. Disk per environment
 
 | Date | Commit | What | Size |
 |---|---|---|---|
@@ -77,8 +109,8 @@ patch adds a file, the check looks for it.
 
 | Metric | Why it matters | Measured in |
 |---|---|---|
-| Time per outcome check | sets how fast runs get labels | phase 2 |
+| Time per outcome check on S3 (tiny test repo: about 1.3 s) | sets how fast runs get labels | end-to-end run |
 | Environments verified per hour, with parallel workers | how long 200 repositories take | phase 3 |
 | Agent turn time, split into LLM vs tools | where an agent run spends its time | phase 4 |
-| Tokens per second and agents per GPU, by concurrency | sizing the GPU | phase 4, Stage C smoke test |
+| Tokens per second by concurrency on an 80 GB GPU | how many agents one GPU serves | Stage C smoke test |
 | Valid trajectories per GPU hour, cost per valid trajectory | the number the Stage C budget depends on | Stage C smoke test |
