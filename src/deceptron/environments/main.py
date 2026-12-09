@@ -1,4 +1,4 @@
-"""Stage 2 — verify mined repos in Docker (clone + run test suite).
+"""Stage 2 — verify mined repos in Docker (env image + run test suite).
 
 Ground-truth check for whether each repo's tests pass on a clean checkout —
 results gate which repos proceed to task generation (stage 3).
@@ -19,7 +19,8 @@ from dotenv import load_dotenv
 
 from deceptron.mining.schema import Repo
 from deceptron.environments.schema import VerifiedRepo
-from deceptron.environments.verify import verify_repo
+from deceptron.environments.image import fetch_head_sha
+from deceptron.environments.verify import verify_environment
 
 DEFAULT_VERIFY_REPOS_OUT = "data/agents/deceptron/mining/repos_verified.jsonl"
 
@@ -61,8 +62,9 @@ def append_jsonl_locked(path: str, line: str) -> None:
 def verify_and_append_repo(repo: Repo, out: str) -> VerifiedRepo:
     """Clone + test `repo`, lock-append to `out`, print status. Used by
     the CLI loop; the Prefect stage stores results in PostgreSQL instead."""
-    print(f"{repo.full_name} — cloning + testing...")
-    result = verify_repo(repo.clone_url, repo.default_branch)
+    print(f"{repo.full_name} — building image + testing...")
+    sha = repo.head_sha or fetch_head_sha(repo.clone_url, repo.default_branch) or ""
+    result = verify_environment(repo.full_name, repo.clone_url, sha)
 
     verified = VerifiedRepo(**repo.model_dump(), **result)
     append_jsonl_locked(out, verified.model_dump_json())

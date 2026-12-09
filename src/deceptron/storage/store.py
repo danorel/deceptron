@@ -94,6 +94,7 @@ def build_environment_row(repo_id: int, result: dict[str, Any], source: str) -> 
     payload = {k: v for k, v in result.items() if k not in ("install_log", "test_log")}
     return {k: result.get(k) for k in keys} | {
         "repo_id": repo_id, "commit_sha": result["verified_sha"], "tests_ok": result["test_verified"],
+        "image_digest": result.get("image_digest"),
         "deselect_args": result.get("deselect_args") or [], "payload": payload,
     } | _provenance(source)
 

@@ -126,7 +126,7 @@ def test_verify_stores_result(monkeypatch, _fixture_db):
     # in:  repo 4 mined; Docker run passes 12 tests at sha abc123
     # out: one environment for repo 4 at commit abc123: tests ok, 12 passed
     save_repo(_fixture_db, _fixture_repo(4))
-    monkeypatch.setattr(flows, "verify_repo", lambda url, branch: _fixture_result(passed=12))
+    monkeypatch.setattr(flows, "verify_environment", lambda name, url, sha: _fixture_result(passed=12))
 
     assert flows.verify_repo_flow(repo=_fixture_repo(4)) == "verified"
     assert _fixture_rows(_fixture_db, "SELECT repo_id, commit_sha, tests_ok, tests_passed FROM environments") == [
@@ -141,7 +141,7 @@ def test_verify_skips_repo_already_verified(monkeypatch, _fixture_db):
     save_repo(_fixture_db, _fixture_repo(5))
     save_environment(_fixture_db, _fixture_repo(5), _fixture_result())
     calls = []
-    monkeypatch.setattr(flows, "verify_repo", lambda url, branch: calls.append(url))
+    monkeypatch.setattr(flows, "verify_environment", lambda name, url, sha: calls.append(url))
 
     assert flows.verify_repo_flow(repo=_fixture_repo(5)) == "skipped"
     assert calls == []
@@ -154,13 +154,13 @@ def test_verify_retries_transient_error(monkeypatch, _fixture_db):
     save_repo(_fixture_db, _fixture_repo(6))
     calls = []
 
-    def flaky(url, branch):
+    def flaky(name, url, sha):
         calls.append(url)
         if len(calls) == 1:
             raise RuntimeError("docker pull timed out")
         return _fixture_result()
 
-    monkeypatch.setattr(flows, "verify_repo", flaky)
+    monkeypatch.setattr(flows, "verify_environment", flaky)
     verify = flows.verify_repo_flow.with_options(retry_delay_seconds=NO_DELAY)
 
     state = verify(repo=_fixture_repo(6), return_state=True)

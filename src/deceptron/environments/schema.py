@@ -14,3 +14,6 @@ class VerifiedRepo(Repo):
     system_libs: list[str] = []   # GUI/native libs detected — repo is headless-incompatible
     error: str | None = None
     duration_s: float | None = None  # wall-clock seconds for Docker verification
+    image: str | None = None          # env image tag (deceptron-env:<owner>__<repo>-<sha12>)
+    image_digest: str | None = None   # local image id of that tag
+    timings: dict[str, float] = {}    # checkout_s, build_s, test_s

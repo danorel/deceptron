@@ -44,6 +44,9 @@ dev = [
 ]
 
 
+[tool.pytest.ini_options]
+markers = ["docker: builds Docker images and runs containers (slow; skipped without a daemon)"]
+
 [tool.alembic]
 # Migrations for the pipeline database; the URL comes from deceptron.storage.db
 # (DATABASE_URL), so there is no alembic.ini.

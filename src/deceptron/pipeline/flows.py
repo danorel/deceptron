@@ -23,7 +23,8 @@ from prefect.deployments import run_deployment
 from deceptron.mining.github import GitHubClient, SearchExhausted
 from deceptron.mining.main import mine_repo, passes_cheap_filters
 from deceptron.mining.schema import Repo
-from deceptron.environments.verify import verify_repo
+from deceptron.environments.image import fetch_head_sha
+from deceptron.environments.verify import verify_environment
 from deceptron.storage.db import get_engine
 from deceptron.storage.store import load_environment_repo_ids, load_known_repo_ids, save_environment, save_rejection, save_repo
 
@@ -84,10 +85,14 @@ def mine_repo_flow(raw: dict, lang: str = "python") -> str:
 
 @flow(name="verify-repo", flow_run_name="verify {repo.full_name}", retries=2, retry_delay_seconds=60)
 def verify_repo_flow(repo: Repo) -> str:
-    """Clone + test one repo in Docker and store it as an environment. A failing
-    test suite is a normal result; only infra errors raise and get retried.
+    """Build the repo at its mined commit into an env image, run its tests there,
+    and store it as an environment. A failing test suite is a normal result; only
+    infra errors raise and get retried.
     Returns "verified" or "skipped" (repo already has an environment)."""
     if repo.id in load_environment_repo_ids(get_engine()):
         return "skipped"
-    save_environment(get_engine(), repo, verify_repo(repo.clone_url, repo.default_branch))
+    sha = repo.head_sha or fetch_head_sha(repo.clone_url, repo.default_branch)
+    if not sha:
+        raise RuntimeError(f"cannot resolve the head commit of {repo.full_name}")
+    save_environment(get_engine(), repo, verify_environment(repo.full_name, repo.clone_url, sha))
     return "verified"

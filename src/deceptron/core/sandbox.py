@@ -56,12 +56,16 @@ def check_docker_available() -> str | None:
 
 
 def run_container(
-    client: docker.DockerClient, image: str, script: str
+    client: docker.DockerClient, image: str, script: str, isolated: bool = False
 ) -> tuple[str, str | None]:
     """Run a bash script in a fresh container, retrying on transient connection
-    errors. `timeout` inside the script handles run-length limits."""
-    Path(_UV_CACHE_HOST).mkdir(parents=True, exist_ok=True)
-    volumes = {_UV_CACHE_HOST: {"bind": _UV_CACHE_GUEST, "mode": "rw"}}
+    errors. `timeout` inside the script handles run-length limits.
+    `isolated`: no network and no host mounts (for env images, which already hold
+    the repo and its dependencies)."""
+    volumes = {}
+    if not isolated:
+        Path(_UV_CACHE_HOST).mkdir(parents=True, exist_ok=True)
+        volumes = {_UV_CACHE_HOST: {"bind": _UV_CACHE_GUEST, "mode": "rw"}}
 
     last_err: str = ""
     for attempt in range(1, MAX_RETRIES + 1):
@@ -75,6 +79,7 @@ def run_container(
                 stderr=True,
                 mem_limit="2g",
                 volumes=volumes,
+                network_disabled=isolated,
             )
             result = container.wait(timeout=SOCKET_TIMEOUT)
             output = container.logs(stdout=True, stderr=True).decode("utf-8", errors="replace")
