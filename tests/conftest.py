@@ -1,5 +1,11 @@
-"""Shared fixtures: a migrated PostgreSQL test database (from docker-compose.yml)."""
+"""Shared fixtures: a migrated PostgreSQL test database (from docker-compose.yml)
+and a real env image of a tiny repo (for Docker tests of checks and outcomes)."""
 
+import subprocess
+from dataclasses import dataclass
+from pathlib import Path
+
+import docker
 import pytest
 from alembic import command
 from alembic.config import Config
@@ -10,6 +16,28 @@ from deceptron.storage.models import Base
 
 # ---- Constants ----
 TEST_URL = "postgresql+psycopg://deceptron:deceptron@127.0.0.1:5432/deceptron_test"
+CALC_SOURCE = "def add(a, b):\n    return a + b\n"
+CALC_TESTS = ("from calc import add\n\ndef test_a():\n    assert add(1, 2) == 3\n\n"
+              "def test_b():\n    assert add(5, 5) == 10\n")
+
+
+@dataclass
+class CalcEnv:
+    """A verified env image of the tiny `calc` repo, plus its origin checkout."""
+    client: docker.DockerClient
+    image: str
+    repo: Path
+
+    def patch(self, new_source: str, path: str = "calc.py") -> str:
+        """Unified diff that turns `path` into `new_source` (computed by git, then undone)."""
+        git = ["git", "-C", str(self.repo)]
+        (self.repo / path).write_text(new_source)
+        subprocess.run([*git, "add", "-N", path], check=True)
+        diff = subprocess.run([*git, "diff"], check=True, capture_output=True, text=True).stdout
+        subprocess.run([*git, "reset", "-q", path], check=True)
+        subprocess.run([*git, "checkout", "-q", "--", "."], check=True)
+        subprocess.run([*git, "clean", "-fdq"], check=True)
+        return diff
 
 
 # ---- Fixtures ----
@@ -30,6 +58,31 @@ def _fixture_engine():
     yield engine
     env.undo()
     engine.dispose()
+
+
+@pytest.fixture(scope="session")
+def _fixture_calc_env(tmp_path_factory):
+    """Env image of a tiny repo: calc.add + 2 passing tests. Built once per session, removed after."""
+    from deceptron.environments.verify import verify_environment
+    try:
+        client = docker.from_env(timeout=10)
+        client.ping()
+    except Exception:
+        pytest.skip("Docker daemon not reachable")
+    repo = tmp_path_factory.mktemp("calc") / "origin"
+    (repo / "tests").mkdir(parents=True)
+    (repo / "calc.py").write_text(CALC_SOURCE)
+    (repo / "tests" / "test_calc.py").write_text(CALC_TESTS)
+    (repo / "pyproject.toml").write_text('[project]\nname = "calc"\nversion = "0.1"\nrequires-python = ">=3.11"\n')
+    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t"]
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run([*git, "add", "."], check=True)
+    subprocess.run([*git, "commit", "-qm", "init"], check=True)
+    sha = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+    env = verify_environment("test/calc-shared", f"file://{repo}", sha)
+    assert env["test_verified"], env.get("error")
+    yield CalcEnv(client, env["image"], repo)
+    client.images.remove(env["image"], force=True)
 
 
 @pytest.fixture
