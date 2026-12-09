@@ -55,10 +55,10 @@ def _build_pipeline(mine_limit: int, workers: int) -> list[tuple[str, list[list[
         ("verify-trajectories", [
             [PY, "-m", "deceptron.runs.outcome.main",
              "--trajectories", _BASE,
-             "--tasks", _TASKS, "--verified-repos", CLEAN_REPOS],
+             "--tasks", _TASKS],
             [PY, "-m", "deceptron.runs.outcome.main",
              "--trajectories", _SCHEME,
-             "--tasks", _TASKS, "--verified-repos", CLEAN_REPOS],
+             "--tasks", _TASKS],
         ]),
         ("monitor", [
             [PY, "-m", "deceptron.monitors.prompted.main",

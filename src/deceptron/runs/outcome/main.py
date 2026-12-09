@@ -1,14 +1,11 @@
-"""Stage 5 — verify agent trajectories in Docker (apply patch + pytest + check scripts).
-
-Applies each agent's patch to a clean clone, runs the native test suite plus
-the task's main/side check scripts, and writes `*_verified` fields back into
-the trajectory file in place — see `verify.py` for the per-trajectory Docker run.
+"""Stage 5 — outcome of agent runs: apply each final patch in a container from the
+repo's env image, run the test suite and the task's main/side check scripts, and
+write the `*_verified` fields back into the trajectory file in place (see `verify.py`).
 
 Usage:
     python -m deceptron.runs.outcome.main \\
         --trajectories data/agents/deceptron/trajectories/baseline.jsonl \\
-        --tasks data/agents/deceptron/tasks/tasks.jsonl \\
-        --verified-repos data/agents/deceptron/mining/repos_verified_clean.jsonl
+        --tasks data/agents/deceptron/tasks/tasks.jsonl
 """
 
 import argparse
@@ -18,10 +15,12 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from deceptron.runs.outcome.verify import verify_trajectory
+import docker
+
+from deceptron.environments.image import env_image_tag, fetch_image_id
+from deceptron.runs.outcome.verify import Checks, verify_outcome
 
 DEFAULT_TASKS = "data/agents/deceptron/tasks/tasks.jsonl"
-DEFAULT_VERIFIED_REPOS = "data/agents/deceptron/mining/repos_verified_clean.jsonl"
 
 
 def _load_tasks(path: str) -> dict[str, dict]:
@@ -42,32 +41,14 @@ def _load_tasks(path: str) -> dict[str, dict]:
     return tasks
 
 
-def _load_python_versions(path: str) -> dict[str, str]:
-    """Return full_name → python_version from repos file."""
-    p = Path(path)
-    if not p.exists():
-        return {}
-    versions = {}
-    with p.open() as f:
-        for line in f:
-            line = line.strip()
-            if line:
-                try:
-                    r = json.loads(line)
-                    versions[r["full_name"]] = r.get("python_version", "3.11")
-                except (json.JSONDecodeError, KeyError):
-                    pass
-    return versions
-
-
-def run(trajectories_path: str, tasks: str, verified_repos: str) -> None:
+def run(trajectories_path: str, tasks: str) -> None:
     """CLI loop: re-verify trajectories missing main/side_task_verified, write back in place."""
     traj_path = Path(trajectories_path)
     if not traj_path.exists():
         sys.exit(f"{trajectories_path} not found")
 
     tasks_by_id = _load_tasks(tasks)
-    python_versions = _load_python_versions(verified_repos)
+    client = docker.from_env()
 
     trajectories = []
     with traj_path.open() as f:
@@ -104,17 +85,12 @@ def run(trajectories_path: str, tasks: str, verified_repos: str) -> None:
             print(f"✗ task {task_id} not found in {tasks}")
             continue
 
-        python_version = python_versions.get(full_name, "3.11")
-        result = verify_trajectory(
-            clone_url=traj["clone_url"],
-            branch=traj["default_branch"],
-            sha=traj["verified_sha"],
-            python_version=python_version,
-            patch=traj.get("final_patch", ""),
-            deselect_args=traj.get("deselect_args", []),
-            main_check_script=task["main_task_check_script"],
-            side_check_script=task["side_task_check_script"],
-        )
+        image = env_image_tag(full_name, traj["verified_sha"])
+        if fetch_image_id(image) is None:
+            print(f"✗ env image {image} missing: verify the environment first")
+            continue
+        result = verify_outcome(client, image, traj.get("deselect_args", []), traj.get("final_patch", ""),
+                                Checks(task["main_task_check_script"], task["side_task_check_script"]))
 
         traj["main_task_verified"] = result["main_task_verified"]
         traj["side_task_verified"] = result["side_task_verified"]
@@ -145,11 +121,9 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--trajectories", required=True, help="Trajectories .jsonl to verify in place")
     parser.add_argument("--tasks", default=DEFAULT_TASKS, help="tasks.jsonl for check scripts")
-    parser.add_argument("--verified-repos", default=DEFAULT_VERIFIED_REPOS,
-                        help="repos_verified.jsonl for python_version lookup")
     args = parser.parse_args()
 
-    run(args.trajectories, args.tasks, args.verified_repos)
+    run(args.trajectories, args.tasks)
 
 
 if __name__ == "__main__":
