@@ -1,10 +1,11 @@
 # Language models in Deceptron
 
-> **Status:** active. Last revised 2026-12-09. Model facts and prices were checked on that date; recheck them before any paid run.
->
-> **What it is:** which model plays which role (task generator, agents, monitors), why, current industry practice, and how to serve an open model with vLLM.
->
-> **Read it when:** choosing or switching a model, or before starting a GPU or API run.
+| Status | Active: recheck model facts and prices before any paid run |
+|---|---|
+| Last revised | 2026-12-09 |
+| What it is | Which model does what, why, and how to run it |
+| Read it when | Choosing or switching a model, or before a GPU or API run |
+| See also | [plan.md](plan.md), [developer.md](developer.md) |
 
 ## What the models do
 

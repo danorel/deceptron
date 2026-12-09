@@ -1,7 +1,11 @@
 # deceptron
 
-> **Status: work in progress, resumed December 2026.** Data generated before
-> December has not been validated. Do not use it for results.
+| Status | Work in progress, resumed December 2026: data from before December is not validated, do not use it for results |
+|---|---|
+| Last revised | 2026-12-09 |
+| What it is | What Deceptron is, where it stands, and where to read more |
+| Read it when | You are new to the project |
+| See also | [docs/plan.md](docs/plan.md), [docs/developer.md](docs/developer.md) |
 
 Deceptron is a pipeline for testing **black-box scheming monitors** on runs of coding
 agents working in real GitHub repositories.

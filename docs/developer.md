@@ -1,10 +1,11 @@
 # Developer guide
 
-> **Status:** active. Last revised 2026-12-09. Stages after repository verification still use `.jsonl` files and are being moved to PostgreSQL.
->
-> **What it is:** setup, code layout, storage schema, queued Prefect stages and the stage commands.
->
-> **Read it when:** running or changing the pipeline. The project itself is described in the [README](../README.md) and the [plan](plan.md); models are covered in [llm.md](llm.md).
+| Status | Active: stages after repository verification still use `.jsonl` files |
+|---|---|
+| Last revised | 2026-12-09 |
+| What it is | Setup, code layout, database, queued stages and commands |
+| Read it when | Running or changing the pipeline |
+| See also | [README](../README.md), [plan.md](plan.md), [llm.md](llm.md) |
 
 ## Setup
 

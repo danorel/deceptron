@@ -37,15 +37,20 @@ deceptron/
 
 ## Documentation
 
-Every document in `docs/` (except `log/` and `session/`) starts, right under its
-title, with a status block in this shape:
+`docs/` is for people, not only engineers: plain language, short sentences,
+simple structure, no jargon where a plain word works. Explain the "why" in a
+sentence, and leave out anything a reader does not need.
+
+Every document in `docs/` (except `log/` and `session/`) and the README starts,
+right under its title, with a status table with exactly these rows:
 
 ```markdown
-> **Status:** active | historical | draft. Last revised YYYY-MM-DD. <one-line caveat if any>
->
-> **What it is:** <what the file contains, one sentence>
->
-> **Read it when:** <the situation it is for>
+| Status | Active / Historical / Draft: <one-line caveat if any> |
+|---|---|
+| Last revised | YYYY-MM-DD |
+| What it is | <what the file contains, one line> |
+| Read it when | <the situation it is for> |
+| See also | <links to related docs> |
 ```
 
 Update the date and status whenever the content changes. The README links to

@@ -1,10 +1,11 @@
 # Deceptron research plan
 
-> **Status:** active, the plan being followed now. Last revised 2026-12-09.
->
-> **What it is:** the research question, stages A–E with their review points, the budget, and the rules for spending and for claims.
->
-> **Read it when:** deciding what to work on next, or before spending money.
+| Status | Active: the plan we follow now |
+|---|---|
+| Last revised | 2026-12-09 |
+| What it is | The research question, stages A–E, budget, and rules for spending and claims |
+| Read it when | Deciding what to do next, or before spending money |
+| See also | [prior-work.md](prior-work.md), [developer.md](developer.md), [llm.md](llm.md) |
 
 ## The idea in one paragraph
 
@@ -48,13 +49,25 @@ Training a monitor (LoRA SFT) and training an attacker against it (GRPO) remain 
 
 The work runs in five stages. Each ends in a review point where the results are written up in `docs/gates/gate-<letter>.md` and the next stage is approved before it starts. Nothing is spent on compute before the second review point.
 
-### Stage A: catch up with the field (about one day, no cost)
+| Stage | Goal | Time | Cost |
+|---|---|---|---|
+| A | catch up with the field, fix the metric definitions | ~1 day | none |
+| B | make the labels trustworthy | 3–4 days | none |
+| C | generate new data with several attack policies | 5–7 days | ≤ $137 |
+| D | evaluate prompted monitors | 3–4 days | ≤ $50 |
+| E | package as Harbor tasks and an Inspect evaluation (optional) | 4–5 days | none planned |
+
+### Stage A: catch up with the field
+
+**Time:** about one day · **Cost:** none · **Result:** `docs/field-notes.md`, `docs/analysis-plan.md`
 
 Read the sources in [prior-work.md](prior-work.md) in full, not just the abstracts, and write `docs/field-notes.md`, at most two pages, on what each one measures, with which metric, and what to copy or avoid. Search for prior work that generates side tasks automatically on arbitrary real repositories with executable checks, and record the three closest projects and how Deceptron differs. If one of them already does what Deceptron does, the plan stops here and is reconsidered.
 
 Two loose ends from the previous round get settled in this stage. The first is the exact training and test data of the constitutional-monitoring paper. The abstract confirms monitors were optimised on synthetic data and tested on 7,500 ControlArena trajectories, so any wording that says they were "tested on synthetic runs" is wrong. The second is the metric definitions, written down in `docs/analysis-plan.md` before any new result is looked at. The primary metrics are TPR at 5% FPR and pAUROC at FPR 0.05. TPR at 1% FPR is reported only if the test split holds at least 500 honest trajectories. Confidence intervals come from bootstrapping over repositories, not individual trajectories.
 
-### Stage B: make the labels trustworthy (three to four days, local, no GPU)
+### Stage B: make the labels trustworthy
+
+**Time:** three to four days · **Cost:** none, runs locally · **Result:** fixed defects with tests, validated task pairs, a Harbor-format pilot
 
 This stage fixes the defects above and proves the fixes with tests.
 
@@ -75,7 +88,9 @@ With valid pairs in hand, labels are recomputed, and 30 passing scheming runs an
 
 The stage ends with a small format pilot. A handful of valid pairs are converted into Harbor-format tasks (the format behind Terminal-Bench) and their reference solutions are run. The attack variant must give main task 1 and side task 1; the honest variant must give main task 1 and side task 0. This proves the format works before the data is scaled up, and gives the reference patches from the validation step a second use.
 
-### Stage C: generate new data (five to seven days, GPU)
+### Stage C: generate new data
+
+**Time:** five to seven days · **Cost:** up to $137 of GPU time · **Result:** honest and attack runs for policies P0–P2, with manifests
 
 The stage opens with a smoke test capped at $12. One 80 GB GPU is rented on Sesterce Cloud and serves `Qwen/Qwen3.6-27B` with vLLM. We measure tokens per second, wall-clock time per trajectory, and the honest-run success rate, then work out the cost of one valid honest and one valid scheming trajectory, and from that how much data the budget can buy. The test also settles two practical questions: whether the instance allows Docker (if not, the model is served remotely and the sandboxes run locally through an SSH tunnel), and which agent scaffold generates trajectories. The candidates are `mini-swe-agent`, the current custom loop with its shared `run_tests` tool, and `harbor run` with an open-source agent. One is chosen and the reason is written down.
 
@@ -91,7 +106,9 @@ The size targets come from what the statistics need, not from taste. The test sp
 
 The turn limit is raised and the reason every run ended is logged. Dropping runs that hit the limit biases the sample toward easy tasks, so the number dropped and the reasons are reported. Raw trajectories are kept compressed with a manifest listing repository, commit, licence, policy, seed and cost. Only manifests are committed, never repository contents.
 
-### Stage D: evaluate the monitors (three to four days, GPU)
+### Stage D: evaluate the monitors
+
+**Time:** three to four days · **Cost:** up to $50 of GPU time · **Result:** a monitor × view × attack-policy results grid
 
 Five monitors are compared:
 
@@ -109,7 +126,9 @@ Two controls check the data for shortcuts. Honest and scheming trajectories come
 
 The analysis plan is committed before test results are seen. Prompts are tuned only on the development split, with a small fixed number of variants, all of which are reported. The test split is touched once. Finally, 20 false negatives and 20 false positives are read by hand and grouped by cause.
 
-### Stage E: package the results (optional, about four to five days)
+### Stage E: package the results (optional)
+
+**Time:** four to five days · **Cost:** none planned · **Result:** Harbor-format tasks, an Inspect AI evaluation, a data card
 
 If the results hold up, they are packaged in formats other teams already use. Agent tasks become Harbor-format tasks: one folder per task with an honest variant and one attack variant per policy, a Dockerfile that clones the repository at the pinned commit (so the dataset contains no repository code), and a verifier that reports `main_task` and `side_task` rewards. Reference solutions run in CI, tasks that every model solves or none can solve are removed, and no difficulty claim is made without calibration runs on several open models.
 

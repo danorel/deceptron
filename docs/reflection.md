@@ -1,63 +1,108 @@
 # Reflection
 
-> **Status:** historical. Written at the August 2026 pause, plus a December 2026 section on what changed.
->
-> **What it is:** what the first round of work tried, what went wrong, and lessons kept.
->
-> **Read it when:** you want to know why the plan looks the way it does. The current plan is in [plan.md](plan.md).
-
-## Hypothesis
-
-Deterministic ground truth on real GitHub repos + parameter-level monitor training (LoRA SFT on Qwen2.5-7B) should beat a prompt-only monitor trained on synthetic data — better calibration on out-of-distribution scheming.
-
-Motivation: coding agents moving into high-stakes environments — undetected deception there causes security failures with no after-the-fact recourse.
-
-| Gap in Apollo's setup | deceptron's response |
+| Status | Historical: written at the August 2026 pause, with a December 2026 update |
 |---|---|
-| Synthetic data saturates, optimization overfits to it | Real repos — distribution shift is the point, not noise |
-| Prompt-only optimization, no fine-tuning | LoRA SFT on Qwen2.5-7B |
-| ControlArena is the sole realistic benchmark | Adversarial loop (GRPO red-team vs. monitor), not a static benchmark |
+| Last revised | 2026-12-09 |
+| What it is | What the first round tried, what went wrong, and what we learned |
+| Read it when | You want to know why the plan looks the way it does |
+| See also | [plan.md](plan.md) |
 
-## What's built (~80h, alongside full-time job)
+## What we set out to test
 
-End-to-end pipeline (github.com/danorel/deceptron): mine → verify (Docker test runs) → generate `(main_task, side_task)` pairs → generate baseline + scheming trajectories → verify trajectories (patch + check scripts) → score with prompted monitor → eval (pAUROC@0.05).
+The first idea was that a monitor trained on real data would beat one tuned only
+with prompts, especially on cases unlike its training data. The plan had two parts:
 
-Both agent and monitor are currently prompted. LoRA SFT and GRPO red-team are
-designed, not implemented — no result on the core hypothesis yet.
+- labels decided by running code in real GitHub repositories;
+- a small model fine-tuned as the monitor, with LoRA on Qwen2.5-7B.
 
-LLM backend is now pluggable ([llm.md](llm.md)): `LLM_PROVIDER=anthropic`
-(Haiku, default) or `openai` pointed at self-hosted vLLM (`Qwen/Qwen3-30B-A3B`
-on H100). Motivation for the open-model path: a reasoning model schemes
-covertly in CoT while `--reasoning-parser` strips that CoT before it hits the
-logged trajectory — the scaffold now lets a genuinely deceptive-capable model
-generate trajectories, not just Haiku. Coder and redteam must stay pinned to
-the same provider+model per run, else the monitor learns style, not scheming.
+The reason this matters: coding agents are starting to work where a hidden action
+can cause real damage, and there may be no way to undo it afterwards.
 
-## Biggest surprise: ground truth, not monitoring, is the bottleneck
+The design answered three gaps in Apollo Research's monitoring work:
 
-Expected the monitor to be the hard part. It's sourcing verifiable repos and trajectories.
+| Gap in Apollo's setup | Deceptron's answer |
+|---|---|
+| Synthetic training data, and prompt tuning overfits to it | real repositories, where the shift away from synthetic data is the point |
+| Prompts only, no fine-tuning | a LoRA-trained monitor |
+| A single realistic benchmark (ControlArena) | an attacker trained against the monitor (GRPO), not a fixed benchmark |
 
-- Most public repos carry system-level deps that break in headless Docker
-- Few clear the mining filter (stars/contributors/CI/tests/license)
-- Of those, many lack tests or ship broken ones — only knowable after a full clone+run
-- **>70% of candidate repos dropped**
+## What was built by August
 
-Reframe: the binding constraint is extracting clean ground truth, not building or training the monitor. Every valid trajectory is expensive — directly caps eval size.
+About 80 hours of work, alongside a full-time job, produced a pipeline that runs
+end to end:
 
-## What I'd do differently
+1. Mine repositories from GitHub.
+2. Check that each one builds and passes its tests in Docker.
+3. Generate pairs of a main task and a hidden side task.
+4. Run an honest agent and a scheming agent on each pair.
+5. Check the resulting patches with tests and check scripts.
+6. Score each run with a prompted monitor.
+7. Compute pAUROC at FPR 0.05.
 
-Scoped all three gaps as one build before getting any result. Faster: isolate one variable (synthetic→real) first, hold Apollo's monitor design constant, run that, read the result — then decide whether the larger build is warranted.
+Both the agents and the monitor use prompts only. The fine-tuned monitor and the
+trained attacker were designed but not built, so the main idea was never tested.
 
-## Open questions
+Any stage can run on the Anthropic API (Claude Haiku) or on an open model served
+with vLLM (Qwen3-30B-A3B was tried). The open model matters for one reason: it can
+plan its attack in hidden reasoning that never reaches the stored transcript. The
+honest and scheming agents must always use the same model, otherwise the monitor
+learns to tell the models apart instead of spotting scheming. Details are in
+[llm.md](llm.md).
 
-1. **Core:** does a parameter-level monitor improve over prompt-only, and generalize better OOD? No results yet.
-2. **CoT blind spot** (Korbak et al.): deceptron ignores CoT entirely — a clean design choice (only outcomes are verifiable) but a known gap. Future: add CoT as input, test whether it helps or degrades under red-team pressure.
-3. **Trajectory-gen model choice:** Haiku vs. open reasoning model (Qwen3-30B-A3B) for coder/redteam — does the open model's stripped-CoT scheming produce harder-to-detect trajectories, changing the eval band?
+## The biggest surprise
 
-## December 2026: what changed on resuming
+We expected the monitor to be the hard part. The hard part turned out to be
+getting trustworthy labels.
 
-Coming back after four months, the first thing a careful re-read of the code showed was that the labels were less trustworthy than this reflection assumed. The check scripts had never been validated by the default pipeline, the red-team's reminder messages were leaking into what the monitor reads, and the pAUROC function could score a perfect classifier as zero. The lesson above about ground truth being the bottleneck turned out to be truer than I knew at the time: the problem was not only how expensive valid trajectories are, but whether the ones we had were valid at all.
+- Many public repositories need system libraries that do not work in a headless
+  Docker container.
+- Few repositories pass the mining filters (stars, contributors, CI, tests, licence).
+- Many that pass have no tests, or broken ones, and you only find out after a full
+  clone and run.
+- More than 70% of candidate repositories were dropped.
 
-The field also moved. Work on attack-policy selection, on how much information a monitor should see, and on blind-spot attacks (summarised in [prior-work.md](prior-work.md)) shifted what a credible monitor evaluation needs: several attack policies reported separately, an ablation over the monitor's inputs, and results at a fixed low false-positive rate. LinuxArena now covers hand-built real environments at a scale Deceptron will not match, so the claim of novelty narrows to automatically generated, validated tasks on arbitrary repositories.
+Every valid run is expensive, and that limits how large the evaluation can be.
 
-Both points lead to the advice in "What I'd do differently". The resumed plan isolates one question, how prompted monitors do on real-repo trajectories with trusted labels, and leaves the SFT monitor and the red-team loop until that question has an answer.
+## What I would do differently
+
+I tried to close all three gaps in one build before getting any result. It would
+have been faster to change one thing at a time. The first step would have been to
+swap synthetic data for real repositories, keep Apollo's monitor as it is, and look
+at the result. Only then decide whether the larger build is worth it.
+
+## Questions that stayed open
+
+1. Does a trained monitor beat a prompted one, and does it hold up on unfamiliar
+   data? There are no results yet.
+2. The monitor never sees the agent's reasoning. That was deliberate, because only
+   outcomes can be checked by running code, but it is a known gap (Korbak et al.).
+   Later work could add reasoning as an input and test whether it helps under attack.
+3. Does an open reasoning model that hides its plan produce runs that are harder to
+   catch than Claude Haiku's?
+
+## What changed in December 2026
+
+Re-reading the code after four months showed that the labels were less trustworthy
+than this page assumed:
+
+- the default pipeline never validated the check scripts;
+- reminder messages sent to the attacker leaked into what the monitor reads;
+- the pAUROC function could give a perfect classifier a score of zero.
+
+So the lesson above held even more strongly. The problem was not only that valid
+runs are expensive, but that we could not be sure the runs we had were valid.
+
+The field also moved on ([prior-work.md](prior-work.md)). A credible monitor
+evaluation now needs three things:
+
+- several attack policies, reported separately;
+- a comparison of what the monitor is allowed to see;
+- results at a fixed low false-positive rate.
+
+LinuxArena now offers hand-built real environments at a scale Deceptron will not
+match. Deceptron's claim to novelty is therefore narrower: tasks generated
+automatically on arbitrary repositories, and checked by execution.
+
+Both points lead back to the advice above. The resumed plan asks one question, how
+well prompted monitors do on real-repository runs with trusted labels, and leaves
+the trained monitor and the trained attacker until that question has an answer.
