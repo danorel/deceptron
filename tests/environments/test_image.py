@@ -18,6 +18,7 @@ from deceptron.environments import image as img
 from deceptron.environments.verify import verify_environment
 
 # ---- Constants ----
+SHA = "0123456789abcdef0123456789abcdef01234567"
 
 # ---- Fixtures ----
 
@@ -112,3 +113,25 @@ def test_verify_messy_repo(tmp_path, _fixture_cleanup):
         "--ignore tests/test_extra.py"]
     assert client.images.get(result["image"]).id == result["image_digest"]
     assert {"checkout_s", "build_s", "test_s"} <= set(result["timings"])
+
+
+# ---- Infra failures are raised (and retried by the queue), never stored as the repo's result ----
+@pytest.mark.parametrize("log", ["ERROR: failed to solve: write ...: no space left on device"])
+def test_disk_full_is_an_infra_error(monkeypatch, log):
+    # in:  the env image build fails because Docker's disk is full
+    # out: InfraError is raised instead of an environment result saying "image build failed"
+    monkeypatch.setattr(img, "fetch_checkout", lambda url, sha, dest: dest.mkdir(parents=True) or None)
+    monkeypatch.setattr(img, "ensure_base_image", lambda py: "deceptron-base:3.11")
+    monkeypatch.setattr(img, "run_docker_build", lambda *a, **k: (False, log))
+    with pytest.raises(img.InfraError):
+        verify_environment("test/any", "file:///nowhere", SHA)
+
+
+def test_base_image_failure_is_an_infra_error(monkeypatch):
+    # in:  the shared base image cannot be built (e.g. apt mirror down)
+    # out: InfraError, so the job is retried rather than the repo marked broken
+    monkeypatch.setattr(img, "fetch_checkout", lambda url, sha, dest: dest.mkdir(parents=True) or None)
+    monkeypatch.setattr(img, "fetch_image_id", lambda tag: None)
+    monkeypatch.setattr(img, "run_docker_build", lambda *a, **k: (False, "apt-get failed"))
+    with pytest.raises(img.InfraError):
+        verify_environment("test/any", "file:///nowhere", SHA)

@@ -9,6 +9,7 @@ run_tests) starts a container from the env image instead of cloning and
 installing again.
 """
 
+import fcntl
 import re
 import shutil
 import subprocess
@@ -23,6 +24,12 @@ BASE_DOCKERFILE = Path(__file__).resolve().parents[3] / "docker" / "base" / "Doc
 METADATA_FILES = (".python-version", "pyproject.toml", "setup.cfg", "setup.py", "requirements.txt")
 GIT_TIMEOUT = 300
 BUILD_TIMEOUT = 1800
+LOCK_DIR = Path.home() / ".cache" / "deceptron"
+_INFRA_LOG = ("no space left on device", "Cannot connect to the Docker daemon")
+
+
+class InfraError(RuntimeError):
+    """The machine failed, not the repo (disk full, base image, Docker daemon): retry, never store."""
 
 # Packages that need GUI, media or GPU stacks a headless slim image cannot provide.
 _SYSTEM_LIBS = re.compile(
@@ -118,12 +125,16 @@ def fetch_image_id(tag: str) -> str | None:
 
 
 def ensure_base_image(python_version: str) -> str:
-    """Tag of the base image for `python_version`, building it first if it is missing."""
+    """Tag of the base image for `python_version`, building it first if it is missing.
+    A file lock makes parallel workers on one machine build it once, not race."""
     tag = f"{BASE_IMAGE}:{python_version}"
-    if fetch_image_id(tag) is None:
-        ok, log = run_docker_build(BASE_DOCKERFILE.parent, tag, BASE_DOCKERFILE, {"PYTHON_VERSION": python_version})
-        if not ok:
-            raise RuntimeError(f"base image {tag} failed to build:\n{log[-2000:]}")
+    LOCK_DIR.mkdir(parents=True, exist_ok=True)
+    with open(LOCK_DIR / f"base-{python_version}.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if fetch_image_id(tag) is None:
+            ok, log = run_docker_build(BASE_DOCKERFILE.parent, tag, BASE_DOCKERFILE, {"PYTHON_VERSION": python_version})
+            if not ok:
+                raise InfraError(f"base image {tag} failed to build:\n{log[-2000:]}")
     return tag
 
 
@@ -135,4 +146,7 @@ def build_env_image(checkout: Path, tag: str, python_version: str) -> tuple[bool
         shutil.copytree(checkout, ctx / "repo", symlinks=True)
         (ctx / "install.sh").write_text("cd /repo\n" + build_deps_script())
         (ctx / "Dockerfile").write_text(build_env_dockerfile(python_version))
-        return run_docker_build(ctx, tag)
+        ok, log = run_docker_build(ctx, tag)
+    if not ok and any(m in log for m in _INFRA_LOG):
+        raise InfraError(f"env image {tag}: {next(m for m in _INFRA_LOG if m in log)}")
+    return ok, log

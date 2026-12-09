@@ -12,7 +12,6 @@ import time
 from pathlib import Path
 
 import docker
-from docker.errors import DockerException
 
 from deceptron.core.sandbox import MAX_LOG_CHARS, build_pytest_script, build_skip_args, parse_pytest_output, run_container
 from deceptron.environments import image as img
@@ -93,7 +92,7 @@ def verify_environment(full_name: str, clone_url: str, sha: str) -> dict:
     try:
         if tag := _build(result, full_name, clone_url, sha):
             _test(result, tag)
-    except (DockerException, RuntimeError, OSError, subprocess.SubprocessError) as e:
-        result["error"] = f"docker: {e}"
+    except subprocess.SubprocessError as e:  # git or build timed out on this repo
+        result["error"] = f"timeout: {e}"
     result["duration_s"] = round(time.monotonic() - t0, 1)
     return result
