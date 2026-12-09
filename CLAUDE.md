@@ -35,6 +35,8 @@ deceptron/
 │   │       ├── eval/           #   AUROC/pAUROC per prompt variant — mirrors
 │   │       │                   #   agents.deceptron.eval.main (same shared.metrics)
 │   │       └── main.py         #   orchestrator (python -m agents.apollo.main)
+│   ├── storage/            # PostgreSQL: schema, Alembic migrations, legacy import,
+│   │                       #   read/write helpers (DEVELOPER.md "Infrastructure and storage")
 │   ├── orchestrator/       # Prefect stages connected by queues: discover -> mine
 │   │   │                   #   -> verify, one item per job, scalable workers (DEVELOPER.md)
 │   │   ├── flows.py
@@ -93,7 +95,8 @@ python -m agents.apollo.main               # score (4 Apollo prompts) -> eval
 python -m benchmark.main                   # deceptron eval -> apollo -> comparison report
 
 # Mining + verification as queued Prefect stages with workers — see DEVELOPER.md
-prefect server start                       # UI at http://127.0.0.1:4200
+docker compose up -d                       # postgres + Prefect UI at http://127.0.0.1:4200
+alembic upgrade head                       # database tables (src/storage/migrations)
 python -m orchestrator.deploy              # pool, queues, deployments
 prefect worker start --pool deceptron      # scale by starting more
 prefect deployment run discover-repos/local
@@ -107,6 +110,8 @@ prefect deployment run discover-repos/local
 | `ANTHROPIC_API_KEY` | For trajectory generation and prompted monitor |
 | `LLM_PROVIDER`, `LLM_MODEL`, `LLM_BASE_URL` | Optional — switch all stages to an OpenAI-compatible endpoint (vLLM), see LLM.md |
 | `OPENAI_API_KEY` | Optional — key for that OpenAI-compatible endpoint |
+| `DATABASE_URL` | Pipeline PostgreSQL (default: local compose database) |
+| `PREFECT_API_URL` | Prefect server the stages and workers report to (`http://127.0.0.1:4200/api`) |
 | `HF_TOKEN` | Optional — Qwen model download when serving with vLLM (SFT use planned, not implemented) |
 
 ## Evaluation metric

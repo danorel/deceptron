@@ -191,6 +191,33 @@ python -m benchmark.main       # deceptron eval -> apollo -> comparison.json + p
 See [docs/plan.md](docs/plan.md) for the rationale (`src/shared`/`src/agents/apollo`/`src/benchmark` split)
 and [docs/prior.md](docs/prior.md) for Apollo's reported numbers this is compared against.
 
+## Infrastructure and storage
+
+`docker compose up -d` starts PostgreSQL and the Prefect server (UI at
+http://127.0.0.1:4200), both pinned by image digest. PostgreSQL holds three
+databases: `deceptron` (all pipeline data), `deceptron_test` (pytest) and
+`prefect` (the Prefect server's state). Data persists in the `pgdata` volume.
+
+```bash
+docker compose up -d          # postgres + prefect-server
+alembic upgrade head          # create/upgrade tables (src/storage/migrations)
+python -m storage.legacy      # one-off: import the August 2026 .jsonl data
+psql postgresql://deceptron:deceptron@127.0.0.1:5432/deceptron   # or any SQL GUI
+```
+
+The schema is in `src/storage/schema.py`: `repos`, `repo_rejections`,
+`repo_verifications`, `tasks`, `trajectories`, `trajectory_verifications`,
+`monitors`, `scores`. Queryable fields are columns; each full original record
+is kept in a JSONB `payload`. Results are append-only (a re-run adds a row),
+and every row records `source`, `code_commit` and `created_at`. Imported
+legacy rows have `source = 'legacy-2026-08'` and `validated = false` because of
+the known label defects; filter them out of anything new. After editing
+`schema.py`, run `alembic revision --autogenerate -m "..."` and review the file.
+
+The Prefect stages read and write this database. The per-stage CLIs
+(`python -m agents.deceptron...`) still read and write `.jsonl` until each
+stage is moved over.
+
 ## Orchestration (Prefect)
 
 Mining and repository verification run as separate stages connected by
@@ -209,7 +236,7 @@ has a concurrency limit: `mine` protects the GitHub rate limit, `verify` bounds
 how many Docker containers run at once. To go faster, raise a limit or start
 more workers. Jobs are deduplicated by key (`mine-<id>`,
 `verify-<id>-<sha>`), so queueing the same repository twice does nothing.
-Rejected candidates are written to `repos_rejected.jsonl` with a reason code
+Rejected candidates are stored in `repo_rejections` with a reason code
 (`stale`, `contributors`, `ci`, `no_tests`, ...) and skipped by later
 discovery runs. Infrastructure errors are retried twice with a 60-second delay;
 a repository whose test suite fails is a normal result, not an error.
@@ -218,7 +245,7 @@ The stages call the same functions as the stage CLIs (`passes_cheap_filters`,
 `mine_repo`, `verify_and_append_repo`), so there is no duplicated logic.
 
 ```bash
-prefect server start                          # UI at http://127.0.0.1:4200
+docker compose up -d                          # postgres + Prefect UI at http://127.0.0.1:4200
 python -m orchestrator.deploy --mine 4 --verify 4   # pool, queues, deployments (idempotent)
 prefect worker start --pool deceptron         # start one or more, in separate terminals
 prefect deployment run discover-repos/local   # fill the queues
@@ -228,8 +255,8 @@ In the UI, Work Pools -> deceptron shows each queue; Flow Runs shows every job
 as Scheduled (waiting in the queue), Running, Completed, Failed or
 AwaitingRetry. A failed job can be retried from its page. Re-run
 `orchestrator.deploy` with new `--mine` / `--verify` values to change limits.
-The server keeps its history in `~/.prefect` (SQLite), outside the repository.
-Set `PREFECT_API_URL` in `.env` so flows and workers use that server.
+The server keeps its state in the `prefect` PostgreSQL database. Set
+`PREFECT_API_URL` and `DATABASE_URL` in `.env` so flows and workers use them.
 
 ## Directory structure
 

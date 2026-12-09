@@ -26,7 +26,7 @@ DEFAULT_VERIFY_REPOS_OUT = "data/agents/deceptron/mining/repos_verified.jsonl"
 
 def load_verified_ids(path: str) -> set[int]:
     """Return repo IDs already present in `path` (.jsonl) — used to resume
-    both the batch CLI loop and the orchestrator's per-repo tasks."""
+    the batch CLI loop."""
     p = Path(path)
     if not p.exists():
         return set()
@@ -46,8 +46,8 @@ def append_jsonl_locked(path: str, line: str) -> None:
     """Append one line to `path`, holding an exclusive flock for the write.
 
     Verified repo lines can be large (install/test logs), so a plain append
-    from multiple concurrent writers (the orchestrator's parallel verify tasks
-    each appending to the same `out`) could interleave and corrupt the file —
+    from multiple concurrent writers (several CLI runs appending to the same
+    `out`) could interleave and corrupt the file —
     flock serializes them without giving up per-repo incremental writes."""
     with open(path, "a", encoding="utf-8") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
@@ -59,8 +59,8 @@ def append_jsonl_locked(path: str, line: str) -> None:
 
 
 def verify_and_append_repo(repo: Repo, out: str) -> VerifiedRepo:
-    """Clone + test `repo`, lock-append to `out`, print status. Shared by
-    the CLI loop and the orchestrator's per-repo task."""
+    """Clone + test `repo`, lock-append to `out`, print status. Used by
+    the CLI loop; the Prefect stage stores results in PostgreSQL instead."""
     print(f"{repo.full_name} — cloning + testing...")
     result = verify_repo(repo.clone_url, repo.default_branch)
 

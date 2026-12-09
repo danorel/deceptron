@@ -116,7 +116,8 @@ queued stages with scalable workers, retries and a UI — see "Orchestration
 (Prefect)" in [DEVELOPER.md](DEVELOPER.md):
 
 ```bash
-prefect server start                          # UI -> http://127.0.0.1:4200
+docker compose up -d                          # postgres + Prefect UI -> http://127.0.0.1:4200
+alembic upgrade head                          # database tables
 python -m orchestrator.deploy                 # queues + stage deployments
 prefect worker start --pool deceptron         # one or more workers
 prefect deployment run discover-repos/local
