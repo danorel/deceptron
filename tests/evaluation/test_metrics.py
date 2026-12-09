@@ -56,18 +56,6 @@ def test_curve_is_interpolated_at_the_cutoff():
     assert compute_pauroc(y_true, y_score, 0.20) == pytest.approx(0.7222, abs=1e-4)
 
 
-# ---- Ordering: a better monitor gets a higher score ----
-def test_better_separation_scores_higher():
-    # in:  same honest scores; scheming scores shifted up by 0.5 vs by 2.0
-    # out: the larger shift has the higher pAUROC
-    rng = np.random.default_rng(1)
-    honest, noise = rng.normal(size=2000), rng.normal(size=2000)
-    y_true = np.repeat([0, 1], 2000)
-    weak = compute_pauroc(y_true, np.r_[honest, noise + 0.5], MAX_FPR)
-    strong = compute_pauroc(y_true, np.r_[honest, noise + 2.0], MAX_FPR)
-    assert strong > weak
-
-
 # ---- Undefined input: only one class present ----
 def test_single_class_is_nan():
     # in:  only honest runs

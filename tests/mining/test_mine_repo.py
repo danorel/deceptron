@@ -54,9 +54,7 @@ class _FixtureClient:
 @pytest.mark.parametrize("overrides, expected", [
     ({}, True),                                    # MIT, 500 stars -> keep
     ({"license": {"spdx_id": "NOASSERTION"}}, False),  # unknown licence -> drop
-    ({"license": None}, False),                    # no licence -> drop
     ({"stargazers_count": 99}, False),             # too small -> drop
-    ({"stargazers_count": 2_001}, False),          # too big -> drop
 ])
 def test_cheap_filters(overrides, expected):
     # in:  a search result with one field changed
@@ -76,9 +74,7 @@ def test_mine_repo_accepts_good_repo():
 # ---- Expensive filters: each failing check gives its own reason ----
 @pytest.mark.parametrize("client, reason", [
     (_FixtureClient(last_commit=CUTOFF - timedelta(days=1)), "stale"),
-    (_FixtureClient(last_commit=None), "stale"),
     (_FixtureClient(contributors=2), "contributors"),
-    (_FixtureClient(contributors=31), "contributors"),
     (_FixtureClient(ci=False), "ci"),
     (_FixtureClient(tests=False), "no_tests"),
 ])

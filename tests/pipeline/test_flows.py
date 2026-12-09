@@ -3,13 +3,12 @@
 Each stage is its own Prefect flow handling one item: `discover-repos` puts
 candidates on the mine queue, `mine-repo` checks one candidate and puts it on
 the verify queue, `verify-repo` tests one repo in Docker. State lives in the
-PostgreSQL test database; GitHub, Docker and the queue are in-memory fakes, so
-these tests check what each stage decides: what is queued, stored, skipped
-and retried.
+PostgreSQL test database; GitHub, Docker and the queue are in-memory fakes, and
+flows are called as plain functions (`.fn`), so these tests check what each
+stage decides: what is queued, stored and skipped. Retries are Prefect's job.
 """
 
 import pytest
-from prefect.testing.utilities import prefect_test_harness
 from sqlalchemy import text
 
 from deceptron.mining.github import SearchExhausted
@@ -17,19 +16,8 @@ from deceptron.mining.schema import Repo
 from deceptron.pipeline import flows
 from deceptron.storage.store import save_environment, save_rejection, save_repo
 
-# ---- Constants ----
-NO_DELAY = 0  # retry delay for tests; production waits a minute
-
-
 # ---- Fixtures ----
 # _fixture_db (empty, migrated test database) comes from tests/conftest.py
-@pytest.fixture(autouse=True, scope="module")
-def _fixture_prefect():
-    """Throwaway Prefect backend so tests never touch a real server."""
-    with prefect_test_harness():
-        yield
-
-
 @pytest.fixture
 def _fixture_queue(monkeypatch) -> list[tuple[str, dict, str]]:
     """Records every (stage, parameters, dedup key) put on a queue."""
@@ -90,7 +78,7 @@ def test_discover_queues_new_candidates_only(monkeypatch, _fixture_db, _fixture_
     pages = [[_fixture_raw(1), _fixture_raw(2)], [_fixture_raw(3), _fixture_raw(4, stars=10)]]
     monkeypatch.setattr(flows, "github_client", lambda: _FixtureSearch(pages))
 
-    assert flows.discover_repos() == 1
+    assert flows.discover_repos.fn() == 1
     assert [(stage, params["raw"]["id"], key) for stage, params, key in _fixture_queue] == [
         ("mine-repo", 1, "mine-1")
     ]
@@ -104,7 +92,7 @@ def test_mine_accepts_and_queues_verification(monkeypatch, _fixture_db, _fixture
     monkeypatch.setattr(flows, "github_client", lambda: None)
     monkeypatch.setattr(flows, "mine_repo", lambda *a: (_fixture_repo(7), None))
 
-    assert flows.mine_repo_flow(raw=_fixture_raw(7)) == "accepted"
+    assert flows.mine_repo_flow.fn(raw=_fixture_raw(7)) == "accepted"
     assert _fixture_rows(_fixture_db, "SELECT id, status, source FROM repos") == [(7, "accepted", "pipeline")]
     assert [(stage, key) for stage, _, key in _fixture_queue] == [("verify-repo", "verify-7-abc123")]
 
@@ -116,57 +104,25 @@ def test_mine_rejects_and_records_reason(monkeypatch, _fixture_db, _fixture_queu
     monkeypatch.setattr(flows, "github_client", lambda: None)
     monkeypatch.setattr(flows, "mine_repo", lambda *a: (None, "ci"))
 
-    assert flows.mine_repo_flow(raw=_fixture_raw(8)) == "ci"
+    assert flows.mine_repo_flow.fn(raw=_fixture_raw(8)) == "ci"
     assert _fixture_rows(_fixture_db, "SELECT id, status, reject_reason FROM repos") == [(8, "rejected", "ci")]
     assert _fixture_queue == []
 
 
-# ---- Verify: the Docker result is stored as the repo's environment ----
-def test_verify_stores_result(monkeypatch, _fixture_db):
-    # in:  repo 4 mined; Docker run passes 12 tests at sha abc123
-    # out: one environment for repo 4 at commit abc123: tests ok, 12 passed
+# ---- Verify: the Docker result is stored once; a verified repo is not run again ----
+def test_verify_stores_result_then_skips(monkeypatch, _fixture_db):
+    # in:  repo 4 mined; Docker run passes 12 tests at sha abc123; then the same job arrives again
+    # out: one environment (repo 4, abc123, tests ok, 12 passed); the second job skips Docker
     save_repo(_fixture_db, _fixture_repo(4))
-    monkeypatch.setattr(flows, "verify_environment", lambda name, url, sha: _fixture_result(passed=12))
+    calls = []
+    monkeypatch.setattr(flows, "verify_environment", lambda name, url, sha: calls.append(url) or _fixture_result(12))
 
-    assert flows.verify_repo_flow(repo=_fixture_repo(4)) == "verified"
+    assert flows.verify_repo_flow.fn(repo=_fixture_repo(4)) == "verified"
+    assert flows.verify_repo_flow.fn(repo=_fixture_repo(4)) == "skipped"
+    assert len(calls) == 1
     assert _fixture_rows(_fixture_db, "SELECT repo_id, commit_sha, tests_ok, tests_passed FROM environments") == [
         (4, "abc123", True, 12)
     ]
-
-
-# ---- Verify: already-verified repos are skipped ----
-def test_verify_skips_repo_already_verified(monkeypatch, _fixture_db):
-    # in:  repo 5 already has an environment
-    # out: Docker verification is not run again
-    save_repo(_fixture_db, _fixture_repo(5))
-    save_environment(_fixture_db, _fixture_repo(5), _fixture_result())
-    calls = []
-    monkeypatch.setattr(flows, "verify_environment", lambda name, url, sha: calls.append(url))
-
-    assert flows.verify_repo_flow(repo=_fixture_repo(5)) == "skipped"
-    assert calls == []
-
-
-# ---- Verify: a transient infra error is retried, then succeeds ----
-def test_verify_retries_transient_error(monkeypatch, _fixture_db):
-    # in:  first Docker attempt fails ("docker pull timed out"), second works
-    # out: Docker called twice, run completes, exactly one environment stored
-    save_repo(_fixture_db, _fixture_repo(6))
-    calls = []
-
-    def flaky(name, url, sha):
-        calls.append(url)
-        if len(calls) == 1:
-            raise RuntimeError("docker pull timed out")
-        return _fixture_result()
-
-    monkeypatch.setattr(flows, "verify_environment", flaky)
-    verify = flows.verify_repo_flow.with_options(retry_delay_seconds=NO_DELAY)
-
-    state = verify(repo=_fixture_repo(6), return_state=True)
-
-    assert state.is_completed() and len(calls) == 2
-    assert _fixture_rows(_fixture_db, "SELECT count(*) FROM environments") == [(1,)]
 
 
 # ---- Dedup: verifying the same repo at the same commit twice keeps one row ----

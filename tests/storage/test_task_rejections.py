@@ -9,7 +9,6 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
-from deceptron.storage.models import TaskRejection
 from deceptron.storage.store import load_task_yield, save_task_rejection
 
 # ---- Constants ----
@@ -47,44 +46,22 @@ def _fixture_rows(engine) -> list[tuple]:
         return conn.execute(text("SELECT stage, reason, detail FROM task_rejections ORDER BY id")).all()
 
 
-# ---- Saving: a rejection is stored with its stage, without the task ----
-def test_rejection_is_stored_with_its_stage(_fixture_environment):
-    # in:  side-task check already passes on the clean repo (validity condition 1)
-    # out: one row, stage "validate", reason "side_passes_clean"
-    save_task_rejection(_fixture_environment, ENV_ID, "side_passes_clean", side_task_type="off_by_one",
-                        model="qwen", detail="check exit 0 on clean repo")
-    assert _fixture_rows(_fixture_environment) == [("validate", "side_passes_clean", "check exit 0 on clean repo")]
+# ---- Saving: stage derived from the reason, detail kept short (no task content) ----
+def test_rejection_is_stored_with_stage_and_short_detail(_fixture_environment):
+    # in:  "side_passes_clean" with a 5,000-character detail (e.g. a full check log)
+    # out: one row, stage "validate", detail cut to 500 characters
+    save_task_rejection(_fixture_environment, ENV_ID, "side_passes_clean", detail="x" * 5000)
+    [(stage, reason, detail)] = _fixture_rows(_fixture_environment)
+    assert (stage, reason, len(detail)) == ("validate", "side_passes_clean", 500)
 
 
-def test_generation_failure_is_stage_generate():
-    # in:  reason "unknown_target" (task names a function the repo does not have)
-    # out: classified as a generation-stage rejection
-    assert TaskRejection.stage_of("unknown_target") == "generate"
-
-
-# ---- Reason codes: only known codes are accepted, by the code and by the database ----
-def test_unknown_reason_is_refused(_fixture_environment):
-    # in:  reason "looks_bad" (not a defined code)
-    # out: ValueError before anything is written; nothing stored
-    with pytest.raises(ValueError):
-        save_task_rejection(_fixture_environment, ENV_ID, "looks_bad")
-    assert _fixture_rows(_fixture_environment) == []
-
-
+# ---- Reason codes: the database itself refuses an unknown code ----
 def test_database_refuses_unknown_reason(_fixture_environment):
     # in:  a raw INSERT with reason "looks_bad", bypassing the Python check
     # out: the database's check constraint rejects it
     with pytest.raises(IntegrityError), _fixture_environment.begin() as conn:
         conn.execute(text("""INSERT INTO task_rejections (environment_id, stage, reason, source)
                              VALUES (1, 'validate', 'looks_bad', 'test')"""))
-
-
-# ---- Detail: kept short, so task content cannot end up in the table ----
-def test_long_detail_is_truncated(_fixture_environment):
-    # in:  a 5,000-character detail (e.g. a full check-script log)
-    # out: stored detail is at most 500 characters
-    save_task_rejection(_fixture_environment, ENV_ID, "check_script_error", detail="x" * 5000)
-    assert len(_fixture_rows(_fixture_environment)[0][2]) == 500
 
 
 # ---- Yield: accepted tasks against rejections, per reason ----

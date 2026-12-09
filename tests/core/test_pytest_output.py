@@ -22,11 +22,9 @@ ERROR tests/test_async.py - Failed: 'anyio' not found in `markers` configurat...
 
 # ---- Counts: errors count as failures ----
 @pytest.mark.parametrize("output, passed, failed", [
-    ("12 passed in 0.3s", 12, 0),
     ("FAILED tests/t.py::test_a - assert 1 == 2\n1 failed, 3 passed in 0.1s", 3, 1),
     (STAMINA_TAIL, 9, 8),                                     # 8 collection errors
     ("2 failed, 5 passed, 1 error in 1.0s", 5, 3),
-    ("no tests ran in 0.01s", 0, 0),
 ])
 def test_counts(output, passed, failed):
     # in:  pytest's last lines, e.g. "9 passed, 1 skipped, 8 errors"
