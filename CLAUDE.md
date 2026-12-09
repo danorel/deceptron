@@ -35,9 +35,9 @@ deceptron/
 │   │       ├── eval/           #   AUROC/pAUROC per prompt variant — mirrors
 │   │       │                   #   agents.deceptron.eval.main (same shared.metrics)
 │   │       └── main.py         #   orchestrator (python -m agents.apollo.main)
-│   ├── orchestrator/       # Dagster job: mine -> verify-repos as an isolated,
-│   │   │                   #   monitored, resumable background task (see DEVELOPER.md)
-│   │   └── definitions.py
+│   ├── orchestrator/       # Prefect flow: mine -> verify-repos, one task run per
+│   │   │                   #   repo, retries + UI (see DEVELOPER.md)
+│   │   └── flows.py
 │   └── benchmark/          # cross-pipeline comparison (orchestration + report
 │       │                   #   only — never recomputes metrics):
 │       │                   #   deceptron results + apollo results + Apollo's
@@ -91,9 +91,9 @@ python -m agents.deceptron.eval.main --scores data/agents/deceptron/scores/promp
 python -m agents.apollo.main               # score (4 Apollo prompts) -> eval
 python -m benchmark.main                   # deceptron eval -> apollo -> comparison report
 
-# Mining + verification as an isolated/monitored/resumable background job (Dagster)
-dagster dev -w workspace.yaml              # local UI+daemon — see DEVELOPER.md
-docker compose up -d                       # background, containerized — see DEVELOPER.md
+# Mining + verification as a Prefect flow (per-repo status, retries, UI) — see DEVELOPER.md
+prefect server start                       # UI at http://127.0.0.1:4200
+python -m orchestrator.flows run --limit 50
 ```
 
 ## Environment variables

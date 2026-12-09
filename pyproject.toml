@@ -10,13 +10,12 @@ dependencies = [
     "anthropic==0.40.0",
     "openai>=1.40.0",
     "python-dotenv==1.0.1",
-    "pydantic==2.9.2",
+    "pydantic==2.14.4",
     "requests==2.32.3",
     "PyGithub==2.4.0",
     "docker==7.1.0",
     "scikit-learn==1.5.2",
-    "dagster==1.13.8",
-    "dagster-webserver==1.13.8",
+    "prefect==3.9.6",
 ]
 
 # Reserved for the planned Phase 2 SFT monitor — not implemented, no code uses
@@ -35,3 +34,8 @@ sft = [
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]

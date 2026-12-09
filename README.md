@@ -34,7 +34,7 @@ test suite for the pipeline.
 | Trajectory verification (apply patch + tests + check scripts in Docker) | `python -m agents.deceptron.verifier.trajectory.main` |
 | Prompted (black-box) monitor baseline + AUROC/pAUROC evaluation, run at small scale | `python -m agents.deceptron.models.monitor.prompted.main`, `python -m agents.deceptron.eval.main` |
 | End-to-end pipeline runner (all stages above, in order) | `python -m agents.deceptron.main` |
-| Dagster job for mining + repo verification (isolated, resumable) | `dagster dev -w workspace.yaml` → `src/orchestrator/definitions.py` |
+| Prefect flow for mining + repo verification (per-repo status, retries, UI) | `python -m orchestrator.flows run` → `src/orchestrator/flows.py` |
 | Switchable LLM backend: Anthropic or an open model via vLLM ([LLM.md](LLM.md)) | `LLM_PROVIDER` in `.env` |
 
 **Partial:** the Apollo-style harness (`python -m agents.apollo.main`) scores trajectories
@@ -111,13 +111,13 @@ python -m agents.apollo.main      # partial: score trajectories with Apollo's 4 
 python -m benchmark.main          # partial: cross-pipeline comparison report
 ```
 
-Mining + repo verification (slowest, flakiest stages) can run as an isolated,
-monitored, resumable background job via Dagster instead — see "Orchestration
-(Dagster)" in [DEVELOPER.md](DEVELOPER.md):
+Mining + repo verification (slowest, flakiest stages) can run as a Prefect flow
+with per-repo status, retries and a UI instead — see "Orchestration (Prefect)" in
+[DEVELOPER.md](DEVELOPER.md):
 
 ```bash
-dagster dev -w workspace.yaml   # local UI + daemon -> http://localhost:3000
-docker compose up -d            # background, containerized
+prefect server start                       # UI -> http://127.0.0.1:4200
+python -m orchestrator.flows run --limit 50
 ```
 
 ## Architecture diagram

@@ -191,52 +191,40 @@ python -m benchmark.main       # deceptron eval -> apollo -> comparison.json + p
 See [docs/plan.md](docs/plan.md) for the rationale (`src/shared`/`src/agents/apollo`/`src/benchmark` split)
 and [docs/prior.md](docs/prior.md) for Apollo's reported numbers this is compared against.
 
-## Orchestration (Dagster)
+## Orchestration (Prefect)
 
-Mining + repo-verification (`mine` -> `verify-repos`, the slowest/flakiest
-stages — GitHub API rate limits, Docker clone-and-test per repo) can run as
-an isolated, monitored, resumable background job via Dagster instead of a
-foreground `python -m agents.deceptron.main` invocation.
+Mining and repository verification are the slowest and flakiest stages: the
+GitHub API rate-limits in bursts, and every repository is cloned and tested in
+its own Docker container. They can run as a Prefect flow instead of the
+foreground `python -m agents.deceptron.main`.
 
-`src/orchestrator/definitions.py` wires `agents.deceptron.miner.main.iter_mined_repos`
-and `agents.deceptron.verifier.repo.main.verify_and_append_repo` directly into Dagster ops
-(no subprocess — the same per-item functions each stage's `run` loop drains). Both are already
-append-and-resume-by-id, so a retried or restarted run continues from the last
-completed item for free; Dagster adds isolation (its own process/container),
-a UI for progress/failures, and automatic retries (`RetryPolicy`, 2 attempts,
-60s backoff — tuned for GitHub rate-limit bursts and flaky Docker pulls).
+`src/orchestrator/flows.py` calls the same per-item functions the stage CLIs
+use (`iter_mined_repos`, `verify_and_append_repo`), so there is no subprocess
+and no duplicated logic. Each repository becomes its own task run. The Prefect
+UI shows, per repository, whether it is running, completed, failed (with its
+log) or waiting for a retry. Verification of a repository starts as soon as it
+is mined. Infrastructure errors (Docker, network) are retried twice with a
+60-second delay; a repository whose test suite fails is a normal result, not
+an error. Both stages append to `.jsonl` and resume by id, so re-running the
+flow only does what is missing, including repositories that failed last time.
 
-**Local (foreground UI + daemon in one process):**
 ```bash
-dagster dev -w workspace.yaml
-# open http://localhost:3000 -> Jobs -> run_pipeline_job -> Launchpad
-# (set lang/limit/out per-op there, or use the default config in definitions.py)
+prefect server start                                   # UI at http://127.0.0.1:4200
+python -m orchestrator.flows run --limit 50 --workers 4  # one run, visible in the UI
+python -m orchestrator.flows serve                     # or: register it, then start
+                                                       # and re-run it from the UI
 ```
 
-**Background, via docker-compose** (webserver + daemon, SQLite-backed run
-storage — no Postgres container; `verify-repos` mounts the host's
-`docker.sock` to clone+test repos in their own containers):
-```bash
-docker compose up -d
-open http://localhost:3000
-docker compose logs -f dagster-daemon   # tail run progress / failures
-docker compose down                     # stop (data persists in the dagster_home volume)
-```
-
-Both paths load `run_pipeline_job` from `workspace.yaml` ->
-`orchestrator.definitions:defs`. Config schema exposes run-launch parameters
-— `ConfigMinerRepo`: `lang`/`limit`/`out`; `ConfigVerifyRepo`: `out` (repos to
-verify come from the mining op, not a file) — override them in the UI
-Launchpad per run instead of editing code.
+`--workers` bounds how many Docker verifications run at once. The server keeps
+its history in `~/.prefect` (SQLite), outside the repository. Set
+`PREFECT_API_URL` in `.env` so flow runs report to that server; without it, each
+run starts a temporary server and its history is lost.
 
 ## Directory structure
 
 ```
 deceptron/
 ├── pyproject.toml           # editable install: `pip install -e .` (src/ layout, four packages)
-├── docker-compose.yml       # Dagster UI + daemon for the mining/verification job
-├── workspace.yaml           # Dagster: where to load job definitions from
-├── dagster.yaml             # Dagster: instance config ($DAGSTER_HOME — local SQLite)
 ├── src/
 │   ├── shared/              # shared by both agent pipelines — must be byte-identical
 │   │   │                    # so deceptron's and apollo's results are comparable:
@@ -292,11 +280,9 @@ deceptron/
 │   │       │   └── main.py      # mirrors agents.deceptron.eval.main — same shared.metrics,
 │   │       │                    # one results.json per prompt-variant scores file
 │   │       └── main.py      # orchestrator: score (x4 prompts) -> eval (x4 variants)
-│   ├── orchestrator/        # Dagster wiring for mine -> verify-repos as an
-│   │   │                    # isolated/monitored/resumable background job
-│   │   ├── definitions.py       # imports iter_mined_repos/verify_and_append_repo directly — see
-│   │   │                        # "Orchestration (Dagster)" above
-│   │   └── Dockerfile           # webserver + daemon image (build context: repo root)
+│   ├── orchestrator/        # Prefect flow for mine -> verify-repos, one task run
+│   │   │                    # per repo — see "Orchestration (Prefect)" above
+│   │   └── flows.py
 │   └── benchmark/           # cross-pipeline comparison — orchestration + report
 │       │                    # only, never recomputes metrics (loads results from
 │       │                    # both pipelines + Apollo's reported numbers)

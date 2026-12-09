@@ -1,2 +1,2 @@
-"""Dagster orchestration for the mining + repo-verification stages — runnable
-as an isolated, monitored, resumable background job (see DEVELOPER.md)."""
+"""Prefect orchestration for the mining + repo-verification stages: per-repo
+task runs with retries, visible in the Prefect UI (see DEVELOPER.md)."""

@@ -78,7 +78,7 @@ def _load_seen_ids(path: str) -> set[int]:
 
 def iter_mined_repos(lang: str, limit: int, out: str, token: str | None = None) -> Iterator[Repo]:
     """Mine up to `limit` repos into `out` (.jsonl, append + resume by id),
-    yielding each as found — lets Dagster fan out a verify op per repo."""
+    yielding each as found — lets the orchestrator start verifying each repo immediately."""
     token = token or os.environ.get("GITHUB_TOKEN")
     if not token:
         sys.exit("Error: GITHUB_TOKEN is not set. Pass --token or set the env var.")
