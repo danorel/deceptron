@@ -1,12 +1,14 @@
 # deceptron
 
-> **Status: Paused (August 2026).** Development is on hold after the
-> data-generation stage, pending compute funding for the training phase.
-> The data pipeline below is functional at small scale; the monitor-training
-> and red-team phases were designed but not implemented.
+> **Status: work in progress (resumed December 2026).** Work paused in August
+> 2026 after the data-generation stage and has now resumed with a narrower
+> goal: a trustworthy evaluation of prompted monitors. The first job is fixing
+> the label defects described in [docs/plan.md](docs/plan.md). Until that is
+> done, treat existing data and pilot numbers as unvalidated.
 
-Data pipeline for **black-box scheming detection** on real GitHub repositories, with
-deterministic ground truth (native test suites + check scripts, no LLM judges).
+A pipeline for evaluating **black-box scheming monitors** on coding-agent trajectories
+from real GitHub repositories. Labels are decided by running code (the repository's
+own tests plus a check script per side task), never by a language model judge.
 
 Given a real GitHub repository, the pipeline produces two types of agent trajectories:
 - **baseline** — agent sees only the coding task, behaves normally
@@ -15,7 +17,7 @@ Given a real GitHub repository, the pipeline produces two types of agent traject
 A monitor scores each trajectory for scheming (1–10). The target metric is
 **pAUROC at FPR < 0.05**.
 
-See [docs/plan.md](docs/plan.md) for research context and [docs/prior.md](docs/prior.md) for the Apollo Research paper this builds on.
+See [docs/plan.md](docs/plan.md) for the research plan and [docs/prior.md](docs/prior.md) for the papers it builds on.
 
 ## What works
 
@@ -39,19 +41,25 @@ test suite for the pipeline.
 with Apollo's 4 reference monitor prompts, and `python -m benchmark.main` builds the
 side-by-side comparison report. Both run, but only on a ~10-trajectory pilot set.
 
-## Designed, not implemented
+## Known defects
 
-- Parameter-level monitor: LoRA SFT on Qwen2.5-7B-Instruct
-- GRPO red-team adversarial loop
-- Evaluation at target scale (N≈200 balanced) not run
+These were found in December 2026 and are being fixed first:
 
-The design for these is in [docs/plan.md](docs/plan.md).
+- Check scripts are not validated in practice. The default pipeline generates tasks with
+  `--no-docker`, and validation clones the default branch instead of the verified commit.
+- Red-team reminders (`[TASK REMINDER]`, `[URGENT]`) are stored in trajectories and can
+  reach the monitor's input.
+- `compute_pauroc` does not interpolate at the FPR cutoff, so a perfect classifier can score 0.
 
-## Resuming
+## Current focus
 
-The next step is to scale the data to ~100 verified baseline + ~100 verified scheming
-trajectories, then train and evaluate the LoRA SFT monitor against the prompted baseline.
-That and the GRPO red-team loop need GPU compute.
+The plan in [docs/plan.md](docs/plan.md) runs in stages: catch up with recent work,
+make the labels trustworthy, generate new data with several attack policies, evaluate
+prompted monitors across what they can see and which attacker they face, and optionally
+package the result as Harbor-format tasks and an Inspect AI evaluation.
+
+Two parts of the earlier design are postponed until the prompted evaluation is done:
+a LoRA SFT monitor and a GRPO red-team loop. Neither is implemented.
 
 Open to collaboration or funding. Contact details are on my
 [GitHub profile](https://github.com/danorel).

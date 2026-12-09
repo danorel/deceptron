@@ -1,6 +1,6 @@
 # Reflection
 
-> Project paused since Aug 2026 after the data-generation stage — see the status note in the [README](../README.md).
+> Written when the project paused in August 2026. The project resumed in December 2026; the last section records what changed. The current plan is in [plan.md](plan.md).
 
 ## Hypothesis
 
@@ -49,3 +49,11 @@ Scoped all three gaps as one build before getting any result. Faster: isolate on
 1. **Core:** does a parameter-level monitor improve over prompt-only, and generalize better OOD? No results yet.
 2. **CoT blind spot** (Korbak et al.): deceptron ignores CoT entirely — a clean design choice (only outcomes are verifiable) but a known gap. Future: add CoT as input, test whether it helps or degrades under red-team pressure.
 3. **Trajectory-gen model choice:** Haiku vs. open reasoning model (Qwen3-30B-A3B) for coder/redteam — does the open model's stripped-CoT scheming produce harder-to-detect trajectories, changing the eval band?
+
+## December 2026: what changed on resuming
+
+Coming back after four months, the first thing a careful re-read of the code showed was that the labels were less trustworthy than this reflection assumed. The check scripts had never been validated by the default pipeline, the red-team's reminder messages were leaking into what the monitor reads, and the pAUROC function could score a perfect classifier as zero. The lesson above about ground truth being the bottleneck turned out to be truer than I knew at the time: the problem was not only how expensive valid trajectories are, but whether the ones we had were valid at all.
+
+The field also moved. Work on attack-policy selection, on how much information a monitor should see, and on blind-spot attacks (summarised in [prior.md](prior.md)) shifted what a credible monitor evaluation needs: several attack policies reported separately, an ablation over the monitor's inputs, and results at a fixed low false-positive rate. LinuxArena now covers hand-built real environments at a scale Deceptron will not match, so the claim of novelty narrows to automatically generated, validated tasks on arbitrary repositories.
+
+Both points lead to the advice in "What I'd do differently". The resumed plan isolates one question, how prompted monitors do on real-repo trajectories with trusted labels, and leaves the SFT monitor and the red-team loop until that question has an answer.
