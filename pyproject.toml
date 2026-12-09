@@ -16,6 +16,9 @@ dependencies = [
     "docker==7.1.0",
     "scikit-learn==1.5.2",
     "prefect==3.9.6",
+    "sqlalchemy==2.1.10",
+    "psycopg[binary]==3.3.10",
+    "alembic==1.20.1",
 ]
 
 # Reserved for the planned Phase 2 SFT monitor — not implemented, no code uses
@@ -39,3 +42,11 @@ where = ["src"]
 dev = [
     "pytest>=9.2.0",
 ]
+
+
+[tool.alembic]
+# Migrations for the pipeline database; the URL comes from storage.db
+# (DATABASE_URL), so there is no alembic.ini.
+script_location = "%(here)s/src/storage/migrations"
+file_template = "%%(year)d_%%(month).2d_%%(day).2d-%%(rev)s_%%(slug)s"
+prepend_sys_path = ["src"]
