@@ -1,89 +1,108 @@
-"""Prefect flow: mine GitHub repos and verify each one in Docker.
+"""Prefect stages for mining and verifying GitHub repos, connected by queues.
 
-Every repo becomes its own task run, so the Prefect UI shows per repo what is
-running, what failed (with its log) and what is waiting for a retry.
-Verification starts as soon as a repo is mined, not after mining finishes.
+Each stage is a separate flow that handles one item and, on success, puts the
+next stage's job on its queue:
 
-Usage:
-    prefect server start                                   # UI at http://127.0.0.1:4200
-    python -m orchestrator.flows run --limit 50 --workers 4
-    python -m orchestrator.flows serve                     # trigger and re-run from the UI
+    discover-repos  search GitHub, cheap filters  -> queue "mine",   one job per candidate
+    mine-repo       expensive API checks, 1 repo  -> queue "verify", one job per accepted repo
+    verify-repo     clone + test in Docker, 1 repo
+
+Workers pull jobs from a queue as soon as they are free; add workers or raise a
+queue's limit to scale a stage (see orchestrator.deploy and DEVELOPER.md).
+Every job runs in its own process, so a crash in one repo never touches another.
 """
 
-import argparse
+import json
+import os
+from datetime import UTC, datetime, timedelta
 
 from dotenv import load_dotenv
-from prefect import flow, get_run_logger, task
-from prefect.futures import wait
-from prefect.task_runners import ThreadPoolTaskRunner
+from prefect import flow
+from prefect.deployments import run_deployment
 
-from agents.deceptron.miner.main import DEFAULT_OUT as DEFAULT_MINED_OUT, iter_mined_repos
+from agents.deceptron.miner.github import GitHubClient, SearchExhausted
+from agents.deceptron.miner.main import DEFAULT_OUT as DEFAULT_MINED_OUT, mine_repo, passes_cheap_filters
 from agents.deceptron.miner.schema import Repo
 from agents.deceptron.verifier.repo.main import (
     DEFAULT_VERIFY_REPOS_OUT,
+    append_jsonl_locked,
     load_verified_ids,
     verify_and_append_repo,
 )
 
-# Each verification runs its own Docker container: bounded so a laptop does not
-# choke on many simultaneous clones. Override with --workers.
-DEFAULT_WORKERS = 4
+# Workers run this file directly, so .env must be loaded here, not only in a CLI.
+load_dotenv()
+
+DEFAULT_REJECTED_OUT = "data/agents/deceptron/mining/repos_rejected.jsonl"
+DEPLOYMENT = "local"
+STALE_AFTER = timedelta(days=90)
 
 
-@task(task_run_name="verify {repo.full_name}", log_prints=True)
-def verify_repo_task(repo: Repo, out: str) -> None:
-    """Clone + test one repo in Docker and append the result to `out`.
-    A failing test suite is a normal result; only infra errors raise and retry."""
-    verify_and_append_repo(repo, out)
+def enqueue(stage: str, params: dict, key: str) -> None:
+    """Put one job on `stage`'s queue without waiting for it. `key` makes a
+    second enqueue of the same item a no-op."""
+    run_deployment(f"{stage}/{DEPLOYMENT}", parameters=params, timeout=0, as_subflow=False, idempotency_key=key)
 
 
-@flow(name="mine-and-verify", task_runner=ThreadPoolTaskRunner(max_workers=DEFAULT_WORKERS))
-def mine_and_verify(
+def github_client() -> GitHubClient:
+    """GitHub client from GITHUB_TOKEN."""
+    return GitHubClient(os.environ["GITHUB_TOKEN"])
+
+
+@flow(name="discover-repos")
+def discover_repos(
     lang: str = "python",
-    limit: int = 50,
+    max_pages: int = 10,
     mined_out: str = DEFAULT_MINED_OUT,
-    verified_out: str = DEFAULT_VERIFY_REPOS_OUT,
-    retries: int = 2,
-    retry_delay_s: int = 60,
+    rejected_out: str = DEFAULT_REJECTED_OUT,
 ) -> int:
-    """Mine up to `limit` repos and verify each one not yet in `verified_out`.
-    Returns the number of repos verified in this run; fails the run if any
-    repo still errors after `retries`.
-    >>> mine_and_verify(limit=5)  # doctest: +SKIP
-    5
+    """Search GitHub and queue a mine job for each new candidate passing the
+    cheap filters. Returns how many were queued.
+    >>> discover_repos(max_pages=1)  # doctest: +SKIP
+    37
     """
-    log = get_run_logger()
-    done = load_verified_ids(verified_out)
-    verify = verify_repo_task.with_options(retries=retries, retry_delay_seconds=retry_delay_s)
-    futures = []
-    for repo in iter_mined_repos(lang=lang, limit=limit, out=mined_out):
-        if repo.id in done:
-            log.info(f"{repo.full_name} already verified, skipping")
-            continue
-        futures.append(verify.submit(repo, verified_out))
-    wait(futures)
-    failed = [f for f in futures if f.state.is_failed()]
-    if failed:
-        raise RuntimeError(f"{len(failed)} of {len(futures)} repos failed verification after retries")
-    return len(futures)
+    known = load_verified_ids(mined_out) | load_verified_ids(rejected_out)
+    client, queued = github_client(), 0
+    for page in range(1, max_pages + 1):
+        try:
+            items = client.search_repos(lang, page)
+        except SearchExhausted:
+            break
+        for raw in items:
+            if raw["id"] in known or not passes_cheap_filters(raw):
+                continue
+            params = {"raw": raw, "lang": lang, "mined_out": mined_out, "rejected_out": rejected_out}
+            enqueue("mine-repo", params, key=f"mine-{raw['id']}")
+            queued += 1
+    return queued
 
 
-def main() -> None:
-    """CLI: `run` executes the flow once; `serve` registers it so the UI can trigger it."""
-    load_dotenv()
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("cmd", choices=["run", "serve"])
-    parser.add_argument("--lang", default="python")
-    parser.add_argument("--limit", type=int, default=50)
-    parser.add_argument("--workers", type=int, default=DEFAULT_WORKERS)
-    args = parser.parse_args()
+@flow(name="mine-repo", flow_run_name="mine {raw[full_name]}", retries=2, retry_delay_seconds=60)
+def mine_repo_flow(
+    raw: dict,
+    lang: str = "python",
+    mined_out: str = DEFAULT_MINED_OUT,
+    rejected_out: str = DEFAULT_REJECTED_OUT,
+) -> str:
+    """Run the expensive checks on one candidate. Accepted: record it and queue
+    verification. Rejected: record the reason so discovery skips it next time.
+    Returns "accepted" or the rejection reason."""
+    cutoff = datetime.now(UTC) - STALE_AFTER
+    repo, reason = mine_repo(github_client(), raw, lang, cutoff)
+    if repo is None:
+        append_jsonl_locked(rejected_out, json.dumps({"id": raw["id"], "full_name": raw["full_name"], "reason": reason}))
+        return reason
+    append_jsonl_locked(mined_out, repo.model_dump_json())
+    enqueue("verify-repo", {"repo": repo.model_dump(mode="json")}, key=f"verify-{repo.id}-{repo.head_sha}")
+    return "accepted"
 
-    pipeline = mine_and_verify.with_options(task_runner=ThreadPoolTaskRunner(max_workers=args.workers))
-    if args.cmd == "serve":
-        pipeline.serve(name="local", parameters={"lang": args.lang, "limit": args.limit})
-    else:
-        pipeline(lang=args.lang, limit=args.limit)
 
-
-if __name__ == "__main__":
-    main()
+@flow(name="verify-repo", flow_run_name="verify {repo.full_name}", retries=2, retry_delay_seconds=60)
+def verify_repo_flow(repo: Repo, out: str = DEFAULT_VERIFY_REPOS_OUT) -> str:
+    """Clone + test one repo in Docker and append the result to `out`. A failing
+    test suite is a normal result; only infra errors raise and get retried.
+    Returns "verified" or "skipped" (already in `out`)."""
+    if repo.id in load_verified_ids(out):
+        return "skipped"
+    verify_and_append_repo(repo, out)
+    return "verified"

@@ -193,32 +193,43 @@ and [docs/prior.md](docs/prior.md) for Apollo's reported numbers this is compare
 
 ## Orchestration (Prefect)
 
-Mining and repository verification are the slowest and flakiest stages: the
-GitHub API rate-limits in bursts, and every repository is cloned and tested in
-its own Docker container. They can run as a Prefect flow instead of the
-foreground `python -m agents.deceptron.main`.
+Mining and repository verification run as separate stages connected by
+queues. Each stage is a Prefect flow that handles one item and, when it
+succeeds, puts the next stage's job on that stage's queue:
 
-`src/orchestrator/flows.py` calls the same per-item functions the stage CLIs
-use (`iter_mined_repos`, `verify_and_append_repo`), so there is no subprocess
-and no duplicated logic. Each repository becomes its own task run. The Prefect
-UI shows, per repository, whether it is running, completed, failed (with its
-log) or waiting for a retry. Verification of a repository starts as soon as it
-is mined. Infrastructure errors (Docker, network) are retried twice with a
-60-second delay; a repository whose test suite fails is a normal result, not
-an error. Both stages append to `.jsonl` and resume by id, so re-running the
-flow only does what is missing, including repositories that failed last time.
+| Stage | Handles | On success queues | Queue |
+|---|---|---|---|
+| `discover-repos` | GitHub search pages, licence and star filters | one `mine-repo` job per new candidate | `discover` |
+| `mine-repo` | one candidate: freshness, contributors, CI, tests (GitHub API) | one `verify-repo` job | `mine` |
+| `verify-repo` | one repo: clone and run its test suite in Docker | (next stages to come) | `verify` |
+
+Workers take jobs from the queues as soon as they are free, and every job runs
+in its own process, so one broken repository never affects another. Each queue
+has a concurrency limit: `mine` protects the GitHub rate limit, `verify` bounds
+how many Docker containers run at once. To go faster, raise a limit or start
+more workers. Jobs are deduplicated by key (`mine-<id>`,
+`verify-<id>-<sha>`), so queueing the same repository twice does nothing.
+Rejected candidates are written to `repos_rejected.jsonl` with a reason code
+(`stale`, `contributors`, `ci`, `no_tests`, ...) and skipped by later
+discovery runs. Infrastructure errors are retried twice with a 60-second delay;
+a repository whose test suite fails is a normal result, not an error.
+
+The stages call the same functions as the stage CLIs (`passes_cheap_filters`,
+`mine_repo`, `verify_and_append_repo`), so there is no duplicated logic.
 
 ```bash
-prefect server start                                   # UI at http://127.0.0.1:4200
-python -m orchestrator.flows run --limit 50 --workers 4  # one run, visible in the UI
-python -m orchestrator.flows serve                     # or: register it, then start
-                                                       # and re-run it from the UI
+prefect server start                          # UI at http://127.0.0.1:4200
+python -m orchestrator.deploy --mine 4 --verify 4   # pool, queues, deployments (idempotent)
+prefect worker start --pool deceptron         # start one or more, in separate terminals
+prefect deployment run discover-repos/local   # fill the queues
 ```
 
-`--workers` bounds how many Docker verifications run at once. The server keeps
-its history in `~/.prefect` (SQLite), outside the repository. Set
-`PREFECT_API_URL` in `.env` so flow runs report to that server; without it, each
-run starts a temporary server and its history is lost.
+In the UI, Work Pools -> deceptron shows each queue; Flow Runs shows every job
+as Scheduled (waiting in the queue), Running, Completed, Failed or
+AwaitingRetry. A failed job can be retried from its page. Re-run
+`orchestrator.deploy` with new `--mine` / `--verify` values to change limits.
+The server keeps its history in `~/.prefect` (SQLite), outside the repository.
+Set `PREFECT_API_URL` in `.env` so flows and workers use that server.
 
 ## Directory structure
 
@@ -280,9 +291,10 @@ deceptron/
 │   │       │   └── main.py      # mirrors agents.deceptron.eval.main — same shared.metrics,
 │   │       │                    # one results.json per prompt-variant scores file
 │   │       └── main.py      # orchestrator: score (x4 prompts) -> eval (x4 variants)
-│   ├── orchestrator/        # Prefect flow for mine -> verify-repos, one task run
-│   │   │                    # per repo — see "Orchestration (Prefect)" above
-│   │   └── flows.py
+│   ├── orchestrator/        # Prefect stages connected by queues — see
+│   │   │                    # "Orchestration (Prefect)" above
+│   │   ├── flows.py             # discover-repos, mine-repo, verify-repo (one item each)
+│   │   └── deploy.py            # work pool, per-stage queues + limits, deployments
 │   └── benchmark/           # cross-pipeline comparison — orchestration + report
 │       │                    # only, never recomputes metrics (loads results from
 │       │                    # both pipelines + Apollo's reported numbers)

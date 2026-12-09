@@ -42,7 +42,7 @@ def load_verified_ids(path: str) -> set[int]:
     return seen
 
 
-def _append_jsonl_locked(path: str, line: str) -> None:
+def append_jsonl_locked(path: str, line: str) -> None:
     """Append one line to `path`, holding an exclusive flock for the write.
 
     Verified repo lines can be large (install/test logs), so a plain append
@@ -65,7 +65,7 @@ def verify_and_append_repo(repo: Repo, out: str) -> VerifiedRepo:
     result = verify_repo(repo.clone_url, repo.default_branch)
 
     verified = VerifiedRepo(**repo.model_dump(), **result)
-    _append_jsonl_locked(out, verified.model_dump_json())
+    append_jsonl_locked(out, verified.model_dump_json())
 
     if verified.test_verified:
         status = "✓ verified"

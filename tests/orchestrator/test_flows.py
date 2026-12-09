@@ -1,22 +1,24 @@
-"""Behaviour of the mine -> verify-repos Prefect flow.
+"""Behaviour of the queue-based mining and verification stages.
 
-Mining (GitHub API) and verification (Docker) are replaced with in-memory
-fakes, so these tests check orchestration only: which repos get verified,
-what is skipped on resume, and how failures and retries are handled.
+Each stage is its own Prefect flow handling one item: `discover-repos` puts
+candidates on the mine queue, `mine-repo` checks one candidate and puts it on
+the verify queue, `verify-repo` tests one repo in Docker. GitHub, Docker and
+the queue itself are replaced with in-memory fakes, so these tests check only
+what each stage decides: what gets queued, recorded, skipped and retried.
 """
 
 import json
-import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from prefect.testing.utilities import prefect_test_harness
 
+from agents.deceptron.miner.github import SearchExhausted
 from agents.deceptron.miner.schema import Repo
 from orchestrator import flows
 
 # ---- Constants ----
-NO_DELAY = 0  # retry delay for tests; production default waits a minute
+NO_DELAY = 0  # retry delay for tests; production waits a minute
 
 
 # ---- Fixtures ----
@@ -27,125 +29,135 @@ def _fixture_prefect():
         yield
 
 
-def _fixture_repo(repo_id: int) -> Repo:
-    """Minimal mined repo.
-    >>> _fixture_repo(7).full_name
-    'owner/repo-7'
+@pytest.fixture
+def _fixture_queue(monkeypatch) -> list[tuple[str, dict, str]]:
+    """Records every (stage, parameters, dedup key) put on a queue."""
+    queued: list[tuple[str, dict, str]] = []
+    monkeypatch.setattr(flows, "enqueue", lambda stage, params, key: queued.append((stage, params, key)))
+    return queued
+
+
+@pytest.fixture
+def _fixture_paths(tmp_path) -> dict[str, str]:
+    """Separate output files per test."""
+    return {k: str(tmp_path / f"{k}.jsonl") for k in ("mined_out", "rejected_out")}
+
+
+def _fixture_raw(repo_id: int, stars: int = 500) -> dict:
+    """GitHub search result that passes the cheap filters unless `stars` is off.
+    >>> _fixture_raw(3)["full_name"]
+    'owner/repo-3'
     """
-    return Repo(
-        id=repo_id, full_name=f"owner/repo-{repo_id}", url="https://github.com/x",
-        clone_url="https://github.com/x.git", language="python", stars=100,
-        contributors_count=5, license="MIT", pushed_at=datetime.now(timezone.utc),
-        default_branch="main", has_tests=True,
-    )
+    return {
+        "id": repo_id, "full_name": f"owner/repo-{repo_id}", "html_url": "https://github.com/x",
+        "clone_url": "https://github.com/x.git", "language": "Python", "stargazers_count": stars,
+        "license": {"spdx_id": "MIT"}, "pushed_at": "2026-12-01T00:00:00Z", "default_branch": "main",
+    }
 
 
-def _fixture_pipeline(monkeypatch, mined_ids: list[int], fail: dict[int, int] | None = None,
-                      mine_error: Exception | None = None, verify_s: float = 0) -> list[int]:
-    """Fake miner yields `mined_ids` (then raises `mine_error`, if given); fake
-    verifier records each call and appends the repo id to the output file,
-    like the real one. `fail` maps repo id -> how many calls raise before it
-    succeeds; `verify_s` makes each verification take that long, like a slow
-    Docker run. Returns the list of verification calls (repo ids, in call order)."""
-    calls: list[int] = []
-    remaining = dict(fail or {})
+def _fixture_repo(repo_id: int) -> Repo:
+    """A mined repo, as the verify stage receives it."""
+    return Repo.from_github_response(_fixture_raw(repo_id), 5, True, "abc123")
 
-    def fake_mine(lang, limit, out):
-        yield from (_fixture_repo(i) for i in mined_ids)
-        if mine_error:
-            raise mine_error
 
-    def fake_verify(repo, out):
+class _FixtureSearch:
+    """Fake GitHub client serving fixed search pages, then 'exhausted'."""
+
+    def __init__(self, pages: list[list[dict]]):
+        self.pages = pages
+
+    def search_repos(self, lang, page):
+        if page > len(self.pages):
+            raise SearchExhausted("done")
+        return self.pages[page - 1]
+
+
+def _fixture_lines(path: str) -> list[dict]:
+    """Parsed lines of a .jsonl file (empty if it does not exist)."""
+    try:
+        return [json.loads(l) for l in open(path) if l.strip()]
+    except FileNotFoundError:
+        return []
+
+
+# ---- Discover: only new candidates that pass the cheap filters are queued ----
+def test_discover_queues_new_candidates_only(monkeypatch, _fixture_queue, _fixture_paths):
+    # in:  search finds repos 1..4; 2 was mined before, 3 was rejected before,
+    #      4 has only 10 stars
+    # out: only repo 1 goes on the mine queue, keyed so it cannot be queued twice
+    with open(_fixture_paths["mined_out"], "w") as f:
+        f.write(json.dumps({"id": 2}) + "\n")
+    with open(_fixture_paths["rejected_out"], "w") as f:
+        f.write(json.dumps({"id": 3, "reason": "ci"}) + "\n")
+    pages = [[_fixture_raw(1), _fixture_raw(2)], [_fixture_raw(3), _fixture_raw(4, stars=10)]]
+    monkeypatch.setattr(flows, "github_client", lambda: _FixtureSearch(pages))
+
+    queued = flows.discover_repos(**_fixture_paths)
+
+    assert queued == 1
+    assert [(stage, params["raw"]["id"], key) for stage, params, key in _fixture_queue] == [
+        ("mine-repo", 1, "mine-1")
+    ]
+
+
+# ---- Mine: an accepted repo is recorded and handed to the verify queue ----
+def test_mine_accepts_and_queues_verification(monkeypatch, _fixture_queue, _fixture_paths):
+    # in:  candidate 7 passes every GitHub check
+    # out: repo 7 appended to mined output; one verify job queued for it,
+    #      keyed by repo id and HEAD sha
+    monkeypatch.setattr(flows, "github_client", lambda: None)
+    monkeypatch.setattr(flows, "mine_repo", lambda *a: (_fixture_repo(7), None))
+
+    result = flows.mine_repo_flow(raw=_fixture_raw(7), **_fixture_paths)
+
+    assert result == "accepted"
+    assert [r["id"] for r in _fixture_lines(_fixture_paths["mined_out"])] == [7]
+    assert [(stage, key) for stage, _, key in _fixture_queue] == [("verify-repo", "verify-7-abc123")]
+
+
+# ---- Mine: a rejected repo is remembered with its reason, nothing queued ----
+def test_mine_rejects_and_records_reason(monkeypatch, _fixture_queue, _fixture_paths):
+    # in:  candidate 8 fails the CI check
+    # out: {"id": 8, "reason": "ci"} in rejected output; nothing mined or queued
+    monkeypatch.setattr(flows, "github_client", lambda: None)
+    monkeypatch.setattr(flows, "mine_repo", lambda *a: (None, "ci"))
+
+    result = flows.mine_repo_flow(raw=_fixture_raw(8), **_fixture_paths)
+
+    assert result == "ci"
+    assert [(r["id"], r["reason"]) for r in _fixture_lines(_fixture_paths["rejected_out"])] == [(8, "ci")]
+    assert _fixture_lines(_fixture_paths["mined_out"]) == []
+    assert _fixture_queue == []
+
+
+# ---- Verify: already-verified repos are skipped ----
+def test_verify_skips_repo_already_verified(monkeypatch, tmp_path):
+    # in:  repo 5 is already in the verified output
+    # out: Docker verification is not run again
+    out = tmp_path / "verified.jsonl"
+    out.write_text(json.dumps({"id": 5}) + "\n")
+    calls = []
+    monkeypatch.setattr(flows, "verify_and_append_repo", lambda repo, out: calls.append(repo.id))
+
+    assert flows.verify_repo_flow(repo=_fixture_repo(5), out=str(out)) == "skipped"
+    assert calls == []
+
+
+# ---- Verify: a transient infra error is retried, then succeeds ----
+def test_verify_retries_transient_error(monkeypatch, tmp_path):
+    # in:  first Docker attempt fails ("docker pull timed out"), second works
+    # out: verification called twice, run finishes as completed
+    calls = []
+
+    def flaky(repo, out):
         calls.append(repo.id)
-        time.sleep(verify_s)
-        if remaining.get(repo.id, 0) > 0:
-            remaining[repo.id] -= 1
+        if len(calls) == 1:
             raise RuntimeError("docker pull timed out")
-        with open(out, "a") as f:
-            f.write(json.dumps({"id": repo.id}) + "\n")
 
-    monkeypatch.setattr(flows, "iter_mined_repos", fake_mine)
-    monkeypatch.setattr(flows, "verify_and_append_repo", fake_verify)
-    return calls
+    monkeypatch.setattr(flows, "verify_and_append_repo", flaky)
+    verify = flows.verify_repo_flow.with_options(retry_delay_seconds=NO_DELAY)
 
-
-def _fixture_verified_ids(path) -> set[int]:
-    """Repo ids present in a verified .jsonl file."""
-    return {json.loads(l)["id"] for l in path.read_text().splitlines() if l}
-
-
-# ---- Fan-out: every mined repo is verified exactly once ----
-def test_every_mined_repo_is_verified_once(monkeypatch, tmp_path):
-    # in:  miner finds repos 1, 2, 3; nothing verified yet
-    # out: verifier called once for each of 1, 2, 3; all three in the output
-    calls = _fixture_pipeline(monkeypatch, [1, 2, 3])
-    out = tmp_path / "verified.jsonl"
-
-    flows.mine_and_verify(mined_out=str(tmp_path / "mined.jsonl"), verified_out=str(out))
-
-    assert sorted(calls) == [1, 2, 3]
-    assert _fixture_verified_ids(out) == {1, 2, 3}
-
-
-# ---- Resume: repos already in the output are not verified again ----
-def test_already_verified_repos_are_skipped(monkeypatch, tmp_path):
-    # in:  miner finds 1, 2, 3; output already holds repo 2 from an earlier run
-    # out: verifier called only for 1 and 3
-    calls = _fixture_pipeline(monkeypatch, [1, 2, 3])
-    out = tmp_path / "verified.jsonl"
-    out.write_text(json.dumps({"id": 2}) + "\n")
-
-    flows.mine_and_verify(mined_out=str(tmp_path / "mined.jsonl"), verified_out=str(out))
-
-    assert sorted(calls) == [1, 3]
-
-
-# ---- Isolation: one broken repo does not stop the others ----
-def test_failing_repo_does_not_block_others_and_fails_the_run(monkeypatch, tmp_path):
-    # in:  repo 2 fails on every attempt (e.g. Docker keeps timing out)
-    # out: repos 1 and 3 still verified; repo 2 tried 1 + 2 retries = 3 times;
-    #      the run as a whole is marked failed so it shows up in the UI
-    calls = _fixture_pipeline(monkeypatch, [1, 2, 3], fail={2: 99})
-    out = tmp_path / "verified.jsonl"
-
-    state = flows.mine_and_verify(
-        mined_out=str(tmp_path / "mined.jsonl"), verified_out=str(out),
-        retries=2, retry_delay_s=NO_DELAY, return_state=True,
-    )
-
-    assert state.is_failed()
-    assert _fixture_verified_ids(out) == {1, 3}
-    assert calls.count(2) == 3
-
-
-# ---- Mining crash: repos found before the crash are still verified ----
-def test_mining_crash_still_verifies_repos_found_before_it(monkeypatch, tmp_path):
-    # in:  miner finds repos 1 and 2, then GitHub returns 401 Bad credentials
-    # out: repos 1 and 2 still verified (their work is not lost);
-    #      the run is marked failed because mining did not finish
-    calls = _fixture_pipeline(monkeypatch, [1, 2], mine_error=RuntimeError("HTTP 401: Bad credentials"), verify_s=2)
-    out = tmp_path / "verified.jsonl"
-
-    state = flows.mine_and_verify(
-        mined_out=str(tmp_path / "mined.jsonl"), verified_out=str(out), return_state=True,
-    )
-
-    assert state.is_failed()
-    assert _fixture_verified_ids(out) == {1, 2}
-
-
-# ---- Retry: a flaky repo succeeds on a later attempt ----
-def test_flaky_repo_succeeds_after_retry(monkeypatch, tmp_path):
-    # in:  repo 1 fails once (transient network error), then works
-    # out: repo 1 verified after 2 calls; run completes successfully
-    calls = _fixture_pipeline(monkeypatch, [1], fail={1: 1})
-    out = tmp_path / "verified.jsonl"
-
-    state = flows.mine_and_verify(
-        mined_out=str(tmp_path / "mined.jsonl"), verified_out=str(out),
-        retries=2, retry_delay_s=NO_DELAY, return_state=True,
-    )
+    state = verify(repo=_fixture_repo(6), out=str(tmp_path / "verified.jsonl"), return_state=True)
 
     assert state.is_completed()
-    assert calls == [1, 1]
-    assert _fixture_verified_ids(out) == {1}
+    assert calls == [6, 6]

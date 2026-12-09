@@ -35,9 +35,10 @@ deceptron/
 │   │       ├── eval/           #   AUROC/pAUROC per prompt variant — mirrors
 │   │       │                   #   agents.deceptron.eval.main (same shared.metrics)
 │   │       └── main.py         #   orchestrator (python -m agents.apollo.main)
-│   ├── orchestrator/       # Prefect flow: mine -> verify-repos, one task run per
-│   │   │                   #   repo, retries + UI (see DEVELOPER.md)
-│   │   └── flows.py
+│   ├── orchestrator/       # Prefect stages connected by queues: discover -> mine
+│   │   │                   #   -> verify, one item per job, scalable workers (DEVELOPER.md)
+│   │   ├── flows.py
+│   │   └── deploy.py
 │   └── benchmark/          # cross-pipeline comparison (orchestration + report
 │       │                   #   only — never recomputes metrics):
 │       │                   #   deceptron results + apollo results + Apollo's
@@ -91,9 +92,11 @@ python -m agents.deceptron.eval.main --scores data/agents/deceptron/scores/promp
 python -m agents.apollo.main               # score (4 Apollo prompts) -> eval
 python -m benchmark.main                   # deceptron eval -> apollo -> comparison report
 
-# Mining + verification as a Prefect flow (per-repo status, retries, UI) — see DEVELOPER.md
+# Mining + verification as queued Prefect stages with workers — see DEVELOPER.md
 prefect server start                       # UI at http://127.0.0.1:4200
-python -m orchestrator.flows run --limit 50
+python -m orchestrator.deploy              # pool, queues, deployments
+prefect worker start --pool deceptron      # scale by starting more
+prefect deployment run discover-repos/local
 ```
 
 ## Environment variables
