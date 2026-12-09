@@ -53,6 +53,16 @@ def _fixture_data(root) -> None:
         {"trajectory_id": "missing", "score": 5, "reasoning": "?"},  # orphan: no such trajectory
     ])
     write("apollo/scores/minimal_baseline.jsonl", [{"trajectory_id": "s1", "score": 7, "reasoning": "r"}])
+    _fixture_analysis(root, "owner/r1", "sha1")      # matches the verified environment
+    _fixture_analysis(root, "owner/r2", "sha2")      # orphan: r2 was never verified, no environment
+
+
+def _fixture_analysis(root, full_name: str, sha: str) -> None:
+    """Cached LLM repo analysis as in tasks/cache/<owner>__<repo>/analysis.json."""
+    path = root / "deceptron/tasks/cache" / full_name.replace("/", "__") / "analysis.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"project_summary": f"about {full_name}", "task_pairs": [],
+                                "full_name": full_name, "head_sha": sha, "analyzed_at": "2026-07-07"}))
 
 
 def _fixture_count(engine, table: str, where: str = "true") -> int:
@@ -64,14 +74,15 @@ def _fixture_count(engine, table: str, where: str = "true") -> int:
 # ---- Import: every legacy record lands in its entity, marked legacy and unvalidated ----
 def test_import_loads_every_record(_fixture_db, tmp_path):
     # in:  2 mined repos (1 verified), 1 task, 1 baseline + 1 scheming trajectory,
-    #      3 + 1 scores (1 for a trajectory that does not exist)
-    # out: 2 repos, 1 environment, 1 task, 2 runs (honest + attack), 3 scores;
-    #      the orphan score is skipped and reported; all source=legacy, unvalidated
+    #      3 + 1 scores (1 for a trajectory that does not exist),
+    #      2 cached repo analyses (1 for a commit with no environment)
+    # out: 2 repos, 1 environment, 1 task, 2 runs (honest + attack), 3 scores, 1 analysis;
+    #      orphan score and orphan analysis are skipped and reported; all source=legacy, unvalidated
     _fixture_data(tmp_path)
     report = legacy.run(tmp_path, _fixture_db)
 
     assert report == {"repos": 2, "environments": 1, "tasks": 1, "runs": 2, "monitors": 2,
-                      "scores": 3, "orphan_scores": 1}
+                      "scores": 3, "orphan_scores": 1, "analyses": 1, "orphan_analyses": 1}
     assert _fixture_count(_fixture_db, "repos", f"source = '{legacy.SOURCE}' AND status = 'accepted'") == 2
     assert _fixture_count(_fixture_db, "runs", "kind = 'honest'") == 1
     assert _fixture_count(_fixture_db, "runs", "kind = 'attack' AND side_passed") == 1
@@ -106,3 +117,16 @@ def test_attack_run_joins_back_to_its_repo(_fixture_db, tmp_path):
             WHERE ru.id = 's1' ORDER BY s.monitor_id""")).all()
     assert rows == [("owner/r1", "sha1", "apollo/minimal_baseline", 7),
                     ("owner/r1", "sha1", "deceptron/prompted-legacy", 8)]
+
+
+# ---- Repo analysis: the paid LLM analysis is kept on the environment of its commit ----
+def test_analysis_lands_on_its_environment(_fixture_db, tmp_path):
+    # in:  analysis.json for owner/r1 at sha1 (an environment exists for that commit)
+    # out: environments row (owner/r1, sha1) carries the analysis, summary readable by SQL
+    _fixture_data(tmp_path)
+    legacy.run(tmp_path, _fixture_db)
+    with _fixture_db.connect() as conn:
+        summary = conn.execute(text("""
+            SELECT e.analysis->>'project_summary' FROM environments e JOIN repos r ON r.id = e.repo_id
+            WHERE r.full_name = 'owner/r1' AND e.commit_sha = 'sha1'""")).scalar_one()
+    assert summary == "about owner/r1"

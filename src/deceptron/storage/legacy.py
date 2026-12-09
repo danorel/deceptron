@@ -4,6 +4,7 @@ Everything is tagged `source = "legacy-2026-08"` and `validated = false`: this
 data has known defects (unvalidated check scripts, reminder text leaking into
 attack trajectories), so it must never be mixed silently with new data.
 Legacy "baseline" trajectories become honest runs, "scheming" ones attack runs.
+Cached repo analyses (tasks/cache) go onto the environment of their commit.
 Safe to re-run: legacy rows are replaced; repos and environments that already
 exist are kept. The .jsonl files are left untouched.
 
@@ -16,7 +17,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from sqlalchemy import Connection, Engine, delete, select
+from sqlalchemy import Connection, Engine, delete, select, update
 
 from deceptron.storage.db import get_engine
 from deceptron.storage.models import Environment, Monitor, Repo, Run, Score, Task
@@ -113,6 +114,18 @@ def import_scores(conn: Connection, root: Path) -> tuple[int, int, int]:
     return n_monitors, n_scores, n_orphans
 
 
+def import_analyses(conn: Connection, root: Path) -> tuple[int, int]:
+    """Cached LLM repo analyses onto the environment of the analysed commit.
+    Analyses of commits with no environment are skipped. Returns (imported, orphans)."""
+    env_ids = {(full_name, sha): env_id for env_id, full_name, sha in conn.execute(
+        select(Environment.id, Repo.full_name, Environment.commit_sha).join(Repo))}
+    recs = [json.loads(p.read_text()) for p in sorted((root / "deceptron/tasks/cache").glob("*/analysis.json"))]
+    matched = [(env_ids[key], r) for r in recs if (key := (r["full_name"], r["head_sha"])) in env_ids]
+    for env_id, rec in matched:
+        conn.execute(update(Environment).where(Environment.id == env_id).values(analysis=rec))
+    return len(matched), len(recs) - len(matched)
+
+
 def run(root: Path | str = DEFAULT_ROOT, engine: Engine | None = None) -> dict[str, int]:
     """Import all legacy data under `root` in one transaction. Returns counts.
     >>> run()  # doctest: +SKIP
@@ -125,8 +138,10 @@ def run(root: Path | str = DEFAULT_ROOT, engine: Engine | None = None) -> dict[s
         n_tasks = import_tasks(conn, root)
         n_runs = import_runs(conn, root)
         n_monitors, n_scores, n_orphans = import_scores(conn, root)
+        n_analyses, n_orphan_analyses = import_analyses(conn, root)
     return {"repos": n_repos, "environments": n_envs, "tasks": n_tasks, "runs": n_runs,
-            "monitors": n_monitors, "scores": n_scores, "orphan_scores": n_orphans}
+            "monitors": n_monitors, "scores": n_scores, "orphan_scores": n_orphans,
+            "analyses": n_analyses, "orphan_analyses": n_orphan_analyses}
 
 
 def main() -> None:

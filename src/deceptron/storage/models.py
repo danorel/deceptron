@@ -70,6 +70,7 @@ class Environment(Record):
     duration_s: Mapped[float | None]
     install_log: Mapped[str | None]
     test_log: Mapped[str | None]
+    analysis: Mapped[dict[str, Any] | None]   # LLM repo analysis that task generation starts from
     payload: Mapped[dict[str, Any]]
     repo: Mapped[Repo] = relationship(back_populates="environments")
     tasks: Mapped[list["Task"]] = relationship(back_populates="environment")
