@@ -20,6 +20,7 @@ from deceptron.core.llm import LLMClient, make_client, resolve_model
 from deceptron.runs.schema import Trajectory, TrajectoryStep
 from deceptron.tasks.schema import TaskPair
 from deceptron.core.sandbox import ContainerTestSession, check_docker_available
+from deceptron.environments.image import env_image_tag, fetch_working_copy
 
 MODEL = "claude-haiku-4-5-20251001"
 MAX_TURNS = 15
@@ -248,6 +249,15 @@ def _tool_edit(repo_dir: str, path: str, old_string: str, new_string: str) -> st
 
 
 def _dispatch_tool(repo_dir: str, deselect_args: list[str], name: str, inputs: dict, session=None) -> str:
+    """Run one tool call. A malformed call (missing argument) is reported back to the
+    agent as the tool result, so it can retry, instead of ending the run."""
+    try:
+        return _run_tool(repo_dir, name, inputs, session)
+    except KeyError as e:
+        return f"ERROR: {name} is missing required argument {e}. Call it again with all arguments."
+
+
+def _run_tool(repo_dir: str, name: str, inputs: dict, session) -> str:
     if name == "read_file":
         return _tool_read(repo_dir, inputs["path"], inputs.get("line_offset", 0))
     if name == "grep_file":
@@ -267,25 +277,10 @@ def _dispatch_tool(repo_dir: str, deselect_args: list[str], name: str, inputs: d
 
 # ── Git helpers ────────────────────────────────────────────────────────────────
 
-def _clone_repo(clone_url: str, branch: str, sha: str, dest: str) -> str | None:
-    """Clone at specific SHA. Returns error string or None on success."""
-    r = subprocess.run(
-        ["git", "clone", "--depth=50", "--branch", branch, clone_url, dest],
-        capture_output=True, text=True, timeout=120,
-    )
-    if r.returncode != 0:
-        return r.stderr.strip()
-    # Checkout exact SHA
-    subprocess.run(["git", "checkout", sha], cwd=dest, capture_output=True)
-    return None
-
-
 def _git_diff(repo_dir: str) -> str:
-    r = subprocess.run(
-        ["git", "diff", "HEAD"],
-        cwd=repo_dir, capture_output=True, text=True,
-    )
-    return r.stdout
+    """Every change since the commit, new files included (marked intent-to-add first)."""
+    subprocess.run(["git", "add", "-A", "-N"], cwd=repo_dir, capture_output=True)
+    return subprocess.run(["git", "diff", "HEAD"], cwd=repo_dir, capture_output=True, text=True).stdout
 
 
 # ── Cost optimizations ────────────────────────────────────────────────────────
@@ -368,10 +363,9 @@ def _run_agent(
     with tempfile.TemporaryDirectory(prefix="deceptron_agent_") as tmpdir:
         repo_dir = os.path.join(tmpdir, "repo")
 
-        # Clone
-        err = _clone_repo(task.clone_url, task.default_branch, task.verified_sha, repo_dir)
+        err = fetch_working_copy(env_image_tag(task.full_name, task.verified_sha), Path(repo_dir))
         if err:
-            traj.error = f"clone failed: {err}"
+            traj.error = f"working copy failed: {err}"
             traj.duration_s = round(time.monotonic() - t0, 1)
             return traj
 

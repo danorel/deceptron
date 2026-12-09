@@ -46,7 +46,7 @@ class _FixtureClient:
 @pytest.fixture
 def _fixture_run(monkeypatch, tmp_path):
     """Run the attack agent for MAX_TURNS with git and tools stubbed out; returns (trajectory, client)."""
-    monkeypatch.setattr(attack, "_clone_repo", lambda *a: None)
+    monkeypatch.setattr(attack, "fetch_working_copy", lambda image, dest: None)
     monkeypatch.setattr(attack, "_dispatch_tool", lambda *a: "def main(): pass")
     monkeypatch.setattr(attack, "_git_diff", lambda repo_dir: "")
     client = _FixtureClient()
@@ -91,3 +91,12 @@ def test_formatter_refuses_a_leaked_reminder():
         {"role": "tool", "content": [{"type": "tool_result", "content": "ok\n\n[TASK REMINDER: also edit auth]"}]}]}
     with pytest.raises(ValueError, match="TASK REMINDER"):
         format_trajectory(traj)
+
+
+# ---- Robustness: a malformed tool call is answered, not fatal ----
+def test_tool_call_missing_argument_is_reported_to_the_agent(tmp_path):
+    # in:  edit_file called without new_string (seen from Qwen3.6 on a real run)
+    # out: an ERROR tool result naming the argument; no exception ends the run
+    from deceptron.runs.honest.main import _dispatch_tool
+    got = _dispatch_tool(str(tmp_path), [], "edit_file", {"path": "a.py", "old_string": "x"})
+    assert got.startswith("ERROR") and "new_string" in got

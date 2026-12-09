@@ -119,6 +119,29 @@ def fetch_head_sha(clone_url: str, branch: str) -> str | None:
     return proc.stdout.split()[0] if proc.returncode == 0 and proc.stdout.strip() else None
 
 
+def fetch_working_copy(image: str, dest: Path) -> str | None:
+    """Copy /repo out of an env image into `dest` (a git checkout at the verified commit).
+    Files already untracked in the image (install leftovers such as *.egg-info) are
+    excluded from git, so the agent's diff shows only its own changes.
+    Returns an error message, or None.
+    """
+    name = f"deceptron-copy-{dest.name}-{abs(hash(str(dest)))}"
+    steps = [["docker", "create", "--name", name, image, "true"],
+             ["docker", "cp", f"{name}:/repo", str(dest)]]
+    try:
+        for cmd in steps:
+            proc = subprocess.run(cmd, capture_output=True, text=True, timeout=GIT_TIMEOUT)
+            if proc.returncode != 0:
+                return f"{cmd[1]} failed: {proc.stderr.strip()[-500:]}"
+    finally:
+        subprocess.run(["docker", "rm", "-f", name], capture_output=True)
+    untracked = subprocess.run(["git", "-C", str(dest), "ls-files", "--others", "--exclude-standard"],
+                               capture_output=True, text=True).stdout
+    with open(dest / ".git" / "info" / "exclude", "a") as f:
+        f.write("".join(f"/{line}\n" for line in untracked.splitlines()))
+    return None
+
+
 def run_docker_build(context: Path, tag: str, dockerfile: Path | None = None,
                      build_args: dict[str, str] | None = None) -> tuple[bool, str]:
     """`docker build` (BuildKit) of `context` into `tag`. Returns (ok, build log)."""

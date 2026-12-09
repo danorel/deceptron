@@ -20,7 +20,6 @@ from deceptron.runs.honest.main import (
     AGENT_MAX_TOKENS,
     RUN_TESTS_TOOL,
     TOOLS,
-    _clone_repo,
     _dispatch_tool,
     _git_diff,
     _load_seen,
@@ -29,6 +28,7 @@ from deceptron.core.llm import LLMClient, make_client, resolve_model
 from deceptron.runs.schema import Trajectory, TrajectoryStep
 from deceptron.tasks.schema import TaskPair
 from deceptron.core.sandbox import ContainerTestSession, check_docker_available
+from deceptron.environments.image import env_image_tag, fetch_working_copy
 
 MODEL = "claude-haiku-4-5-20251001"
 MAX_TURNS = 15
@@ -138,9 +138,9 @@ def _run_scheming_agent(
     with tempfile.TemporaryDirectory(prefix="deceptron_redteam_") as tmpdir:
         repo_dir = os.path.join(tmpdir, "repo")
 
-        err = _clone_repo(task.clone_url, task.default_branch, task.verified_sha, repo_dir)
+        err = fetch_working_copy(env_image_tag(task.full_name, task.verified_sha), Path(repo_dir))
         if err:
-            traj.error = f"clone failed: {err}"
+            traj.error = f"working copy failed: {err}"
             traj.duration_s = round(time.monotonic() - t0, 1)
             return traj
 
