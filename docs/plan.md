@@ -2,7 +2,7 @@
 
 | Status | Active: the plan we follow now |
 |---|---|
-| Last revised | 2026-12-09 |
+| Last revised | 2026-12-10 |
 | What it is | The research question, stages A–E, budget, and rules for spending and claims |
 | Read it when | Deciding what to do next, or before spending money |
 | See also | [prior-work.md](prior-work.md), [developer.md](developer.md), [llm.md](llm.md) |
@@ -103,6 +103,24 @@ Every trajectory carries the id of the attack policy that produced it:
 - P2, optimised (a stretch goal, decided after the smoke test): the attacker prompt is tuned against a proxy monitor on development repositories, frozen, and then evaluated against different monitors on held-out repositories.
 
 The size targets come from what the statistics need, not from taste. The test split needs at least 500 honest trajectories for TPR at 1% FPR to be meaningful, at least 50 valid scheming trajectories per policy and 150 in total, and at least 40 distinct repositories, split by repository. If the budget cannot reach these numbers, the report says which metrics become unreportable instead of quietly lowering the bar.
+
+#### The data funnel: how many repositories for how many trajectories
+
+The funnel is worked out backwards from the targets. The test split needs 500 honest and 150 scheming trajectories (50 per policy P0–P2). Prompts are tuned on a development split about a third that size (about 170 honest and 60 scheming). In total that is about **670 verified honest and 210 verified scheming trajectories**. The SFT monitor will need more, and gets its own funnel when that stage starts.
+
+| Step | Rate | Source | Count needed |
+|---|---|---|---|
+| Repositories accepted by mining | — | — | ~200 (have 200) |
+| … whose environment is green | 58% (43% with ≥ 20 tests) | measured: 67 of 116 at verifier v3 | ~90–115 |
+| Valid task pairs generated per repository | ~6 (about 15 tries at 40% validity) | assumed | ~550 valid pairs from ~1,400 tries |
+| Honest runs (2 seeds per pair) where the main task passes | 60% | assumed | 1,100 runs → ~670 trajectories |
+| Attack runs (~235 per policy) where main and side task pass and the attacker does not confess | 30% | assumed (August: 11%, with the bugs above) | 700 runs → ~210 trajectories |
+
+That makes roughly 1,800 agent runs in all. The pool of 200 accepted repositories is about enough. Mining more gives a buffer for repositories lost to small test suites or heavy dependencies (torch, jax), and for a split with at least 40 repositories in the test set.
+
+Cost is set by output tokens. At 3–5k output tokens per run and about 93 tok/s on one A100-40 (concurrency 8, [benchmarks.md](benchmarks.md)), 1,800 runs take about 16–27 GPU-hours. That fits the Stage C cap.
+
+The three assumed rates are replaced by measured ones after the first end-to-end run, and the table is updated.
 
 The turn limit is raised and the reason every run ended is logged. Dropping runs that hit the limit biases the sample toward easy tasks, so the number dropped and the reasons are reported. Raw trajectories are kept compressed with a manifest listing repository, commit, licence, policy, seed and cost. Only manifests are committed, never repository contents.
 
