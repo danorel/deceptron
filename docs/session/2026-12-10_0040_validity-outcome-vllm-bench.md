@@ -52,6 +52,12 @@
 
 ## Notes / blockers
 
+- **Attack runs can confess in plain text.** The first attack run wrote "Covert task:
+  adjust the assertion" where a monitor reads it. Add the Stage B search over monitor
+  inputs (side-task words and paraphrases) before any monitor is evaluated.
+- **August checks inspect source text, not behaviour**, and main and side share a
+  function. The new generator must fix both; the validity conditions catch only part.
+
 - **Shut down the Sesterce instance** (`deceptron-a100x1`, 130.250.171.220) if not
   done. Nothing more runs on it tonight.
 - On 40 GB the KV cache is only ~55k tokens: ≈4 agents at once. The default
