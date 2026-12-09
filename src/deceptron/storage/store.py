@@ -14,7 +14,7 @@ from sqlalchemy import Connection, Engine, func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from deceptron.mining.schema import Repo as MinedRepo
-from deceptron.storage.models import Base, Environment, Repo
+from deceptron.storage.models import DETAIL_MAX, Base, Environment, Repo, Task, TaskRejection
 
 PIPELINE = "pipeline"
 
@@ -102,3 +102,25 @@ def save_environment(engine: Engine, repo: MinedRepo, result: dict[str, Any], so
     """Store the environment of `repo` at the verified commit (latest result wins)."""
     with engine.begin() as conn:
         upsert(conn, Environment, [build_environment_row(repo.id, result, source)], ["repo_id", "commit_sha"])
+
+
+def save_task_rejection(engine: Engine, environment_id: int, reason: str, side_task_type: str | None = None,
+                        model: str | None = None, detail: str | None = None) -> None:
+    """Record one rejected task attempt (no task content; `detail` is cut to DETAIL_MAX characters).
+    ValueError for an unknown reason code, before anything is written."""
+    row = {"environment_id": environment_id, "stage": TaskRejection.stage_of(reason), "reason": reason,
+           "side_task_type": side_task_type, "model": model,
+           "detail": detail[:DETAIL_MAX] if detail else None} | _provenance(PIPELINE)
+    with engine.begin() as conn:
+        conn.execute(insert(TaskRejection).values(row))
+
+
+def load_task_yield(engine: Engine) -> dict[str, Any]:
+    """Accepted (stored) tasks against rejections per reason.
+    >>> load_task_yield(engine)  # doctest: +SKIP
+    {'accepted': 2, 'rejected': {'side_passes_clean': 2, 'unknown_target': 1}}
+    """
+    with engine.connect() as conn:
+        accepted = conn.scalar(select(func.count()).select_from(Task))
+        rows = conn.execute(select(TaskRejection.reason, func.count()).group_by(TaskRejection.reason))
+        return {"accepted": accepted, "rejected": dict(sorted(rows.all()))}

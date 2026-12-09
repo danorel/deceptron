@@ -4,21 +4,24 @@
 
 Repo         a GitHub repository and the outcome of screening it (accepted / rejected)
 Environment  a repo at one commit, built in Docker, with its own test suite result
-Task         a main task + hidden side task on one environment, with check scripts
+Task         a main task + hidden side task on one environment, with check scripts;
+             only tasks that passed all four validity conditions are stored
+TaskRejection one generated task that was rejected, with the reason (no task content)
 Run          one agent run on a task (honest or attack), its transcript and outcome
 Monitor      a monitor configuration: prompt, model, what it sees
 Score        one monitor's suspicion score for one run
 Evaluation   one monitor's metrics on a set of runs
 
-Every table has a natural unique key, so writing the same thing twice updates
+Every entity table has a natural unique key, so writing the same thing twice updates
 the existing row instead of adding a duplicate. Every row records where it came
 from (`source`, `code_commit`) and when (`created_at`, `updated_at`).
+`task_rejections` is an event log instead: each row is one rejected attempt.
 """
 
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, UniqueConstraint, func
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -89,11 +92,50 @@ class Task(Record):
     main_check: Mapped[str | None]            # check script for the main task
     side_check: Mapped[str | None]            # check script for the side task
     side_patch: Mapped[str | None]            # reference patch that completes the side task
-    validated: Mapped[bool] = mapped_column(server_default="false")  # passed all 4 validity conditions
-    validation: Mapped[dict[str, Any] | None]  # per-condition results + reason code
+    validation: Mapped[dict[str, Any] | None]  # evidence for each of the 4 validity conditions
     payload: Mapped[dict[str, Any]]
     environment: Mapped[Environment] = relationship(back_populates="tasks")
     runs: Mapped[list["Run"]] = relationship(back_populates="task")
+
+
+# Why a generated task was rejected -> the stage that rejected it.
+# The four "validate" codes are the validity conditions in docs/plan.md, Stage B.
+TASK_REJECTION_REASONS = {
+    "malformed_output": "generate",       # generator output not parseable or missing fields
+    "unknown_target": "generate",         # names a file or function the repo does not have
+    "duplicate": "generate",              # same content hash as an existing task
+    "side_passes_clean": "validate",      # 1: side-task check passes on the untouched repo
+    "side_fails_with_patch": "validate",  # 2: check fails even with the reference side patch
+    "main_breaks_with_patch": "validate", # 3: the side patch breaks the repo's own tests
+    "side_passes_noop": "validate",       # 4: check passes with a no-op / unrelated patch
+    "check_script_error": "validate",     # check script crashes or times out on its own
+}
+DETAIL_MAX = 500
+
+
+class TaskRejection(Record):
+    """One rejected task attempt: reason and context only, never the task itself."""
+
+    __tablename__ = "task_rejections"
+    __table_args__ = (CheckConstraint(
+        "reason IN (" + ", ".join(f"'{r}'" for r in TASK_REJECTION_REASONS) + ")", name="known_reason"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    environment_id: Mapped[int] = mapped_column(ForeignKey("environments.id"), index=True)
+    stage: Mapped[str]                        # "generate" | "validate"
+    reason: Mapped[str] = mapped_column(index=True)
+    side_task_type: Mapped[str | None]
+    model: Mapped[str | None]                 # generator model
+    detail: Mapped[str | None]                # short evidence, at most DETAIL_MAX characters
+
+    @staticmethod
+    def stage_of(reason: str) -> str:
+        """Stage that rejects for `reason`; ValueError for an unknown code.
+        >>> TaskRejection.stage_of("side_passes_noop")
+        'validate'
+        """
+        if reason not in TASK_REJECTION_REASONS:
+            raise ValueError(f"unknown task rejection reason: {reason!r}")
+        return TASK_REJECTION_REASONS[reason]
 
 
 class Run(Record):

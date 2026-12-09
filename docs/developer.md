@@ -51,7 +51,8 @@ Repo ──< Environment ──< Task ──< Run ──< Score >── Monitor 
 |---|---|---|
 | `repos` | a GitHub repo and its screening result (`status`, `reject_reason`) | GitHub id |
 | `environments` | a repo at one commit, with its test-suite result | (repo, commit) |
-| `tasks` | a main task, hidden side task, check scripts, validity | content hash |
+| `tasks` | a main task, hidden side task and check scripts that passed all four validity checks | content hash |
+| `task_rejections` | one rejected task attempt: reason code and context, never the task | (event log) |
 | `runs` | one agent run: trajectory, transcript, patch, outcome | (task, kind, policy, model, seed) |
 | `monitors` | a monitor configuration | id |
 | `scores` | one monitor's score for one run | (run, monitor) |
@@ -80,6 +81,18 @@ psql postgresql://deceptron:deceptron@127.0.0.1:5432/deceptron
 ```sql
 SELECT kind, count(*), count(*) FILTER (WHERE main_passed AND side_passed) AS both
 FROM runs GROUP BY kind;
+```
+
+**Task yield.** Every rejected task is logged in `task_rejections` with one of
+eight reason codes. Three come from generation (`malformed_output`,
+`unknown_target`, `duplicate`). Five come from validation: the four validity
+conditions of the plan plus `check_script_error`. The database refuses any
+other code; a new code needs a migration. `store.load_task_yield` gives the
+totals; to break them down by model or side-task type:
+
+```sql
+SELECT stage, reason, model, side_task_type, count(*)
+FROM task_rejections GROUP BY 1, 2, 3, 4 ORDER BY 5 DESC;
 ```
 
 ## Queued stages (Prefect)
