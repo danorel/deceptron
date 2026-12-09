@@ -265,22 +265,37 @@ sample, number. Measure the same sample before and after a change.
 
 Every experiment that meaningfully informs the project — a backend/model swap, a
 throughput or yield finding, a pipeline bug that changes how we build data — gets
-logged to `docs/log/{YYYY-MM-DD_HHMM}_{experiment}.md`. Keep it terse (skim in
-30s), three sections only:
+logged to `docs/log/{YYYY-MM-DD}_{experiment}.md` (date the experiment started,
+`experiment` = what was tested, kebab-case, e.g. `2026-12-10_qwen3.6-27b-fp8-a100-40gb.md`).
+Raw outputs go to `docs/log/data/{same name}/`. Every log has the same shape:
 
-- **Hypothesis / Experiment** — what we ran and why (setup, config, the question).
-- **Result** — what came out (numbers, observations, verified/failed).
+```markdown
+# YYYY-MM-DD · <What was tested, in plain words>
+
+| Question | <the one question this experiment answers> |
+|---|---|
+| Target metric | <metric name>: **<value>** |
+| Verdict | <one line: what we decided> |
+| Setup | <machine · software versions · model @ revision · code commit> |
+| Data | <link to docs/log/data/... or "none kept"> |
+
+## Hypothesis / Experiment
+## Result
+## Target metric
+## Conclusions / next
+## Iteration N — <title>     (follow-ups: Experiment / Result / Target metric / Conclusions as bold lead-ins)
+```
+
 - **Target metric** — the ONE number this experiment is measured by, with its
   value. Each experiment has its own metric: a generator-model test measures
   throughput (tok/s), a monitor test measures pAUROC@0.05, a yield test measures
   verified-trajectory rate. Name the metric that fits *this* experiment and
   report the measurement — don't default to the project's headline metric when it
   isn't what the experiment moves.
-- **Conclusions / next** — what it means + the next concrete step.
 
 **One topic per log — never mix.** A file tracks a single experiment across its
 iterations. When you act on an experiment's decision (or an iteration produces a
-result), append a tight `## Result — iter N` section to *that* file — do not spin
+result), append a tight `## Iteration N — <title>` section to *that* file (and update the header table) — do not spin
 up a new file that blends the follow-up with unrelated concerns. If the new work
 is genuinely a different question, it gets its own clean, single-topic file.
 
@@ -291,17 +306,33 @@ session would need to avoid repeating the work.
 ## Session recap
 
 At the **end of every working session**, write a recap to
-`docs/session/{YYYY-MM-DD_HHMM}_{summary}.md` (`summary` = short kebab-case topic,
-e.g. `2026-07-26_1530_monitor-prompt-tuning.md`). Purpose: next session, open the
-latest recap and know instantly what was done, where we stopped, and what's left.
+`docs/session/{YYYY-MM-DD}_{summary}.md`: the date the session started, and
+`summary` = what the session achieved, kebab-case (e.g.
+`2026-12-09_resume-database-env-images-first-gpu-runs.md`). One file per
+session; a session that runs past midnight keeps its start date. Purpose: next
+session, open the latest recap and know instantly what was done, where we
+stopped, and what's left. Every recap has the same shape:
 
-Four sections, terse (skim in 30s):
+```markdown
+# YYYY-MM-DD · <Session summary, in plain words>
 
-- **Done** — what we actually finished and verified this session.
-- **In progress** — what's started but incomplete, and its current state.
-- **Next** — concrete next steps, most important first.
-- **Notes / blockers** — anything a future session must know: decisions made,
-  dead ends, open questions, things that broke.
+| When | <start → end> |
+|---|---|
+| Outcome | <one sentence: what changed for the project> |
+| Commits | `<first>` … `<last>` (N commits) |
+| Spend | <GPU / API money spent, or "none"> |
+| Logs | <links to docs/log entries from this session, or "none"> |
+
+## Done            (grouped under bold topic lines when long)
+## In progress
+## Next            (numbered, most important first)
+## Notes / blockers
+```
+
+**session/ vs log/:** a session recap is the diary of one working day (everything
+touched, where we stopped). A log is the lab notebook of one question (a single
+experiment and its iterations, possibly across several sessions). Recaps link to
+logs; logs never repeat the session's other work.
 
 **Commit at end of session** — after writing the recap, commit the session's
 work as a **series of logically-grouped commits**: each commit bundles

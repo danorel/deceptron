@@ -71,8 +71,8 @@ wait until the prompted evaluation is done.
 | [docs/llm.md](docs/llm.md) | which models play which role, and how to serve them |
 | [docs/benchmarks.md](docs/benchmarks.md) | how fast each pipeline step is, before and after each change |
 | [docs/reflection.md](docs/reflection.md) | what went wrong before the pause and what changed |
-| [docs/log/](docs/log/) | one file per experiment |
-| [docs/session/](docs/session/) | recap of each working session |
+| [docs/log/](docs/log/) | lab notebook: one file per question (experiment and its iterations), dated |
+| [docs/session/](docs/session/) | diary: one recap per working session, named by what it achieved |
 | [docs/architecture.drawio](docs/architecture.drawio) | architecture diagram (open at [app.diagrams.net](https://app.diagrams.net)) |
 
 ## Quick start

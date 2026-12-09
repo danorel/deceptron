@@ -167,7 +167,7 @@ The rules for any Anthropic run:
 The August 2026 runs used `claude-haiku-4-5` and a trial of `Qwen/Qwen3-30B-A3B`
 (MoE, about 3B active parameters). That model decoded about five times faster than
 the dense Qwen3-32B
-([log](log/2026-07-26_1906_qwen3-30b-a3b-generator.md)). None of that data has
+([log](log/2026-07-26_qwen3-30b-a3b-generator.md)). None of that data has
 passed the Stage B validation, so it does not inform model choice beyond speed.
 
 ## Spending rules

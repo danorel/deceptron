@@ -78,7 +78,7 @@ in, 400 tokens out. Model `Qwen/Qwen3.6-27B-FP8` @ `a56219b8`, default vLLM
 settings except `--max-num-seqs 64` (the default 256 does not fit the GPU).
 Each concurrency level uses its own seed, so no prompt is served from the
 prefix cache. Raw results and the server script:
-`docs/log/data/2026-12-10_vllm-a100-40gb/`.
+`docs/log/data/2026-12-10_qwen3.6-27b-fp8-a100-40gb/`.
 
 | Date | Machine | Concurrency | Output tok/s (all requests) | Requests per hour | TTFT mean / p99, s | Time per output token, ms |
 |---|---|---|---|---|---|---|
@@ -104,7 +104,7 @@ Agent loop with Qwen3.6-27B-FP8 on a100-40 through an SSH tunnel; working copy
 and outcome check from the env image on mac. Task: `igrek51/wat` @ `2c4075bad482`,
 an August task (side task in the same function as the main task). No `run_tests`
 tool. Honest and attack ran at the same time (concurrency 2). Raw:
-`docs/log/data/2026-12-10_agent-turns-a100-40gb.json`.
+`docs/log/data/2026-12-10_qwen3.6-27b-fp8-a100-40gb/agent-runs-igrek51-wat.json`.
 
 | Date | Commit | Run | Turns | Total, s | LLM, s | Tools, s | Tokens in / out | Outcome check, s | Result |
 |---|---|---|---|---|---|---|---|---|---|
