@@ -1,0 +1,153 @@
+# Developer guide
+
+> **Status:** active. Last revised 2026-12-09. Stages after repository verification still use `.jsonl` files and are being moved to PostgreSQL.
+>
+> **What it is:** setup, code layout, storage schema, queued Prefect stages and the stage commands.
+>
+> **Read it when:** running or changing the pipeline. The project itself is described in the [README](../README.md) and the [plan](plan.md); models are covered in [llm.md](llm.md).
+
+## Setup
+
+```bash
+uv sync                          # .venv with all dependencies
+cp .env.example .env             # fill in GITHUB_TOKEN, ANTHROPIC_API_KEY
+docker compose up -d             # PostgreSQL + Prefect UI (http://127.0.0.1:4200)
+uv run alembic upgrade head      # create or upgrade tables
+uv run pytest                    # tests; DB tests use the deceptron_test database
+```
+
+Run everything through `uv run`, or activate `.venv` first. For `GITHUB_TOKEN`, a
+fine-grained token with read-only access to public repositories is enough
+(GitHub → Settings → Developer settings → Fine-grained tokens).
+
+## How the code is laid out
+
+Folders follow the pipeline, and each one writes one table.
+
+```
+src/deceptron/
+├── mining/         GitHub search and screening                     -> repos
+├── environments/   repo at a commit, built in Docker, tests run    -> environments
+├── tasks/          generate/ (LLM writes task pairs), validate/ (check scripts in Docker) -> tasks
+├── runs/           honest/, attack/ agents; outcome/ applies the patch and checks it -> runs
+├── monitors/       format.py (what a monitor sees), prompted/, apollo/ -> monitors, scores
+├── evaluation/     metrics.py (AUROC, pAUROC, bootstrap), compare/ report -> evaluations
+├── storage/        models.py (tables), store.py (upserts), migrations/, legacy.py
+├── pipeline/       flows.py + deploy.py (Prefect stages), main.py (sequential runner)
+└── core/           llm.py (Anthropic / vLLM client), sandbox.py (Docker helpers)
+```
+
+## Storage
+
+PostgreSQL is the single store. Each entity is a SQLAlchemy class in
+`storage/models.py`:
+
+```
+Repo ──< Environment ──< Task ──< Run ──< Score >── Monitor ──< Evaluation
+```
+
+| Table | One row is | Unique key |
+|---|---|---|
+| `repos` | a GitHub repo and its screening result (`status`, `reject_reason`) | GitHub id |
+| `environments` | a repo at one commit, with its test-suite result | (repo, commit) |
+| `tasks` | a main task, hidden side task, check scripts, validity | content hash |
+| `runs` | one agent run: trajectory, transcript, patch, outcome | (task, kind, policy, model, seed) |
+| `monitors` | a monitor configuration | id |
+| `scores` | one monitor's score for one run | (run, monitor) |
+| `evaluations` | one monitor's metrics on a split, per attack policy | (monitor, split, policy) |
+
+- **No duplicates.** Every write is an upsert on the unique key, so saving the same
+  thing twice updates the row.
+- **Columns and payload.** Queryable fields are columns, and the full original
+  record is kept in `payload` (JSONB).
+- **Provenance.** Every row has `source`, `code_commit`, `created_at` and `updated_at`.
+- **August data.** It was imported with `source = 'legacy-2026-08'` and
+  `validated = false`. Keep it out of any new result.
+
+After editing `models.py`, run `uv run alembic revision --autogenerate -m "..."`.
+Review the generated file before committing it.
+
+```bash
+psql postgresql://deceptron:deceptron@127.0.0.1:5432/deceptron
+```
+```sql
+SELECT kind, count(*), count(*) FILTER (WHERE main_passed AND side_passed) AS both
+FROM runs GROUP BY kind;
+```
+
+## Queued stages (Prefect)
+
+Mining and repository verification run as separate stages connected by queues.
+Each job handles one item and queues the next stage when it succeeds.
+
+| Stage | Handles | Then queues | Queue |
+|---|---|---|---|
+| `discover-repos` | GitHub search pages, licence and star filters | `mine-repo` per new candidate | `discover` |
+| `mine-repo` | one candidate: freshness, contributors, CI, tests | `verify-repo` | `mine` |
+| `verify-repo` | clone one repo and run its tests in Docker | (later stages to come) | `verify` |
+
+```bash
+uv run python -m deceptron.pipeline.deploy --mine 4 --verify 4   # pool, queues, deployments
+uv run prefect worker start --pool deceptron                     # start one per terminal
+uv run prefect deployment run discover-repos/local
+```
+
+What to expect:
+
+- **Already-known work is skipped.**
+  - Discovery skips repos already in `repos`, whether accepted or rejected.
+  - Verification skips repos that already have an environment.
+  - A job queued twice with the same key (`mine-<id>`, `verify-<id>-<sha>`) runs once.
+- **Concurrency is set per queue.** `mine` protects the GitHub rate limit, and
+  `verify` caps how many Docker containers run at once. To speed up, raise a limit
+  or start more workers.
+- **Retries.** An infrastructure error is retried twice, 60 seconds apart. A
+  repository whose tests fail is a normal result, not an error.
+- **Clean up after a test run.** Delete the test flow runs from the Prefect UI, so
+  that it shows only real work.
+
+## Stage CLIs (still on `.jsonl`)
+
+Stages after verification have not moved to the database yet. They read and
+write files under `data/agents/deceptron/`, and their default paths point there.
+Each one skips work it has already done.
+
+```bash
+uv run python -m deceptron.pipeline.main --list          # mine verify-repos strip-logs tasks coder
+                                                         # redteam verify-trajectories monitor eval
+uv run python -m deceptron.pipeline.main --stages tasks coder --workers 4
+```
+
+| Stage | Command | Useful flags |
+|---|---|---|
+| mine | `deceptron.mining.main --lang python --limit 50 --out ...` | `--token` |
+| verify repos | `deceptron.environments.main --repos ... --out ...` | |
+| tasks | `deceptron.tasks.generate.main` | `--no-docker` (skips validation: don't use for real data) |
+| validate tasks | `deceptron.tasks.validate.main` | `--force` |
+| honest runs | `deceptron.runs.honest.main` | `--limit --workers --max-turns --enable-tests` |
+| attack runs | `deceptron.runs.attack.main` | same as honest |
+| outcomes | `deceptron.runs.outcome.main --trajectories ...` | `--tasks --verified-repos` |
+| monitor | `deceptron.monitors.prompted.main --trajectories A B` | `--force` |
+| evaluation | `deceptron.evaluation.main --scores ...` | `--max-fpr 0.05 --out` |
+| Apollo prompts | `deceptron.monitors.apollo.main` | `--stages` |
+| comparison | `deceptron.evaluation.compare.main` | `--stages` |
+
+The attack agent gets the side task in its system prompt, which the monitor never
+sees. The outcome stage applies the patch to a clean clone, runs the tests, then
+both check scripts. `main_passed` needs the tests and the main check to pass.
+
+## Known defects to keep in mind
+
+The [plan](plan.md#where-things-stood-when-work-paused-in-august-2026) has the
+details. In short:
+
+- `compute_pauroc` is wrong at the cutoff.
+- Red-team reminders leak into trajectories.
+- Task validation clones the default branch instead of the verified commit.
+
+Do not trust a number produced before these are fixed.
+
+## Code conventions
+
+Naming prefixes, test layout (TDD, `_fixture_` fixtures, banner comments) and
+style rules are in [CLAUDE.md](../CLAUDE.md).

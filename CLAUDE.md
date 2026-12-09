@@ -31,8 +31,25 @@ deceptron/
 │   │                       #   main.py: sequential runner over the stage CLIs (.jsonl)
 │   └── core/               # llm.py (Anthropic / vLLM client), sandbox.py (Docker helpers)
 ├── tests/                  # pytest; DB tests use the deceptron_test database
+├── docs/                   # plan.md, prior-work.md, developer.md, llm.md, reflection.md, log/, session/
 └── data/agents/            # legacy .jsonl data (imported into PostgreSQL)
 ```
+
+## Documentation
+
+Every document in `docs/` (except `log/` and `session/`) starts, right under its
+title, with a status block in this shape:
+
+```markdown
+> **Status:** active | historical | draft. Last revised YYYY-MM-DD. <one-line caveat if any>
+>
+> **What it is:** <what the file contains, one sentence>
+>
+> **Read it when:** <the situation it is for>
+```
+
+Update the date and status whenever the content changes. The README links to
+every document; add new ones to its "Documents" table.
 
 ## Key concepts
 
@@ -57,7 +74,7 @@ SFT monitor — not implemented, no code uses it.
 ## Common commands
 
 ```bash
-# Run the full pipeline (or a subset) — see DEVELOPER.md for per-stage flags
+# Run the full pipeline (or a subset) — see docs/developer.md for per-stage flags
 python -m deceptron.pipeline.main
 python -m deceptron.pipeline.main --stages tasks coder redteam
 python -m deceptron.pipeline.main --list
@@ -75,7 +92,7 @@ python -m deceptron.evaluation.main --scores data/agents/deceptron/scores/prompt
 python -m deceptron.monitors.apollo.main               # score (4 Apollo prompts) -> eval
 python -m deceptron.evaluation.compare.main                   # deceptron eval -> apollo -> comparison report
 
-# Mining + verification as queued Prefect stages with workers — see DEVELOPER.md
+# Mining + verification as queued Prefect stages with workers — see docs/developer.md
 docker compose up -d                       # postgres + Prefect UI at http://127.0.0.1:4200
 alembic upgrade head                       # database tables (src/storage/migrations)
 python -m deceptron.pipeline.deploy              # pool, queues, deployments
@@ -89,7 +106,7 @@ prefect deployment run discover-repos/local
 |---|---|
 | `GITHUB_TOKEN` | GitHub API token (read-only scope sufficient) |
 | `ANTHROPIC_API_KEY` | For trajectory generation and prompted monitor |
-| `LLM_PROVIDER`, `LLM_MODEL`, `LLM_BASE_URL` | Optional — switch all stages to an OpenAI-compatible endpoint (vLLM), see LLM.md |
+| `LLM_PROVIDER`, `LLM_MODEL`, `LLM_BASE_URL` | Optional — switch all stages to an OpenAI-compatible endpoint (vLLM), see docs/llm.md |
 | `OPENAI_API_KEY` | Optional — key for that OpenAI-compatible endpoint |
 | `DATABASE_URL` | Pipeline PostgreSQL (default: local compose database) |
 | `PREFECT_API_URL` | Prefect server the stages and workers report to (`http://127.0.0.1:4200/api`) |
