@@ -45,14 +45,25 @@ _VERSION_PATTERNS = (
 )
 
 
+def _minor(version: str) -> int:
+    return int(version.split(".")[1])
+
+
 def parse_python_version(files: dict[str, str]) -> str:
-    """Python version declared by the repo's metadata, or the default if absent or unsupported.
-    >>> parse_python_version({"pyproject.toml": 'requires-python = ">=3.10"'})
-    '3.10'
+    """Python for the base image: an exact `.python-version` pin, else the default
+    unless the declared floor is newer. A floor (">=3.9") is not what the code is
+    tested on, so the oldest allowed version often fails on newer syntax.
+    >>> parse_python_version({"pyproject.toml": 'requires-python = ">=3.12"'})
+    '3.12'
     """
     for name, pattern in _VERSION_PATTERNS:
         if m := re.search(pattern, files.get(name, "")):
-            return m.group(1) if m.group(1) in SUPPORTED_PYTHON_VERSIONS else DEFAULT_PYTHON_VERSION
+            found = m.group(1)
+            if found not in SUPPORTED_PYTHON_VERSIONS:
+                return DEFAULT_PYTHON_VERSION
+            if name == ".python-version" or _minor(found) > _minor(DEFAULT_PYTHON_VERSION):
+                return found
+            return DEFAULT_PYTHON_VERSION
     return DEFAULT_PYTHON_VERSION
 
 

@@ -64,15 +64,16 @@ def _fixture_repo(tmp_path, tests: str, extra: dict[str, str] | None = None) -> 
     return f"file://{repo}", sha
 
 
-# ---- Python version: read from the repo's own metadata ----
+# ---- Python version: the default unless the repo pins or requires a newer one ----
 @pytest.mark.parametrize("files, expected", [
-    ({".python-version": "3.12.4\n"}, "3.12"),                         # pinned by pyenv
-    ({"pyproject.toml": 'requires-python = ">=3.10"'}, "3.10"),         # PEP 621
-    ({"pyproject.toml": 'requires-python = ">=3.6"'}, "3.11"),          # unsupported -> default
+    ({".python-version": "3.10.4\n"}, "3.10"),                         # exact pin wins
+    ({"pyproject.toml": 'requires-python = ">=3.9"'}, "3.11"),          # a floor, not a choice: code may use 3.10+ syntax
+    ({"pyproject.toml": 'requires-python = ">=3.12"'}, "3.12"),         # floor above the default
+    ({"setup.py": "setup(python_requires='>=3.13')"}, "3.13"),
 ])
 def test_python_version_comes_from_repo_metadata(files, expected):
-    # in:  the repo's metadata files, e.g. requires-python = ">=3.10"
-    # out: the Python version for the base image, e.g. "3.10"
+    # in:  the repo's metadata files, e.g. requires-python = ">=3.9"
+    # out: the Python version for the base image, e.g. "3.11" (the default satisfies the floor)
     assert img.parse_python_version(files) == expected
 
 

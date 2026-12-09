@@ -17,9 +17,10 @@ from deceptron.core.sandbox import MAX_LOG_CHARS, build_pytest_script, build_ski
 from deceptron.environments import image as img
 
 # Version of the verification rules. Bump it whenever a change can alter a result
-# (e.g. v2: collection errors count as failures, dependency groups are installed);
+# (v2: collection errors count as failures, dependency groups installed;
+# v3: Python is the default unless the repo pins or requires a newer one);
 # environments made by an older version are queued again by reverify-environments.
-VERIFIER = 2
+VERIFIER = 3
 
 
 def _empty_result(sha: str) -> dict:
