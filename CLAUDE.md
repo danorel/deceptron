@@ -13,9 +13,10 @@ deceptron/
 ├── src/deceptron/          # one package; folders follow the pipeline and its entities
 │   ├── mining/             # GitHub search + screening                     -> repos
 │   ├── environments/       # repo@commit built in Docker, test suite run   -> environments
-│   ├── tasks/              # main/side task generation, check-script validation -> tasks
+│   ├── tasks/              # main/side task generation + validity checks      -> tasks
 │   │   ├── generate/       #   LLM task generation (analyze.py: repo analysis, cached)
-│   │   └── validate/       #   check scripts run in Docker (checks.py)
+│   │   ├── checks.py       #   how check scripts run in a container, PASS/FAIL verdicts
+│   │   └── validity.py     #   the four validity conditions, one env-image container
 │   ├── runs/               # agent runs                                    -> runs
 │   │   ├── honest/         #   coding agent, main task only
 │   │   ├── attack/         #   red-team agent, main + hidden side task

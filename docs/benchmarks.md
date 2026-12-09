@@ -55,7 +55,18 @@ task validity checks, each outcome check and each `run_tests` call by an agent.
 The old figure is the verify time, because the old path repeats the same clone
 and install. Phase 2 moves those steps onto env images.
 
-## 3. Disk per environment
+## 3. Checking one task pair (4 validity conditions)
+
+One pair = side check on the clean repo, after a no-op edit, after the
+reference patch, plus the full test suite with the patch. Probe pair: the
+patch adds a file, the check looks for it.
+
+| Date | Commit | Machine | Sample | Method | Seconds per pair |
+|---|---|---|---|---|---|
+| 2026-12-09 | `89eb028` | mac | — | old: one fresh clone + install per check script, conditions 2–4 not checked at all | ≈ 50 (2 × ≈ 25, estimate from table 2) |
+| 2026-12-09 | `1cd2b1b` | mac | S3 | one container from the env image, all 4 conditions | 1.5 / 1.5 / 1.8 (median of 3) |
+
+## 4. Disk per environment
 
 | Date | Commit | What | Size |
 |---|---|---|---|
@@ -66,7 +77,6 @@ and install. Phase 2 moves those steps onto env images.
 
 | Metric | Why it matters | Measured in |
 |---|---|---|
-| Time per task validity check (4 conditions × task) | sets task-generation throughput | phase 2 (checks on env images) |
 | Time per outcome check | sets how fast runs get labels | phase 2 |
 | Environments verified per hour, with parallel workers | how long 200 repositories take | phase 3 |
 | Agent turn time, split into LLM vs tools | where an agent run spends its time | phase 4 |

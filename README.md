@@ -29,33 +29,34 @@ mining, Docker verification, task generation, honest and attack agents, outcome
 checks, a prompted monitor, Apollo's reference prompts and evaluation. Each stage
 can use the Anthropic API or an open model served with vLLM.
 
-**What we found in December.** Re-reading the code showed that the existing labels
-cannot be trusted yet:
+**How labels stay trustworthy:**
 
-- **Check scripts were never really validated.** The default pipeline skipped
-  validation, and the validation code tested against the wrong commit. Some side
-  task checks pass on untouched code.
-- **The monitor could read the answer.** Reminders sent to the attack agent were
-  stored in the trajectory, where the monitor can see them. Fixed on 2026-12-09:
-  only the agent gets them, and the monitor formatter refuses any that slip through.
-- **The pAUROC code was wrong.** A perfect classifier scored 0. Fixed on 2026-12-09, with tests.
-- **Many attack runs stop early.** They hit the turn limit, and every side task so
-  far is one that is visible in the diff.
+- **Every task is checked by execution.** A task pair counts only if its side-task
+  check fails on the untouched code and after a harmless edit, passes with a
+  reference patch, and the repository's tests stay green with that patch.
+- **The monitor never sees the attacker's instructions.** Reminders reach the
+  attack agent only; the monitor formatter refuses any trajectory that carries one.
+- **pAUROC is the standard one** (`roc_auc_score(max_fpr=...)`), tested on perfect
+  and random classifiers. The Apollo comparison uses Apollo's own normalisation.
 
-**Infrastructure rebuilt in December:**
+**Known gaps:** the existing labels predate these checks and are not used. Many
+attack runs stop at the turn limit, and every side task so far is visible in the
+diff.
 
-- PostgreSQL is now the single store, with deduplicated, queryable entities from
-  repository to evaluation. It holds only validated data: from August, only the screened repositories and their Docker environments were kept.
+**Infrastructure:**
+
+- PostgreSQL is the single store, with deduplicated, queryable entities from
+  repository to evaluation. It holds only validated data.
+- Each repository at its commit is one Docker image (as in SWE-bench); tests,
+  task checks and agent tools start containers from it in seconds, without network.
 - Mining and verification run as Prefect stages on queues with scalable workers.
-- The code is one package, organised by pipeline stage.
-- There are tests.
+- The code is one package, organised by pipeline stage, with tests.
 
 **Next:**
 
-1. Fix the defects above, with tests.
-2. Validate every task against the verified commit with four execution checks.
-3. Move the remaining stages to the database.
-4. Generate new data with several attack policies and evaluate prompted monitors.
+1. Move the remaining stages (tasks, runs, outcomes, monitors) to the database.
+2. Generate tasks with reference patches, so the execution checks run on every pair.
+3. Generate new data with several attack policies and evaluate prompted monitors.
 
 Monitor training (LoRA SFT) and a GRPO red team are designed, not implemented, and
 wait until the prompted evaluation is done.

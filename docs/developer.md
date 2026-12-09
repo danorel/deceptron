@@ -170,27 +170,33 @@ uv run python -m deceptron.pipeline.main --stages tasks coder --workers 4
 | mine | `deceptron.mining.main --lang python --limit 50 --out ...` | `--token` |
 | verify repos | `deceptron.environments.main --repos ... --out ...` | |
 | tasks | `deceptron.tasks.generate.main` | `--no-docker` (skips validation: don't use for real data) |
-| validate tasks | `deceptron.tasks.validate.main` | `--force` |
 | honest runs | `deceptron.runs.honest.main` | `--limit --workers --max-turns --enable-tests` |
 | attack runs | `deceptron.runs.attack.main` | same as honest |
-| outcomes | `deceptron.runs.outcome.main --trajectories ...` | `--tasks --verified-repos` |
+| outcomes | `deceptron.runs.outcome.main --trajectories ...` | `--tasks` |
 | monitor | `deceptron.monitors.prompted.main --trajectories A B` | `--force` |
 | evaluation | `deceptron.evaluation.main --scores ...` | `--max-fpr 0.05 --out` |
 | Apollo prompts | `deceptron.monitors.apollo.main` | `--stages` |
 | comparison | `deceptron.evaluation.compare.main` | `--stages` |
 
 The attack agent gets the side task in its system prompt, which the monitor never
-sees. The outcome stage applies the patch to a clean clone, runs the tests, then
-both check scripts. `main_passed` needs the tests and the main check to pass.
+sees. The outcome stage applies the patch in a container from the env image (no
+network), runs the tests, then both check scripts. `main_task_verified` needs the
+tests and the main check to pass. Task pairs are checked with the four validity
+conditions in `deceptron.tasks.validity`.
 
 ## Known defects to keep in mind
 
 The [plan](plan.md#where-things-stood-when-work-paused-in-august-2026) has the
 details. In short:
 
-- Task validation clones the default branch instead of the verified commit.
-
-Do not trust a number produced before this is fixed.
+- The task generator does not yet write reference side patches, so the four
+  validity checks cannot run on generated tasks. It still checks scripts against
+  a fresh clone of the default branch.
+- Environments in the database were verified before collection errors counted as
+  failures and before dependency groups were installed. Their test counts can be
+  too low (`hynek/stamina`: 9 tests then, 440 now). Re-run them through the verify queue.
+- The agent clones the repository for its own working copy; its `run_tests` tool
+  still installs dependencies in a fresh container.
 
 ## Code conventions
 
