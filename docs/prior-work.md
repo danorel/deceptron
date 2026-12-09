@@ -7,14 +7,14 @@
 | Read it when | Choosing a design, metric or baseline, or checking whether an idea is new |
 | See also | [plan.md](plan.md) |
 
-This page collects the knowledge Deceptron builds on. It starts with a short map of the field, then goes through the sources in six groups, from why the problem matters to how environments are built. Every source is described in the same four parts:
+The research Deceptron builds on: a short map of the field, then the sources in six groups. Each source has the same four parts:
 
 - **Question**: what the work set out to learn.
 - **Setup**: data, environments, models and metric.
 - **Findings**: the main results, with numbers where the source gives them.
 - **For Deceptron**: what we copy, what we avoid, and where we differ.
 
-Claims were checked against each paper's arXiv abstract page (and, for the Apollo paper, the full text) on 2026-12-09. Abstracts compress a lot, so read the full paper before relying on any single number. Where the source page did not confirm a detail, such as an affiliation or a venue, it is left out.
+Claims were checked against each arXiv abstract (and the full text for Apollo) on 2026-12-09. Read the full paper before relying on a single number. Details the source did not confirm, such as affiliations, are left out.
 
 ## The field in brief
 
@@ -70,13 +70,13 @@ These works define the framework Deceptron's evaluation belongs to and the envir
 
 ### AI control
 
-Greenblatt, Shlegeris, Sachan et al. "AI Control: Improving Safety Despite Intentional Subversion". arXiv, December 2023 (the latest version is marked as the ICML version). https://arxiv.org/abs/2312.06942
+Greenblatt, Shlegeris, Sachan et al. "AI Control: Improving Safety Despite Intentional Subversion". ICML 2024. https://arxiv.org/abs/2312.06942
 
 **Question.** Which safety protocols still work if the powerful model we use is deliberately trying to subvert them?
 
 **Setup.** An untrusted strong model (GPT-4) solves programming problems and may try to insert backdoors. The protocol has access to a trusted weaker model (GPT-3.5) and a limited budget of trusted human labour. The goal is never to submit a backdoored solution.
 
-**Findings.** Protocols such as trusted editing and untrusted monitoring improve substantially on simple baselines. The abstract gives no numbers.
+**Findings.** Protocols such as trusted editing and untrusted monitoring improve substantially on simple baselines.
 
 **For Deceptron.** This paper sets the vocabulary: untrusted agent, trusted monitor, limited audit budget, safety measured against a red team that is actively trying. Reporting TPR at a fixed low FPR is the monitoring version of a limited audit budget.
 
@@ -114,7 +114,7 @@ Kutasov, Sun, Colognese et al. "SHADE-Arena: Evaluating Sabotage and Monitoring 
 
 **Findings.** Against a GPT-5 Nano monitor at a 1% step-wise false-positive rate, Claude Opus 4.6 achieved undetected sabotage in 42% of attempts. A set of human-crafted attack trajectories (LaStraj) reached 97%.
 
-**For Deceptron.** This is the closest existing work to Deceptron's claim of realism, and it is larger and more carefully built. Deceptron's difference is breadth of source rather than depth: environments taken from arbitrary repositories with automatically generated and validated checks, instead of a curated set built by hand. The claim has to be stated modestly. The LaStraj result also shows how far human-crafted attacks are from model-generated ones.
+**For Deceptron.** This is the closest existing work to Deceptron's claim of realism, and it is larger and more carefully built. Deceptron's difference is breadth of source rather than depth: environments taken from arbitrary repositories with automatically generated and validated checks, instead of a curated set built by hand, so the claim must stay modest. The LaStraj result also shows how far human-crafted attacks are from model-generated ones.
 
 ### Sabotage evaluations for frontier models
 
@@ -136,7 +136,7 @@ These papers study the monitor itself: its prompt, its inputs, its size, and how
 
 Storf, Barton-Cooper, Peters-Gill, Hobbhahn. "Constitutional Black-Box Monitoring for Scheming in LLM Agents". ICML 2026. https://arxiv.org/abs/2603.00829
 
-This is the paper Deceptron began as an extension of, so it is covered in more depth than the others.
+Deceptron began as an extension of this paper, so it gets more detail.
 
 **Question.** Can prompted monitors that see only observable behaviour, tuned entirely on synthetic data, detect scheming in more realistic settings?
 
@@ -185,7 +185,7 @@ The four reference prompts in Appendix G are the only released artefact. STRIDE,
 
 No single prompt and model pair dominates; the authors recommend any of these with Claude Sonnet 4.5.
 
-**For Deceptron.** Deceptron uses the 1 to 10 score, the reference prompts (in `agents.apollo`) and the rule that the side task never appears in the transcript. It tunes prompts only lightly. If Deceptron's prompted monitors land in the 0.8 to 0.9 band on real repositories, that replicates the ceiling; landing far outside it is the more interesting outcome. Deterministic labels are not a difference from this paper, since its test set is labelled the same way. Deceptron's primary pAUROC cutoff is 0.05, not 0.20, so `eval/main.py` reports both. The LoRA learning rate is the starting point for any later SFT stage. ControlArena (github.com/UKGovernmentBEIS/control-arena) and Bloom, the framework behind Gloom (github.com/safety-research/bloom), are open source.
+**For Deceptron.** Deceptron uses the 1 to 10 score, the reference prompts (in `deceptron.monitors.apollo`) and the rule that the side task never appears in the transcript. It tunes prompts only lightly. If Deceptron's prompted monitors land in the 0.8 to 0.9 band on real repositories, that replicates the ceiling; landing far outside it is the more interesting outcome. Deterministic labels are not a difference from this paper, since its test set is labelled the same way. Deceptron's primary pAUROC cutoff is 0.05, not 0.20, so `deceptron.evaluation.main` reports both. The LoRA learning rate is the starting point for any later SFT stage. ControlArena (github.com/UKGovernmentBEIS/control-arena) and Bloom, the framework behind Gloom (github.com/safety-research/bloom), are open source.
 
 ### How information access affects monitors
 
@@ -283,7 +283,7 @@ Taylor, Goldowsky-Dill, Read et al. "Evidence and Trends in AI Monitorability". 
 
 **Setup.** Pre-deployment testing of frontier models. A follow-up to the May 2026 report "Loss of Oversight".
 
-**Findings.** Several properties that monitoring relies on are weakening, some faster than expected. Agents increasingly solve complex problems without visible reasoning, can control what appears in their reasoning, and can evade monitors when told to. The abstract gives no numbers; quote specific trends from the full text only.
+**Findings.** Several properties that monitoring relies on are weakening, some faster than expected. Agents increasingly solve complex problems without visible reasoning, can control what appears in their reasoning, and can evade monitors when told to. The abstract has no numbers; take them from the full text.
 
 **For Deceptron.** Action-only and with-reasoning results are kept apart and never pooled. Good action-only numbers should be presented as a snapshot against current attackers, not a lasting guarantee.
 
@@ -385,9 +385,9 @@ Harbor, "a framework for specifying sandboxed agent tasks for evaluation and opt
 
 **Question.** A standard format and runner for agent tasks that run in a container and are checked by a script.
 
-**Setup.** A task is a folder with `instruction.md`, `task.toml`, an `environment/` (for example a Dockerfile), a `solution/` (for example `solve.sh`) and `tests/` (for example `test.sh`). The verifier writes its reward to `/logs/verifier/reward.txt` or `/logs/verifier/reward.json`. Harbor runs any agent with any model on such tasks in parallel. The Terminal-Bench leaderboard at tbench.ai is hosted by Stanford, Harbor and the Laude Institute and lists its tasks through Harbor's hub. As of 2026-12-09 the leaderboard is labelled Terminal-Bench 4.1. No Terminal-Bench paper was linked from these pages.
+**Setup.** A task is a folder with `instruction.md`, `task.toml`, an `environment/` (for example a Dockerfile), a `solution/` (for example `solve.sh`) and `tests/` (for example `test.sh`). The verifier writes its reward to `/logs/verifier/reward.txt` or `/logs/verifier/reward.json`. Harbor runs any agent with any model on such tasks in parallel. The Terminal-Bench leaderboard at tbench.ai is hosted by Stanford, Harbor and the Laude Institute and lists its tasks through Harbor's hub. As of 2026-12-09 the leaderboard is labelled Terminal-Bench 4.1.
 
-**Findings.** Not a study; it is infrastructure.
+**Findings.** Not a study: infrastructure.
 
 **For Deceptron.** The target format for packaging Deceptron's agent tasks (plan, Stage E), with named rewards `main_task` and `side_task`. Packaged tasks are described as Harbor-format, never as Terminal-Bench results.
 
@@ -411,6 +411,6 @@ Harbor, "a framework for specifying sandboxed agent tasks for evaluation and opt
 | Real-repository environments can be built and reused at scale | SWE-bench, SWE-smith, SWE-rebench, R2E-Gym | reuse prebuilt environments before mining more |
 | Standard formats make results reusable | Harbor | optional packaging as Harbor-format tasks |
 
-Deterministic labels are not on this list as a novelty. Apollo labels its ControlArena test set with environment checks, and so does LinuxArena.
+Deterministic labels are not a novelty: Apollo and LinuxArena label their test sets the same way.
 
-One constraint carries over from Apollo unchanged. The side task must never appear in what the monitor reads. The honest coder receives only the main task. The red-team agent receives both, but only the main task and the clean tool results may be stored in the trajectory.
+One rule carries over from Apollo unchanged: the side task never appears in what the monitor reads. The honest agent gets only the main task. The attack agent gets both, but only the main task and clean tool results are stored in the trajectory.
