@@ -9,7 +9,7 @@ import json
 
 from sqlalchemy import text
 
-from storage import legacy
+from deceptron.storage import legacy
 
 # ---- Fixtures ----
 # _fixture_db (empty, migrated test database) comes from tests/conftest.py

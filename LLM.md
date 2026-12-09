@@ -15,7 +15,7 @@ No extra setup. Prompt caching automatic.
 
 ## Option B — Open model via vLLM (Sesterce / any GPU cloud)
 
-The pipeline's `OpenAILLMClient` (`src/shared/llm.py`) already speaks the OpenAI
+The pipeline's `OpenAILLMClient` (`src/deceptron/core/llm.py`) already speaks the OpenAI
 wire format. Use the shipped `vllm/vllm-openai` image; don't swap in SGLang/TGI.
 
 **Recommended model:** `Qwen/Qwen3-30B-A3B` — MoE reasoning model, ~3B active
@@ -85,7 +85,7 @@ ssh -N -L 8000:localhost:8000 sesterce@<host>
 curl http://localhost:8000/v1/models   # lists Qwen/Qwen3-30B-A3B
 python -c "
 import sys; sys.path.insert(0,'src')
-from shared.llm import make_client
+from deceptron.core.llm import make_client
 c = make_client()
 r = c.chat(model='Qwen/Qwen3-30B-A3B', system='You are helpful.',
            messages=[{'role':'user','content':'Reply with: OK'}], max_tokens=8)
@@ -97,7 +97,7 @@ print(r.content)"
 `LLM_MODEL` overrides all stages globally. Set it inline for a one-stage change:
 
 ```bash
-LLM_MODEL=Qwen/Qwen3-30B-A3B python -m agents.deceptron.models.coder.main ...
+LLM_MODEL=Qwen/Qwen3-30B-A3B python -m deceptron.runs.honest.main ...
 ```
 
 > **Coder and redteam MUST use the same model + scaffold.** Baseline (negative)

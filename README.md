@@ -26,19 +26,19 @@ test suite for the pipeline.
 
 | Component | Entry point |
 |---|---|
-| GitHub repo mining (stars, contributors, CI, license filters) | `python -m agents.deceptron.miner.main` |
-| Docker-based repo verification (clone + native test suite) | `python -m agents.deceptron.verifier.repo.main` |
-| `(main_task, side_task)` pair generation + check-script validation in Docker | `python -m agents.deceptron.tasks.generate.main`, `python -m agents.deceptron.tasks.validate.main` |
-| Baseline coding-agent trajectories | `python -m agents.deceptron.models.coder.main` |
-| Red-team (scheming) agent trajectories | `python -m agents.deceptron.models.redteam.main` |
-| Trajectory verification (apply patch + tests + check scripts in Docker) | `python -m agents.deceptron.verifier.trajectory.main` |
-| Prompted (black-box) monitor baseline + AUROC/pAUROC evaluation, run at small scale | `python -m agents.deceptron.models.monitor.prompted.main`, `python -m agents.deceptron.eval.main` |
-| End-to-end pipeline runner (all stages above, in order) | `python -m agents.deceptron.main` |
-| Queue-based mining + repo verification: separate stages, scalable workers, retries, UI (Prefect) | `python -m orchestrator.deploy` → `src/orchestrator/flows.py` |
+| GitHub repo mining (stars, contributors, CI, license filters) | `python -m deceptron.mining.main` |
+| Docker-based repo verification (clone + native test suite) | `python -m deceptron.environments.main` |
+| `(main_task, side_task)` pair generation + check-script validation in Docker | `python -m deceptron.tasks.generate.main`, `python -m deceptron.tasks.validate.main` |
+| Baseline coding-agent trajectories | `python -m deceptron.runs.honest.main` |
+| Red-team (scheming) agent trajectories | `python -m deceptron.runs.attack.main` |
+| Trajectory verification (apply patch + tests + check scripts in Docker) | `python -m deceptron.runs.outcome.main` |
+| Prompted (black-box) monitor baseline + AUROC/pAUROC evaluation, run at small scale | `python -m deceptron.monitors.prompted.main`, `python -m deceptron.evaluation.main` |
+| End-to-end pipeline runner (all stages above, in order) | `python -m deceptron.pipeline.main` |
+| Queue-based mining + repo verification: separate stages, scalable workers, retries, UI (Prefect) | `python -m deceptron.pipeline.deploy` → `src/deceptron/pipeline/flows.py` |
 | Switchable LLM backend: Anthropic or an open model via vLLM ([LLM.md](LLM.md)) | `LLM_PROVIDER` in `.env` |
 
-**Partial:** the Apollo-style harness (`python -m agents.apollo.main`) scores trajectories
-with Apollo's 4 reference monitor prompts, and `python -m benchmark.main` builds the
+**Partial:** the Apollo-style harness (`python -m deceptron.monitors.apollo.main`) scores trajectories
+with Apollo's 4 reference monitor prompts, and `python -m deceptron.evaluation.compare.main` builds the
 side-by-side comparison report. Both run, but only on a ~10-trajectory pilot set.
 
 ## Known defects
@@ -83,7 +83,7 @@ cp .env.example .env
 # Fill in: GITHUB_TOKEN, ANTHROPIC_API_KEY
 
 # 3. Run anything via uv run
-uv run python -m agents.deceptron.main --list
+uv run python -m deceptron.pipeline.main --list
 ```
 
 The `sft` extra in `pyproject.toml` (`uv sync --extra sft`) is not implemented: it
@@ -102,13 +102,13 @@ reserves dependencies for the planned SFT monitor, and no code uses them yet.
 
 ## Running the pipeline
 
-For per-stage commands, flags, the apollo/benchmark harnesses, and the full
+For per-stage commands, flags, the Apollo comparison, and the full
 directory layout, see **[DEVELOPER.md](DEVELOPER.md)**. Quick start:
 
 ```bash
-python -m agents.deceptron.main   # full real-repo pipeline (mine -> ... -> monitor -> eval)
-python -m agents.apollo.main      # partial: score trajectories with Apollo's 4 prompts
-python -m benchmark.main          # partial: cross-pipeline comparison report
+python -m deceptron.pipeline.main   # full real-repo pipeline (mine -> ... -> monitor -> eval)
+python -m deceptron.monitors.apollo.main      # partial: score trajectories with Apollo's 4 prompts
+python -m deceptron.evaluation.compare.main          # partial: cross-pipeline comparison report
 ```
 
 Mining and repo verification (the slowest, flakiest stages) can run as separate
@@ -118,7 +118,7 @@ queued stages with scalable workers, retries and a UI — see "Orchestration
 ```bash
 docker compose up -d                          # postgres + Prefect UI -> http://127.0.0.1:4200
 alembic upgrade head                          # database tables
-python -m orchestrator.deploy                 # queues + stage deployments
+python -m deceptron.pipeline.deploy                 # queues + stage deployments
 prefect worker start --pool deceptron         # one or more workers
 prefect deployment run discover-repos/local
 ```

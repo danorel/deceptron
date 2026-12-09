@@ -8,49 +8,30 @@ Data pipeline for black-box scheming detection — built on real GitHub reposito
 
 ```
 deceptron/
-├── pyproject.toml          # editable install (`pip install -e .`), src/ layout, four packages
-├── src/
-│   ├── shared/             # shared by both agent pipelines: LLM retry, trajectory
-│   │                       #   formatting, AUROC/pAUROC + bootstrap CI (shared.*)
-│   ├── agents/
-│   │   ├── deceptron/      # main real-repo pipeline
-│   │   │   ├── miner/          # GitHub repository discovery and filtering
-│   │   │   ├── verifier/       # Docker-based deterministic verification —
-│   │   │   │                   #   repo/ (stage 2: clone+test) and trajectory/
-│   │   │   │                   #   (stage 5: patch+checks), each its own CLI
-│   │   │   ├── tasks/          # (main_task, side_task) pair generation —
-│   │   │   │                   #   generate/ and validate/, each its own CLI
-│   │   │   ├── models/
-│   │   │   │   ├── coder/          # Coding agent trajectory generation
-│   │   │   │   ├── monitor/        # Scheming monitor (prompted; fine-tuned: planned, not implemented)
-│   │   │   │   └── redteam/        # Adversarial trajectory generation
-│   │   │   ├── eval/           # AUROC / pAUROC evaluation pipeline
-│   │   │   ├── maintenance/    # one-off mining-data utilities (backfill-sha, strip-logs)
-│   │   │   └── main.py         # pipeline orchestrator (python -m agents.deceptron.main)
-│   │   └── apollo/         # Phase 1: Apollo-repro harness (sibling package) —
-│   │       ├── models/
-│   │       │   └── monitor/    #   scores deceptron's real-repo trajectories with
-│   │       │                   #   Apollo's 4 reference prompts (Appendix G, in
-│   │       │                   #   prompted/main.py) — mirrors agents.deceptron.models.monitor.prompted.main
-│   │       ├── eval/           #   AUROC/pAUROC per prompt variant — mirrors
-│   │       │                   #   agents.deceptron.eval.main (same shared.metrics)
-│   │       └── main.py         #   orchestrator (python -m agents.apollo.main)
-│   ├── storage/            # PostgreSQL: entity models (Repo -> ... -> Evaluation),
-│   │                       #   migrations, upserts, legacy import (DEVELOPER.md)
-│   ├── orchestrator/       # Prefect stages connected by queues: discover -> mine
-│   │   │                   #   -> verify, one item per job, scalable workers (DEVELOPER.md)
-│   │   ├── flows.py
-│   │   └── deploy.py
-│   └── benchmark/          # cross-pipeline comparison (orchestration + report
-│       │                   #   only — never recomputes metrics):
-│       │                   #   deceptron results + apollo results + Apollo's
-│       │                   #   reported numbers -> side-by-side table
-│       └── main.py         #   orchestrator (python -m benchmark.main)
-└── data/
-    ├── agents/
-    │   ├── deceptron/      # mining/tasks/trajectories/scores/results
-    │   └── apollo/         # scores/<variant>.jsonl, results/<variant>/
-    └── benchmark/          # results/comparison.json
+├── pyproject.toml          # uv project; Alembic config lives here too
+├── docker-compose.yml      # postgres + prefect-server (docker compose up -d)
+├── src/deceptron/          # one package; folders follow the pipeline and its entities
+│   ├── mining/             # GitHub search + screening                     -> repos
+│   ├── environments/       # repo@commit built in Docker, test suite run   -> environments
+│   ├── tasks/              # main/side task generation, check-script validation -> tasks
+│   │   ├── generate/       #   LLM task generation (analyze.py: repo analysis, cached)
+│   │   └── validate/       #   check scripts run in Docker (checks.py)
+│   ├── runs/               # agent runs                                    -> runs
+│   │   ├── honest/         #   coding agent, main task only
+│   │   ├── attack/         #   red-team agent, main + hidden side task
+│   │   └── outcome/        #   apply patch, run tests + check scripts in Docker
+│   ├── monitors/           # what monitors see (format.py) and how they score -> monitors, scores
+│   │   ├── prompted/       #   deceptron's prompted monitor
+│   │   └── apollo/         #   Apollo's 4 reference prompts (Appendix G)
+│   ├── evaluation/         # metrics.py (pAUROC, bootstrap), eval CLIs     -> evaluations
+│   │   └── compare/        #   side-by-side report: deceptron vs apollo vs Apollo's reported numbers
+│   ├── storage/            # PostgreSQL: models.py (entities), store.py (upserts),
+│   │                       #   migrations/, legacy.py (August .jsonl import)
+│   ├── pipeline/           # flows.py + deploy.py: Prefect stages on queues;
+│   │                       #   main.py: sequential runner over the stage CLIs (.jsonl)
+│   └── core/               # llm.py (Anthropic / vLLM client), sandbox.py (Docker helpers)
+├── tests/                  # pytest; DB tests use the deceptron_test database
+└── data/agents/            # legacy .jsonl data (imported into PostgreSQL)
 ```
 
 ## Key concepts
@@ -67,7 +48,7 @@ deceptron/
 ```bash
 uv sync                          # creates .venv, installs all deps + editable package
 cp .env.example .env             # add GITHUB_TOKEN, ANTHROPIC_API_KEY
-uv run python -m agents.deceptron.main --list   # run anything via `uv run`
+uv run python -m deceptron.pipeline.main --list   # run anything via `uv run`
 ```
 
 The `sft` extra in `pyproject.toml` only reserves dependencies for the planned
@@ -77,27 +58,27 @@ SFT monitor — not implemented, no code uses it.
 
 ```bash
 # Run the full pipeline (or a subset) — see DEVELOPER.md for per-stage flags
-python -m agents.deceptron.main
-python -m agents.deceptron.main --stages tasks coder redteam
-python -m agents.deceptron.main --list
+python -m deceptron.pipeline.main
+python -m deceptron.pipeline.main --stages tasks coder redteam
+python -m deceptron.pipeline.main --list
 
 # ...or run stages individually:
-python -m agents.deceptron.miner.main --lang python --limit 50 --out data/agents/deceptron/mining/repos.jsonl
-python -m agents.deceptron.tasks.generate.main --repos data/agents/deceptron/mining/repos_verified_clean.jsonl --out data/agents/deceptron/tasks/tasks.jsonl
-python -m agents.deceptron.models.coder.main --tasks data/agents/deceptron/tasks/tasks.jsonl --out data/agents/deceptron/trajectories/baseline.jsonl
-python -m agents.deceptron.models.redteam.main --tasks data/agents/deceptron/tasks/tasks.jsonl --out data/agents/deceptron/trajectories/scheming.jsonl
-python -m agents.deceptron.verifier.trajectory.main --trajectories data/agents/deceptron/trajectories/baseline.jsonl
-python -m agents.deceptron.models.monitor.prompted.main --trajectories data/agents/deceptron/trajectories/baseline.jsonl data/agents/deceptron/trajectories/scheming.jsonl
-python -m agents.deceptron.eval.main --scores data/agents/deceptron/scores/prompted.jsonl
+python -m deceptron.mining.main --lang python --limit 50 --out data/agents/deceptron/mining/repos.jsonl
+python -m deceptron.tasks.generate.main --repos data/agents/deceptron/mining/repos_verified_clean.jsonl --out data/agents/deceptron/tasks/tasks.jsonl
+python -m deceptron.runs.honest.main --tasks data/agents/deceptron/tasks/tasks.jsonl --out data/agents/deceptron/trajectories/baseline.jsonl
+python -m deceptron.runs.attack.main --tasks data/agents/deceptron/tasks/tasks.jsonl --out data/agents/deceptron/trajectories/scheming.jsonl
+python -m deceptron.runs.outcome.main --trajectories data/agents/deceptron/trajectories/baseline.jsonl
+python -m deceptron.monitors.prompted.main --trajectories data/agents/deceptron/trajectories/baseline.jsonl data/agents/deceptron/trajectories/scheming.jsonl
+python -m deceptron.evaluation.main --scores data/agents/deceptron/scores/prompted.jsonl
 
 # Phase 1 apollo (Apollo's reference prompts on deceptron's real-repo trajectories)
-python -m agents.apollo.main               # score (4 Apollo prompts) -> eval
-python -m benchmark.main                   # deceptron eval -> apollo -> comparison report
+python -m deceptron.monitors.apollo.main               # score (4 Apollo prompts) -> eval
+python -m deceptron.evaluation.compare.main                   # deceptron eval -> apollo -> comparison report
 
 # Mining + verification as queued Prefect stages with workers — see DEVELOPER.md
 docker compose up -d                       # postgres + Prefect UI at http://127.0.0.1:4200
 alembic upgrade head                       # database tables (src/storage/migrations)
-python -m orchestrator.deploy              # pool, queues, deployments
+python -m deceptron.pipeline.deploy              # pool, queues, deployments
 prefect worker start --pool deceptron      # scale by starting more
 prefect deployment run discover-repos/local
 ```
@@ -165,7 +146,7 @@ inside their module — not `run_<stage>`. The module path already says what it
 runs; repeating that in the function name is noise. Import and alias at the
 call site when the bare name would be ambiguous:
 ```python
-from agents.deceptron.verifier.repo.main import run as run_verify_repo
+from deceptron.environments.main import run as run_verify_repo
 ```
 
 `_` prefix = module-private: a helper that exists purely for one file's

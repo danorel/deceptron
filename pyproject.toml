@@ -45,8 +45,8 @@ dev = [
 
 
 [tool.alembic]
-# Migrations for the pipeline database; the URL comes from storage.db
+# Migrations for the pipeline database; the URL comes from deceptron.storage.db
 # (DATABASE_URL), so there is no alembic.ini.
-script_location = "%(here)s/src/storage/migrations"
+script_location = "%(here)s/src/deceptron/storage/migrations"
 file_template = "%%(year)d_%%(month).2d_%%(day).2d-%%(rev)s_%%(slug)s"
 prepend_sys_path = ["src"]

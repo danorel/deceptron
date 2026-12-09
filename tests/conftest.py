@@ -6,7 +6,7 @@ from alembic.config import Config
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import OperationalError
 
-from storage.legacy import TABLES
+from deceptron.storage.legacy import TABLES
 
 # ---- Constants ----
 TEST_URL = "postgresql+psycopg://deceptron:deceptron@127.0.0.1:5432/deceptron_test"
