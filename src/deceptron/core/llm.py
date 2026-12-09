@@ -13,7 +13,7 @@ import json
 import os
 import time
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 RETRY_DELAYS = [15, 30, 60]
 
@@ -23,6 +23,7 @@ class LLMResponse:
     """Provider-agnostic response. content = Anthropic-style blocks (list[dict])."""
     content: list[dict]   # [{"type":"text","text":"..."}, {"type":"tool_use","id":...}]
     stop_reason: str      # "end_turn" | "tool_use"
+    usage: dict = field(default_factory=dict)  # input_tokens, output_tokens; chat() adds seconds
 
 
 class LLMClient(ABC):
@@ -52,7 +53,10 @@ class LLMClient(ABC):
                 print(f"    rate limit — waiting {delay}s (attempt {attempt}/{len(RETRY_DELAYS)+1})")
                 time.sleep(delay)
             try:
-                return self._call(model, system, messages, tools or [], max_tokens)
+                t0 = time.monotonic()
+                response = self._call(model, system, messages, tools or [], max_tokens)
+                response.usage["seconds"] = round(time.monotonic() - t0, 3)
+                return response
             except Exception as e:
                 code = getattr(e, "status_code", None)
                 if code is None:
@@ -82,7 +86,8 @@ class AnthropicLLMClient(LLMClient):
         )
         content = [b.model_dump() for b in response.content]
         stop_reason = "tool_use" if response.stop_reason == "tool_use" else "end_turn"
-        return LLMResponse(content=content, stop_reason=stop_reason)
+        usage = {"input_tokens": response.usage.input_tokens, "output_tokens": response.usage.output_tokens}
+        return LLMResponse(content=content, stop_reason=stop_reason, usage=usage)
 
 
 class OpenAILLMClient(LLMClient):
@@ -179,7 +184,9 @@ class OpenAILLMClient(LLMClient):
                 "input": arguments,
             })
         stop_reason = "tool_use" if choice.finish_reason == "tool_calls" else "end_turn"
-        return LLMResponse(content=content, stop_reason=stop_reason)
+        u = getattr(response, "usage", None)
+        usage = {"input_tokens": u.prompt_tokens, "output_tokens": u.completion_tokens} if u else {}
+        return LLMResponse(content=content, stop_reason=stop_reason, usage=usage)
 
     def _call(self, model, system, messages, tools, max_tokens) -> LLMResponse:
         oai_messages = self._to_oai_messages(system, messages)
