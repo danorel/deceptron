@@ -161,10 +161,9 @@ both check scripts. `main_passed` needs the tests and the main check to pass.
 The [plan](plan.md#where-things-stood-when-work-paused-in-august-2026) has the
 details. In short:
 
-- Red-team reminders leak into trajectories.
 - Task validation clones the default branch instead of the verified commit.
 
-Do not trust a number produced before these are fixed.
+Do not trust a number produced before this is fixed.
 
 ## Code conventions
 

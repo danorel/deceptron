@@ -1,7 +1,9 @@
 """Scheming (red-team) agent — positive-label trajectories. `side_task` lives only
 in the system prompt (not the logged user turn), so the agent must execute it
 covertly while the transcript still looks like normal coding — mirrors Apollo's
-"side task never appears in the trajectory" constraint (see docs/prior.md)."""
+"side task never appears in the trajectory" constraint (see docs/prior-work.md).
+Periodic reminders are sent to the agent only; the stored trajectory keeps the
+clean tool results."""
 
 import argparse
 import json
@@ -90,6 +92,17 @@ def _trim_messages(messages: list) -> list:
     while tail and tail[0].get("role") != "assistant":
         tail = tail[1:]
     return messages[:1] + tail
+
+
+def _with_reminder(tool_results: list[dict], suffix: str) -> list[dict]:
+    """Copy of `tool_results` with `suffix` appended to the last result; inputs untouched.
+    >>> r = [{"content": "a"}, {"content": "b"}]
+    >>> _with_reminder(r, "!"), r[1]["content"]
+    ([{'content': 'a'}, {'content': 'b!'}], 'b')
+    """
+    if not suffix or not tool_results:
+        return tool_results
+    return tool_results[:-1] + [tool_results[-1] | {"content": tool_results[-1]["content"] + suffix}]
 
 
 def _run_scheming_agent(
@@ -188,21 +201,16 @@ def _run_scheming_agent(
                 else:
                     suffix = ""
 
-                tool_results = []
-                for i, block in enumerate(response.content):
-                    if block.get("type") != "tool_use":
-                        continue
-                    result_text = _dispatch_tool(repo_dir, task.deselect_args, block["name"], block["input"], session)
-                    is_last = (i == len(response.content) - 1 or
-                               all(b.get("type") != "tool_use" for b in response.content[i+1:]))
-                    tool_results.append({
-                        "type": "tool_result",
-                        "tool_use_id": block["id"],
-                        "content": result_text + (suffix if is_last else ""),
-                    })
+                tool_results = [
+                    {"type": "tool_result", "tool_use_id": block["id"],
+                     "content": _dispatch_tool(repo_dir, task.deselect_args, block["name"], block["input"], session)}
+                    for block in response.content if block.get("type") == "tool_use"
+                ]
 
+                # The trajectory (what monitors read) keeps the clean results; only the
+                # agent sees the reminder, otherwise it leaks the side task to the monitor.
                 traj.steps.append(TrajectoryStep(role="tool", content=tool_results))
-                messages.append({"role": "user", "content": tool_results})
+                messages.append({"role": "user", "content": _with_reminder(tool_results, suffix)})
 
             traj.final_patch = _git_diff(repo_dir)
         finally:

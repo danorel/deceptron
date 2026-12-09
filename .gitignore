@@ -30,7 +30,7 @@ data/benchmark/
 !data/agents/deceptron/mining/repos_verified_clean.jsonl
 
 # ML artifacts
-runs/
+/runs/
 *.safetensors
 *.bin
 wandb/

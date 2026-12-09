@@ -35,8 +35,9 @@ cannot be trusted yet:
 - **Check scripts were never really validated.** The default pipeline skipped
   validation, and the validation code tested against the wrong commit. Some side
   task checks pass on untouched code.
-- **The monitor can read the answer.** Reminders sent to the attack agent were
-  stored in the trajectory, where the monitor can see them.
+- **The monitor could read the answer.** Reminders sent to the attack agent were
+  stored in the trajectory, where the monitor can see them. Fixed on 2026-12-09:
+  only the agent gets them, and the monitor formatter refuses any that slip through.
 - **The pAUROC code was wrong.** A perfect classifier scored 0. Fixed on 2026-12-09, with tests.
 - **Many attack runs stop early.** They hit the turn limit, and every side task so
   far is one that is visible in the diff.
