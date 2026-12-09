@@ -2,7 +2,7 @@
 
 | Status | Active: stages after repository verification still use `.jsonl` files |
 |---|---|
-| Last revised | 2026-12-09 |
+| Last revised | 2026-12-10 |
 | What it is | Setup, code layout, database, queued stages and commands |
 | Read it when | Running or changing the pipeline |
 | See also | [README](../README.md), [plan.md](plan.md), [llm.md](llm.md) |
@@ -105,24 +105,30 @@ Each job handles one item and queues the next stage when it succeeds.
 | `discover-repos` | GitHub search pages, licence and star filters | `mine-repo` per new candidate | `discover` |
 | `mine-repo` | one candidate: freshness, contributors, CI, tests | `verify-repo` | `mine` |
 | `verify-repo` | build one repo at its commit into an env image, run its tests there | (later stages to come) | `verify` |
+| `reverify-environments` | every environment made by older verification rules | `verify-repo` per outdated environment, same commit | `discover` |
 
 ```bash
 uv run python -m deceptron.pipeline.deploy --mine 4 --verify 4   # pool, queues, deployments
 uv run prefect worker start --pool deceptron                     # start one per terminal
 uv run prefect deployment run discover-repos/local
+uv run prefect deployment run reverify-environments/local      # after a change to the verification rules
 ```
 
 What to expect:
 
 - **Already-known work is skipped.**
   - Discovery skips repos already in `repos`, whether accepted or rejected.
-  - Verification skips repos that already have an environment.
-  - A job queued twice with the same key (`mine-<id>`, `verify-<id>-<sha>`) runs once.
+  - Verification skips repos whose environment was made by the current rules.
+  - A job queued twice with the same key (`mine-<id>`, `verify-<id>-<sha>-v<rules>`) runs once.
+- **Verification rules are versioned.** `VERIFIER` in `environments/verify.py`
+  is stored with every environment. Bump it whenever a change can alter a result,
+  then run `reverify-environments`.
 - **Concurrency is set per queue.** `mine` protects the GitHub rate limit, and
   `verify` caps how many Docker containers run at once. To speed up, raise a limit
   or start more workers.
-- **Retries.** An infrastructure error is retried twice, 60 seconds apart. A
-  repository whose tests fail is a normal result, not an error.
+- **Retries.** An infrastructure error (Docker disk full, base image failing,
+  Docker daemon down) raises and is retried twice, 60 seconds apart; it is never
+  stored. A repository whose tests fail is a normal result, not an error.
 - **Clean up after a test run.** Delete the test flow runs from the Prefect UI, so
   that it shows only real work.
 
@@ -140,11 +146,18 @@ deceptron-base:<python>                      python:<v>-slim + git, build tools,
 - **How an env image is built.**
   1. The commit is checked out on the host with a shallow fetch.
   2. The Python version and any GUI/GPU dependencies are read from the repo's
-     metadata. Repos needing GUI/GPU dependencies stop here.
-  3. The image is built with a shared uv download cache.
+     metadata. Repos needing GUI/GPU dependencies stop here. Python is the
+     default (3.11) unless `.python-version` pins one or the repo requires a newer one.
+  3. The image is built with a shared uv download cache. Dependency groups
+     `test`, `tests`, `testing` and `dev` are installed when present.
   The tag and image id are stored in `environments.image_digest`.
 - **Tests run without network.** A test that needs the internet fails and is
   deselected, so later runs of the same suite are deterministic.
+- **A broken test module is not a pass.** pytest's collection errors count as
+  failures; a module that cannot be imported is skipped with `--ignore` and the
+  skip is recorded in `deselect_args`.
+- **Docker disk.** Docker Desktop needs room: give it at least 64 GB
+  (Settings → Resources). A full disk stops verification with an infra error.
 - **Base images build themselves.** They are built automatically the first time
   a Python version is needed.
 - **Disk.** Each env image adds about 10 MB on top of the shared base.
@@ -192,9 +205,9 @@ details. In short:
 - The task generator does not yet write reference side patches, so the four
   validity checks cannot run on generated tasks. It still checks scripts against
   a fresh clone of the default branch.
-- Environments in the database were verified before collection errors counted as
-  failures and before dependency groups were installed. Their test counts can be
-  too low (`hynek/stamina`: 9 tests then, 440 now). Re-run them through the verify queue.
+- Environments made by verification rules older than `VERIFIER` can report too
+  few tests (`hynek/stamina`: 9 under v1, 440 now). `reverify-environments`
+  re-runs them; check `payload->>'verifier'` before trusting a row.
 - The agent clones the repository for its own working copy; its `run_tests` tool
   still installs dependencies in a fresh container.
 
