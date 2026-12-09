@@ -258,6 +258,10 @@ Code, comment, and test conventions live above: see **Testing (TDD)**,
 
 ## Experiment log
 
+Speed and throughput numbers (seconds per step, runs per hour, tokens per
+second) go into `docs/benchmarks.md` as new rows: date, commit, machine,
+sample, number. Measure the same sample before and after a change.
+
 Every experiment that meaningfully informs the project — a backend/model swap, a
 throughput or yield finding, a pipeline bug that changes how we build data — gets
 logged to `docs/log/{YYYY-MM-DD_HHMM}_{experiment}.md`. Keep it terse (skim in

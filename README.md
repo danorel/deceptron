@@ -68,6 +68,7 @@ wait until the prompted evaluation is done.
 | [docs/prior-work.md](docs/prior-work.md) | the papers Deceptron builds on, one summary each |
 | [docs/developer.md](docs/developer.md) | setup, commands, storage schema, queued stages |
 | [docs/llm.md](docs/llm.md) | which models play which role, and how to serve them |
+| [docs/benchmarks.md](docs/benchmarks.md) | how fast each pipeline step is, before and after each change |
 | [docs/reflection.md](docs/reflection.md) | what went wrong before the pause and what changed |
 | [docs/log/](docs/log/) | one file per experiment |
 | [docs/session/](docs/session/) | recap of each working session |

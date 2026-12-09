@@ -104,7 +104,7 @@ Each job handles one item and queues the next stage when it succeeds.
 |---|---|---|---|
 | `discover-repos` | GitHub search pages, licence and star filters | `mine-repo` per new candidate | `discover` |
 | `mine-repo` | one candidate: freshness, contributors, CI, tests | `verify-repo` | `mine` |
-| `verify-repo` | clone one repo and run its tests in Docker | (later stages to come) | `verify` |
+| `verify-repo` | build one repo at its commit into an env image, run its tests there | (later stages to come) | `verify` |
 
 ```bash
 uv run python -m deceptron.pipeline.deploy --mine 4 --verify 4   # pool, queues, deployments
@@ -125,6 +125,33 @@ What to expect:
   repository whose tests fail is a normal result, not an error.
 - **Clean up after a test run.** Delete the test flow runs from the Prefect UI, so
   that it shows only real work.
+
+## Environment images
+
+Every environment is a Docker image, built once and reused by every later step.
+The layers follow SWE-bench:
+
+```
+deceptron-base:<python>                      python:<v>-slim + git, build tools, uv   (docker/base/Dockerfile)
+  └── deceptron-env:<owner>__<repo>-<sha12>  the repo at that commit + its dependencies
+        └── container, --network none        tests, checks, agent tools
+```
+
+- **How an env image is built.**
+  1. The commit is checked out on the host with a shallow fetch.
+  2. The Python version and any GUI/GPU dependencies are read from the repo's
+     metadata. Repos needing GUI/GPU dependencies stop here.
+  3. The image is built with a shared uv download cache.
+  The tag and image id are stored in `environments.image_digest`.
+- **Tests run without network.** A test that needs the internet fails and is
+  deselected, so later runs of the same suite are deterministic.
+- **Base images build themselves.** They are built automatically the first time
+  a Python version is needed.
+- **Disk.** Each env image adds about 10 MB on top of the shared base.
+- **Cleanup.** `docker image prune` does not remove tagged images. Use
+  `docker rmi $(docker images -q deceptron-env)` to start over.
+
+Speed before and after this change is in [benchmarks.md](benchmarks.md).
 
 ## Stage CLIs (still on `.jsonl`)
 
