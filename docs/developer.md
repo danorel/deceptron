@@ -62,8 +62,14 @@ Repo ──< Environment ──< Task ──< Run ──< Score >── Monitor 
 - **Columns and payload.** Queryable fields are columns, and the full original
   record is kept in `payload` (JSONB).
 - **Provenance.** Every row has `source`, `code_commit`, `created_at` and `updated_at`.
-- **August data.** It was imported once (backup in `~/Backups/deceptron/2026-12-09/`) with `source = 'legacy-2026-08'` and
-  `validated = false`. Keep it out of any new result.
+- **Only validated data.** The database is the source of truth, so a row is written
+  only once its stage's checks have run. A deterministic rejection (a repo that
+  fails screening) is also stored, so the queue does not redo it. Anything
+  unverified is not patched in place: it is queued and run again.
+- **August data.** Repos and their Docker environments (with the paid repo analyses)
+  were kept, marked `source = 'legacy-2026-08'`. Its tasks, runs and scores were
+  deleted as unvalidated and will be regenerated. A full backup is in
+  `~/Backups/deceptron/2026-12-09/`.
 
 After editing `models.py`, run `uv run alembic revision --autogenerate -m "..."`.
 Review the generated file before committing it.

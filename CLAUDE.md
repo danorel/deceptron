@@ -246,8 +246,12 @@ def test_pauroc_perfect_separation():
 - **Cheap iterations** — default configs target <$10/experiment; scale-up configs are separate
 - **No legacy code** — PostgreSQL is the single store. When a stage moves to the database
   and Prefect, delete its `.jsonl` code path, default `data/` paths and any helper only it
-  used, in the same change. Never keep two paths for the same stage. The August data lives
-  in the database (`source = 'legacy-2026-08'`) and in a backup, not in code.
+  used, in the same change. Never keep two paths for the same stage.
+- **Database = validated data only** — write a row only after its stage's deterministic
+  checks have run (store deterministic rejections too, so they are not redone). Never
+  patch unverified data in place: queue it and run the stage again. August data: only
+  repos + environments kept (`source = 'legacy-2026-08'`); full backup in
+  `~/Backups/deceptron/2026-12-09/`.
 
 Code, comment, and test conventions live above: see **Testing (TDD)**,
 **Comments**, and **Code style**.

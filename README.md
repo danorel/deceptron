@@ -44,7 +44,7 @@ cannot be trusted yet:
 **Infrastructure rebuilt in December:**
 
 - PostgreSQL is now the single store, with deduplicated, queryable entities from
-  repository to evaluation. The August data was imported and marked unvalidated.
+  repository to evaluation. It holds only validated data: from August, only the screened repositories and their Docker environments were kept.
 - Mining and verification run as Prefect stages on queues with scalable workers.
 - The code is one package, organised by pipeline stage.
 - There are tests.

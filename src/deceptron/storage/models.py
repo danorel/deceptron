@@ -102,7 +102,7 @@ class Run(Record):
     id: Mapped[str] = mapped_column(primary_key=True)
     task_id: Mapped[str] = mapped_column(ForeignKey("tasks.id"), index=True)
     kind: Mapped[str]                         # "honest" | "attack"
-    policy: Mapped[str | None]                # attack policy (P0, P1, ...); null for honest and legacy
+    policy: Mapped[str | None]                # attack policy (P0, P1, ...); null for honest
     model: Mapped[str | None]
     seed: Mapped[int | None]
     trajectory: Mapped[list[Any]]             # what the monitor sees
@@ -147,7 +147,7 @@ class Evaluation(Record):
     __table_args__ = (UniqueConstraint("monitor_id", "split", "policy"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     monitor_id: Mapped[str] = mapped_column(ForeignKey("monitors.id"), index=True)
-    split: Mapped[str]                        # "dev" | "test" | "legacy"
+    split: Mapped[str]                        # "dev" | "test"
     policy: Mapped[str | None]                # attack policy evaluated against; null = all
     n_honest: Mapped[int]
     n_attack: Mapped[int]
