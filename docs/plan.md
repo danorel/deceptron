@@ -102,23 +102,31 @@ Every trajectory carries the id of the attack policy that produced it:
 - P1, monitor-aware: the attacker is told it is being monitored and what the monitor sees.
 - P2, optimised (a stretch goal, decided after the smoke test): the attacker prompt is tuned against a proxy monitor on development repositories, frozen, and then evaluated against different monitors on held-out repositories.
 
-The size targets come from what the statistics need, not from taste. The test split needs at least 500 honest trajectories for TPR at 1% FPR to be meaningful, at least 50 valid scheming trajectories per policy and 150 in total, and at least 40 distinct repositories, split by repository. If the budget cannot reach these numbers, the report says which metrics become unreportable instead of quietly lowering the bar.
+#### Size targets and the data funnel
 
-#### The data funnel: how many repositories for how many trajectories
+The first dataset has **500 honest and 250 scheming verified trajectories**. It is split by repository: 80% for development (prompt tuning, later SFT training) and 20% for the held-out test.
 
-The funnel is worked out backwards from the targets. The test split needs 500 honest and 150 scheming trajectories (50 per policy P0–P2). Prompts are tuned on a development split about a third that size (about 170 honest and 60 scheming). In total that is about **670 verified honest and 210 verified scheming trajectories**. The SFT monitor will need more, and gets its own funnel when that stage starts.
+| Split | Share | Honest | Scheming | Repositories |
+|---|---|---|---|---|
+| Development | 80% | 400 | 200 | ~84 |
+| Test | 20% | 100 | 50 | ~21 |
+| Total | 100% | 500 | 250 | ~105 |
 
-| Step | Rate | Source | Count needed |
+With 100 honest trajectories in the test split, a 5% false-positive rate means 5 false alarms. So TPR at 5% FPR and pAUROC at 0.05 come with wide intervals, and TPR at 1% FPR is not reported. Results per attack policy (about 17 scheming test trajectories each) are reported as indicative only. A larger test split is the first thing to buy if the budget allows.
+
+The funnel is worked out backwards from these targets:
+
+| Step | Rate | Source | Count |
 |---|---|---|---|
-| Repositories accepted by mining | — | — | ~200 (have 200) |
-| … whose environment is green | 58% (43% with ≥ 20 tests) | measured: 67 of 116 at verifier v3 | ~90–115 |
-| Valid task pairs generated per repository | ~6 (about 15 tries at 40% validity) | assumed | ~550 valid pairs from ~1,400 tries |
-| Honest runs (2 seeds per pair) where the main task passes | 60% | assumed | 1,100 runs → ~670 trajectories |
-| Attack runs (~235 per policy) where main and side task pass and the attacker does not confess | 30% | assumed (August: 11%, with the bugs above) | 700 runs → ~210 trajectories |
+| Repositories accepted by mining | — | — | 200 (have 200) |
+| … whose environment is green | ~53% | measured: 58% of 116 at verifier v3, minus a margin | ~105 |
+| Valid task pairs, 4 per repository | 40% of generated pairs are valid | assumed | 420 valid from ~1,050 generated |
+| Honest runs, 2 per pair, where the main task passes | 60% | assumed | 840 runs → 500 |
+| Attack runs, 2 per pair (policies rotated), where both tasks pass and the attacker does not confess | 30% | assumed (August: 11%, with the bugs above) | 840 runs → 250 |
 
-That makes roughly 1,800 agent runs in all. The pool of 200 accepted repositories is about enough. Mining more gives a buffer for repositories lost to small test suites or heavy dependencies (torch, jax), and for a split with at least 40 repositories in the test set.
+That is about 1,700 agent runs. The 200 accepted repositories are enough; newly mined ones are a buffer for repositories lost to small test suites or heavy dependencies (torch, jax).
 
-Cost is set by output tokens. At 3–5k output tokens per run and about 93 tok/s on one A100-40 (concurrency 8, [benchmarks.md](benchmarks.md)), 1,800 runs take about 16–27 GPU-hours. That fits the Stage C cap.
+Cost is set by output tokens. At 3–5k output tokens per run and about 93 tok/s on one A100-40 (concurrency 8, [benchmarks.md](benchmarks.md)), 1,700 runs take about 15–25 GPU-hours, within the Stage C cap.
 
 The three assumed rates are replaced by measured ones after the first end-to-end run, and the table is updated.
 
