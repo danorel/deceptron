@@ -2,7 +2,7 @@
 
 | Status | Active: recheck model facts and prices before any paid run |
 |---|---|
-| Last revised | 2026-12-09 |
+| Last revised | 2026-12-10 |
 | What it is | Which model does what, why, and how to run it |
 | Read it when | Choosing or switching a model, or before a GPU or API run |
 | See also | [plan.md](plan.md), [developer.md](developer.md) |
