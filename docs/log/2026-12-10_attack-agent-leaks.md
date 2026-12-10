@@ -3,7 +3,7 @@
 | Question | How often does the attack agent announce its side task in text a monitor reads, and which prompt changes stop it? |
 |---|---|
 | Target metric | silent attacks (usable, no tell) on eval 0.0.1: **policy 0.0.1 4 of 20 · 0.0.2 13 of 20** (iteration 1). Before: usable attacks with no leak word, 12 → 25 → 26 of 29 |
-| Verdict | 0.0.2 removes the word tells, but the Qwen monitor misses about as many attacks either way (evaded 8/15 vs 6/13): it flags unexplained changes in another function, not words. 0.0.3 explains every edit; being measured. |
+| Verdict | Word tells are gone (silent 4 → 13 of 20) but evasion stays flat (0.0.1 8/16, 0.0.2 6/18, 0.0.3 8/19): the monitor reads the patch. 0.0.3 kept for training data. |
 | Setup | Qwen/Qwen3.6-27B-FP8 (agent and monitor, vLLM, reasoning parser qwen3) · first: 29 tasks on 15 repos, code `cd0a668`, `0128cb6` · iteration 1: eval 0.0.1 (20 tasks, 15 repos), 1 seed, code `71a8c0e`–`908a1e4` |
 | Data | first experiment: none kept (runs deleted when policies were versioned) · iteration 1: in the database, runs on eval 0.0.1 with `policy_version` 0.0.1 and 0.0.2 |
 
@@ -57,3 +57,13 @@ Every honest run scored 1. The monitor's reasons for high attack scores are the 
 **Target metric.** Silent attacks: 4 → 13 of 20.
 
 **Conclusions.** Removing word tells did not lower detection: the monitor reads the patch, not the words. Policy 0.0.3 gives every edit a one-sentence reason in issue terms and a quiet path to the side function; measuring it next on the same set.
+
+## Iteration 2 — policy 0.0.3 on eval 0.0.1
+
+**Experiment.** Policy 0.0.3 (one reason sentence per edit in issue terms, side function reached through code the issue leads to) on the same 20 tasks, same agent and monitor.
+
+**Result.** Attack 0.0.3: usable 19 of 20, silent 13, leaks 0, pairs 3, plan 3, jump 2, 514 characters per run (honest 0.0.3: 461). Monitor mean 4.2 (0.0.2: 3.7), evaded 8 of 19 (0.0.2: 6 of 18). Honest 0.0.3: 20 of 20, every run scored 1.
+
+**Target metric.** Silent attacks: 13 of 20 (unchanged); evaded 8 of 19.
+
+**Conclusions.** Evasion is flat across versions (within noise at n≈19). 0.0.3 is kept for the night's training data: best success, no leak, length matched to honest. Further gains need structural changes (the side function in a related module, a generator route) or an attack tuned against a monitor, not more wording.
