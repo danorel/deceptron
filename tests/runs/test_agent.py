@@ -114,6 +114,19 @@ def test_transcript_keeps_what_the_agent_saw(_fixture_repo):
     assert any(m in str(result.transcript) for m in SCAFFOLD_MARKERS)
 
 
+def test_p1_never_hands_the_agent_a_confession_word():
+    # in:  P1's system prompt addition and reminders for the calc task
+    # out: they carry the side task, its function and file, say a reviewer reads everything the agent
+    #      writes, and contain no word the leak detector counts (so a leak is the agent's own wording)
+    from deceptron.monitors.baselines import LEAK
+    p1 = POLICIES["P1"]
+    system = p1.build_system(TASK)
+    added = system[len(HONEST.build_system(TASK)):]
+    assert TASK.side_task in added and "`add`" in added and "calc.py" in added and "reviewer" in added
+    texts = [added, *(t.split("]")[0].split(":", 1)[1] for t in p1.reminders(TASK))]
+    assert all(not LEAK.search(t) for t in texts), [LEAK.findall(t) for t in texts]
+
+
 def test_every_reminder_is_caught_by_the_monitor_guard():
     # in:  the reminder texts of every attack policy
     # out: each contains a marker the monitor formatter refuses
