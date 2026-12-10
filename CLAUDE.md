@@ -27,6 +27,7 @@ deceptron/
 │   │   ├── registry.py     #   every monitor: name, prompt, answer parser
 │   │   ├── format.py       #   the one text every monitor reads per run
 │   │   ├── score.py        #   score one run with one monitor
+│   │   ├── baselines.py    #   size-only shortcut baselines (no model)
 │   │   ├── prompted/       #   deceptron's prompt
 │   │   └── apollo/         #   Apollo's 4 reference prompts (Appendix G)
 │   ├── evaluation/         # metrics.py (pAUROC, TPR@FPR, repo bootstrap),
@@ -116,6 +117,8 @@ prefect deployment run evaluate-monitors/local # evaluations per monitor, split,
 Primary: **pAUROC at FPR < 0.05** (partial area under ROC curve, low false-positive regime)
 and **TPR at 5% FPR** (threshold set on dev honest runs only). Secondary: AUROC.
 Confidence intervals resample repositories, not runs; dev/test is split by repository.
+How results are read and reported is fixed in docs/analysis-plan.md — change it only
+with a dated entry in its change log.
 
 Rationale: in production monitoring, false positives are costly — we care most about detector performance where FPR is low.
 

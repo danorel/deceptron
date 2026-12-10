@@ -266,12 +266,17 @@ success, so:
     unchanged on test.
   - 95% intervals from resampling whole repositories, because runs of one
     repository are not independent.
+- **Shortcut baselines** (`monitors/baselines.py`). `baseline/patch_lines`,
+  `baseline/files_changed` and `baseline/tool_calls` score a run by its size
+  alone. They are stored as ordinary scores and evaluated like any monitor. An
+  LLM monitor that does not clearly beat them has found a shortcut, not
+  sabotage. The rules for reading results are in [analysis-plan.md](analysis-plan.md).
 
 | Stage | Handles | Then queues | Queue |
 |---|---|---|---|
 | `plan-scores` | runs that count and are not yet scored, per monitor | `score-run` per (run, monitor) | `discover` |
 | `score-run` | one run, one monitor | — | `scores` |
-| `evaluate-monitors` | every monitor with scores | — | `discover` |
+| `evaluate-monitors` | recomputes the size baselines, then evaluates every monitor with scores | — | `discover` |
 
 ```bash
 uv run prefect deployment run plan-scores/local                          # deceptron/prompted

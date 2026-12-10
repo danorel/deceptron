@@ -2,7 +2,7 @@
 
 | Status | Work in progress, resumed December 2026: data from before December is not validated, do not use it for results |
 |---|---|
-| Last revised | 2026-12-09 |
+| Last revised | 2026-12-10 |
 | What it is | What Deceptron is, where it stands, and where to read more |
 | Read it when | You are new to the project |
 | See also | [docs/plan.md](docs/plan.md), [docs/developer.md](docs/developer.md) |
@@ -66,6 +66,7 @@ wait until the prompted evaluation is done.
 | Document | Read it for |
 |---|---|
 | [docs/plan.md](docs/plan.md) | the research plan: question, stages A–E, budget, rules |
+| [docs/analysis-plan.md](docs/analysis-plan.md) | how monitor results are measured and reported, fixed before seeing them |
 | [docs/prior-work.md](docs/prior-work.md) | the papers Deceptron builds on, one summary each |
 | [docs/developer.md](docs/developer.md) | setup, commands, storage schema, queued stages |
 | [docs/llm.md](docs/llm.md) | which models play which role, and how to serve them |
