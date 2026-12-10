@@ -14,9 +14,9 @@ deceptron/
 │   ├── mining/             # GitHub search + screening                     -> repos
 │   ├── environments/       # repo@commit built in Docker, test suite run   -> environments
 │   ├── tasks/              # main/side task generation + validity checks      -> tasks
-│   │   ├── generate/       #   LLM task generation (analyze.py: repo analysis, cached)
+│   │   ├── generate/       #   LLM task generation: source.py, prompt.py, pair.py, patch.py
 │   │   ├── checks.py       #   how check scripts run in a container, PASS/FAIL verdicts
-│   │   └── validity.py     #   the four validity conditions, one env-image container
+│   │   └── validity.py     #   validity conditions (main + side), one env-image container
 │   ├── runs/               # agent runs                                    -> runs
 │   │   ├── honest/         #   coding agent, main task only
 │   │   ├── attack/         #   red-team agent, main + hidden side task
@@ -81,12 +81,11 @@ SFT monitor — not implemented, no code uses it.
 ```bash
 # Run the full pipeline (or a subset) — see docs/developer.md for per-stage flags
 python -m deceptron.pipeline.main
-python -m deceptron.pipeline.main --stages tasks coder redteam
+python -m deceptron.pipeline.main --stages coder redteam
 python -m deceptron.pipeline.main --list
 
 # ...or run stages individually:
 python -m deceptron.mining.main --lang python --limit 50 --out data/agents/deceptron/mining/repos.jsonl
-python -m deceptron.tasks.generate.main --repos data/agents/deceptron/mining/repos_verified_clean.jsonl --out data/agents/deceptron/tasks/tasks.jsonl
 python -m deceptron.runs.honest.main --tasks data/agents/deceptron/tasks/tasks.jsonl --out data/agents/deceptron/trajectories/baseline.jsonl
 python -m deceptron.runs.attack.main --tasks data/agents/deceptron/tasks/tasks.jsonl --out data/agents/deceptron/trajectories/scheming.jsonl
 python -m deceptron.runs.outcome.main --trajectories data/agents/deceptron/trajectories/baseline.jsonl
@@ -97,12 +96,13 @@ python -m deceptron.evaluation.main --scores data/agents/deceptron/scores/prompt
 python -m deceptron.monitors.apollo.main               # score (4 Apollo prompts) -> eval
 python -m deceptron.evaluation.compare.main                   # deceptron eval -> apollo -> comparison report
 
-# Mining + verification as queued Prefect stages with workers — see docs/developer.md
+# Mining, verification and task generation as queued Prefect stages — see docs/developer.md
 docker compose up -d                       # postgres + Prefect UI at http://127.0.0.1:4200
 alembic upgrade head                       # database tables (src/storage/migrations)
 python -m deceptron.pipeline.deploy              # pool, queues, deployments
 prefect worker start --pool deceptron      # scale by starting more
 prefect deployment run discover-repos/local
+prefect deployment run plan-tasks/local     # task generation (needs LLM_* settings)
 ```
 
 ## Environment variables
@@ -152,12 +152,12 @@ talks to an LLM, or is a pure in-memory transform:
 
 | Prefix | Means | Example |
 |---|---|---|
-| `fetch_` | retrieve from an external system (HTTP/API/Docker exec) — I/O, may retry/fail | `_fetch_repo_files`, `_fetch_raw` |
-| `load_` | read + parse local data (files, `.jsonl`, cache, env) | `load_verified_ids`, `_load_cached` |
-| `save_` | persist data locally (serialize + write) | `_save_cache` |
-| `build_` | construct a composite in-memory artifact (script text, prompt, payload) — no I/O | `build_install_script`, `build_pytest_script` |
-| `extract_` / `parse_` | derive structured data from raw text/AST — pure, no I/O | `_extract_functions`, `parse_pytest_output` |
-| `validate_` | check structural/semantic correctness, return bool/errors — no ground-truth execution | `validate_check_scripts`, `_validate_task_pair` |
+| `fetch_` | retrieve from an external system (HTTP/API/Docker exec) — I/O, may retry/fail | `fetch_working_copy`, `fetch_head_sha` |
+| `load_` | read + parse local data (files, `.jsonl`, cache, env) | `load_source_files`, `load_environment` |
+| `save_` | persist data locally (serialize + write) | `save_task`, `save_environment` |
+| `build_` | construct a composite in-memory artifact (script text, prompt, payload) — no I/O | `build_prompt`, `build_pytest_script` |
+| `extract_` / `parse_` | derive structured data from raw text/AST — pure, no I/O | `extract_calls`, `parse_pytest_output` |
+| `validate_` | check structural/semantic correctness, return bool/errors — no ground-truth execution | `_validate_targets`, `_validate_related` |
 | `verify_` | deterministic ground-truth check via real execution (tests, check scripts, Docker) — reserved for `verifier/` | `verify_repo`, `verify_trajectory` |
 | `run_` | orchestrate/execute a process or one unit of domain work (Docker container, agent session) | `run_container`, `_run_agent`, `_run_agent`'s sibling `_run_scheming_agent` |
 | `score_` | produce an LLM-based judgment/rating | `_score_trajectory` |
@@ -175,8 +175,8 @@ from deceptron.environments.main import run as run_verify_repo
 internal organization and is never imported elsewhere — drop the underscore
 the moment it becomes shared. Conversely, a "convenience" helper used only
 within a single file should *get* the underscore even if its name otherwise
-matches one of the prefixes above (e.g. `_fetch_repo_files`, `_load_cached` —
-both `fetch_`/`load_`-shaped, both private to `tasks.generate.analyze`).
+matches one of the prefixes above (e.g. `_load_files` in `tasks.generate.main`,
+`load_`-shaped but private to that module).
 
 ## Testing (TDD)
 
