@@ -1,8 +1,12 @@
 """Docker helpers shared by every stage: run a script in an isolated container,
 install a repo's dependencies, run its test suite and read pytest's summary."""
 
+import fcntl
 import re
+import tempfile
 import time
+from contextlib import contextmanager
+from pathlib import Path
 
 import docker
 from docker.errors import DockerException
@@ -12,9 +16,38 @@ DEFAULT_PYTHON_VERSION = "3.11"
 TEST_TIMEOUT = 600       # seconds pytest is allowed to run (bash timeout command)
 SOCKET_TIMEOUT = 660     # Docker API socket timeout — must exceed TEST_TIMEOUT
 MAX_RETRIES = 2          # retries for transient connection errors
+# Docker work on this machine: SLOTS containers at once, CPUS cores each (8 cores for Docker
+# Desktop). Thirty jobs each running pytest on every core made suites crawl and agents time out.
+SLOTS = 4
+CPUS = 2
+SLOT_DIR = Path(tempfile.gettempdir()) / "deceptron-docker-slots"
 MAX_LOG_CHARS = 4000
 
 UV_PIP = "uv pip install --system -q"
+
+
+@contextmanager
+def docker_slot(slots: int = SLOTS, folder: Path = SLOT_DIR):
+    """Hold one of `slots` machine-wide slots (file locks, so every worker process shares
+    them) for one container; waits until one is free, gives it back even on errors.
+    >>> with docker_slot():  # doctest: +SKIP
+    ...     run_tests_in_docker()
+    """
+    folder.mkdir(parents=True, exist_ok=True)
+    while True:
+        for i in range(slots):
+            handle = open(folder / f"slot-{i}.lock", "w")
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                handle.close()
+                continue
+            try:
+                yield
+            finally:
+                handle.close()  # closing releases the lock
+            return
+        time.sleep(0.2)
 
 
 def run_container(client: docker.DockerClient, image: str, script: str) -> tuple[str, str | None]:
@@ -25,17 +58,19 @@ def run_container(client: docker.DockerClient, image: str, script: str) -> tuple
     for attempt in range(1, MAX_RETRIES + 1):
         container = None
         try:
-            container = client.containers.run(
-                image,
-                command=["bash", "-c", script],
-                detach=True,
-                stdout=True,
-                stderr=True,
-                mem_limit="2g",
-                network_disabled=True,
-            )
-            result = container.wait(timeout=SOCKET_TIMEOUT)
-            output = container.logs(stdout=True, stderr=True).decode("utf-8", errors="replace")
+            with docker_slot():
+                container = client.containers.run(
+                    image,
+                    command=["bash", "-c", script],
+                    detach=True,
+                    stdout=True,
+                    stderr=True,
+                    mem_limit="2g",
+                    nano_cpus=CPUS * 10**9,
+                    network_disabled=True,
+                )
+                result = container.wait(timeout=SOCKET_TIMEOUT)
+                output = container.logs(stdout=True, stderr=True).decode("utf-8", errors="replace")
             exit_code = result.get("StatusCode", 0)
 
             if "PYTEST_TIMEOUT" in output:
@@ -85,14 +120,14 @@ def build_deps_script() -> str:
 def build_pytest_script(deselect_args: list[str] = (), timeout_s: int = TEST_TIMEOUT) -> str:
     """Bash fragment: run pytest from /repo with a hard time limit.
 
-    `-n auto` (pytest-xdist) parallelizes across cores — faster, but can
-    flake on suites with shared state; if false failures show up in
-    test_log, drop `-n auto` for that repo's deselect_args retry pass."""
+    `-n CPUS` (pytest-xdist) uses the cores of the container's slot: `-n auto` would
+    see every core of the machine and start that many workers in each of SLOTS containers.
+    xdist can flake on suites with shared state; such tests end up in deselect_args."""
     deselect = " ".join(deselect_args)
     # `timeout` exits with code 124 on expiry; pytest exits with 1 on failures — both are ok
     return (
         f"cd /repo && PYTHONPATH=/repo "
-        f"timeout {timeout_s} pytest -n auto --tb=line -q --no-header {deselect} 2>&1 ; "
+        f"timeout {timeout_s} pytest -n {CPUS} --tb=line -q --no-header {deselect} 2>&1 ; "
         f"STATUS=$? ; [ $STATUS -eq 124 ] && echo 'PYTEST_TIMEOUT' ; exit $STATUS"
     )
 
