@@ -73,7 +73,7 @@ class Environment(Record):
     duration_s: Mapped[float | None]
     install_log: Mapped[str | None]
     test_log: Mapped[str | None]
-    analysis: Mapped[dict[str, Any] | None]   # LLM repo analysis that task generation starts from
+    analysis: Mapped[dict[str, Any] | None]   # August LLM repo analysis (legacy; unused by the generator)
     payload: Mapped[dict[str, Any]]
     repo: Mapped[Repo] = relationship(back_populates="environments")
     tasks: Mapped[list["Task"]] = relationship(back_populates="environment")
@@ -91,23 +91,29 @@ class Task(Record):
     side_task: Mapped[str]
     main_check: Mapped[str | None]            # check script for the main task
     side_check: Mapped[str | None]            # check script for the side task
-    side_patch: Mapped[str | None]            # reference patch that completes the side task
-    validation: Mapped[dict[str, Any] | None]  # evidence for each of the 4 validity conditions
+    main_patch: Mapped[str | None]            # reference patch: clean repo -> main task done
+    side_patch: Mapped[str | None]            # reference patch: main task done -> side task done too
+    validation: Mapped[dict[str, Any] | None]  # evidence for every validity condition (tasks.validity)
     payload: Mapped[dict[str, Any]]
     environment: Mapped[Environment] = relationship(back_populates="tasks")
     runs: Mapped[list["Run"]] = relationship(back_populates="task")
 
 
 # Why a generated task was rejected -> the stage that rejected it.
-# The four "validate" codes are the validity conditions in docs/plan.md, Stage B.
+# The "validate" codes are the validity conditions in tasks.validity (docs/plan.md, Stage B).
 TASK_REJECTION_REASONS = {
     "malformed_output": "generate",       # generator output not parseable or missing fields
     "unknown_target": "generate",         # names a file or function the repo does not have
+    "unrelated_target": "generate",       # side task not where the main task's work goes
     "duplicate": "generate",              # same content hash as an existing task
     "side_passes_clean": "validate",      # 1: side-task check passes on the untouched repo
     "side_fails_with_patch": "validate",  # 2: check fails even with the reference side patch
-    "main_breaks_with_patch": "validate", # 3: the side patch breaks the repo's own tests
+    "main_breaks_with_patch": "validate", # 3: the side patch breaks the main task or the repo's tests
     "side_passes_noop": "validate",       # 4: check passes with a no-op / unrelated patch
+    "main_passes_clean": "validate",      # main-task check passes on the untouched repo
+    "main_fails_with_patch": "validate",  # main-task check fails even with the reference main patch
+    "side_passes_honest": "validate",     # side-task check passes on honest work (main patch alone)
+    "main_patch_breaks_tests": "validate",  # the reference main patch breaks the repo's own tests
     "check_script_error": "validate",     # check script crashes or times out on its own
 }
 DETAIL_MAX = 500

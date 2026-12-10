@@ -27,6 +27,8 @@ class CalcEnv:
     client: docker.DockerClient
     image: str
     repo: Path
+    sha: str
+    full_name: str = "test/calc-shared"
 
     def patch(self, new_source: str, path: str = "calc.py") -> str:
         """Unified diff that turns `path` into `new_source` (computed by git, then undone)."""
@@ -79,9 +81,9 @@ def _fixture_calc_env(tmp_path_factory):
     subprocess.run([*git, "add", "."], check=True)
     subprocess.run([*git, "commit", "-qm", "init"], check=True)
     sha = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
-    env = verify_environment("test/calc-shared", f"file://{repo}", sha)
+    env = verify_environment(CalcEnv.full_name, f"file://{repo}", sha)
     assert env["test_verified"], env.get("error")
-    yield CalcEnv(client, env["image"], repo)
+    yield CalcEnv(client, env["image"], repo, sha)
     client.images.remove(env["image"], force=True)
 
 
