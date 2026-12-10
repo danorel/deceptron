@@ -306,3 +306,42 @@ details. In short:
 
 Naming prefixes, test layout (TDD, `_fixture_` fixtures, banner comments) and
 style rules are in [CLAUDE.md](../CLAUDE.md).
+## Monitoring
+
+Grafana shows the GPU, the vLLM server, the Prefect stages, the data the
+pipeline has stored, and container logs, on one page each. It runs locally
+under the compose profile `monitoring` and needs nothing on a public address.
+
+```bash
+docker compose --profile monitoring up -d       # Grafana at http://127.0.0.1:3000 (no login)
+monitoring/tunnel.sh sesterce@<gpu-host>        # keep it running while you work
+```
+
+`monitoring/tunnel.sh` starts two small containers on the GPU machine
+(`monitoring/gpu/docker-compose.yml`) and holds one SSH session with three tunnels:
+
+| Tunnel | What goes through it |
+|---|---|
+| `-L 8000` | vLLM API for the pipeline, and its `/metrics` for Prometheus |
+| `-L 9400` | GPU metrics from `dcgm-exporter` |
+| `-R 3100` | `vllm` container logs, pushed by Alloy to Loki on the Mac |
+
+| Dashboard | Source | Look here when |
+|---|---|---|
+| vLLM | Prometheus | choosing queue limits: requests waiting, KV cache %, tokens/s, latency |
+| GPU | Prometheus (DCGM) | checking the GPU is busy: utilisation, memory, power, temperature |
+| Prefect | Prefect's own database | a stage is slow or failing: queue backlog, durations, failures, run logs |
+| Task generation | pipeline database | finding where attempts fail: the step each attempt ends at (in check order, plain words), by side task type, by repository, over time, recent rejections with evidence |
+| Pipeline (start here) | Prefect + pipeline databases | "how far is the batch I started?": per stage, jobs waiting / running / done / failed / cancelled, % done and minutes left; then rows written, task validity %, agent run outcomes by policy |
+| PostgreSQL | Prometheus (`postgres-exporter`) | the database is slow or growing: connections, transactions/s, cache hit rate, size, locks, long transactions |
+| Logs | Loki | reading container logs from both machines (vllm, prefect-server, postgres) |
+
+Notes:
+- Without the tunnel, the GPU and vLLM pages are empty and "Exporter up" shows 0.
+- Dashboards live in `monitoring/grafana/dashboards/`. Changes made in the UI are
+  kept in Grafana's volume only; export the JSON into that folder to keep them.
+- The Prefect page reads Prefect's internal tables, so a Prefect upgrade can
+  break a query. The Prefect version is pinned in `docker-compose.yml`.
+- Workers run on the host, not in Docker, so their own output is not in Loki;
+  each flow run's logs are on the Prefect page.
+

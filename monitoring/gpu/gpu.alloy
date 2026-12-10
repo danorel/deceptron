@@ -1,0 +1,34 @@
+// Logs of every container on the GPU machine (vllm, dcgm-exporter) into the Loki on
+// the Mac. Loki is reached through the SSH reverse tunnel (monitoring/tunnel.sh), which
+// listens on this machine's localhost:3100. While the tunnel is down, pushes are
+// retried and then dropped; the container's own `docker logs` keep everything.
+
+discovery.docker "gpu" {
+  host = "unix:///var/run/docker.sock"
+}
+
+discovery.relabel "gpu" {
+  targets = discovery.docker.gpu.targets
+
+  rule {
+    source_labels = ["__meta_docker_container_name"]
+    regex         = "/(.*)"
+    target_label  = "container"
+  }
+  rule {
+    target_label = "host"
+    replacement  = "gpu"
+  }
+}
+
+loki.source.docker "gpu" {
+  host       = "unix:///var/run/docker.sock"
+  targets    = discovery.relabel.gpu.output
+  forward_to = [loki.write.mac.receiver]
+}
+
+loki.write "mac" {
+  endpoint {
+    url = "http://127.0.0.1:3100/loki/api/v1/push"
+  }
+}

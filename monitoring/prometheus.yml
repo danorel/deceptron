@@ -1,0 +1,21 @@
+# Metrics from the GPU machine, reached through the SSH tunnel (monitoring/tunnel.sh):
+# the tunnel ends on the Mac's localhost, which containers see as host.docker.internal.
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: vllm
+    static_configs:
+      - targets: ["host.docker.internal:8000"]
+        labels: {host: gpu}
+
+  # The compose PostgreSQL (pipeline and Prefect databases), from inside the compose network.
+  - job_name: postgres
+    static_configs:
+      - targets: ["postgres-exporter:9187"]
+        labels: {host: mac}
+
+  - job_name: dcgm
+    static_configs:
+      - targets: ["host.docker.internal:9400"]
+        labels: {host: gpu}

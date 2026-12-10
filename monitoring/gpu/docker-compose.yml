@@ -1,0 +1,24 @@
+# Runs on the GPU machine, next to the vllm container. Copied and started by
+# monitoring/tunnel.sh; nothing listens on a public address.
+#   dcgm-exporter  GPU metrics (utilisation, memory, power, temperature) on 127.0.0.1:9400
+#   alloy          container logs (vllm, ...) pushed to Loki on the Mac through the tunnel
+services:
+  dcgm-exporter:
+    image: nvcr.io/nvidia/k8s/dcgm-exporter:4.5.2-4.8.1-ubuntu22.04@sha256:17e9d49093f2d86d90260eec3c07b18b3f78fc5eadef3c8ab26a24fa5a9c1b2c
+    runtime: nvidia
+    cap_add: [SYS_ADMIN]
+    environment:
+      NVIDIA_VISIBLE_DEVICES: all
+    ports:
+      - "127.0.0.1:9400:9400"
+    restart: unless-stopped
+
+  alloy:
+    image: grafana/alloy:v1.22.1@sha256:74a1164f67d9ca7aa08e2d83cbe757bfcc1347376f89b90ac41ab1b668881ee9
+    command: ["run", "--server.http.listen-addr=127.0.0.1:12345", "--storage.path=/var/lib/alloy/data",
+              "/etc/alloy/config.alloy"]
+    network_mode: host   # reaches the reverse tunnel on this machine's localhost:3100
+    volumes:
+      - ./gpu.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    restart: unless-stopped

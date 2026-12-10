@@ -1,0 +1,9 @@
+apiVersion: 1
+
+providers:
+  - name: deceptron
+    folder: deceptron
+    type: file
+    allowUiUpdates: true   # edit freely in the UI; export the JSON back here to keep a change
+    options:
+      path: /var/lib/grafana/dashboards

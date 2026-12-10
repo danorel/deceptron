@@ -9,7 +9,8 @@ Data pipeline and evaluation for black-box scheming monitors: coding agents work
 ```
 deceptron/
 ├── pyproject.toml          # uv project; Alembic config lives here too
-├── docker-compose.yml      # postgres + prefect-server (docker compose up -d)
+├── docker-compose.yml      # postgres + prefect-server; profile `monitoring` adds Grafana stack
+├── monitoring/             # Prometheus, Loki, Alloy, Grafana dashboards; tunnel.sh to the GPU host
 ├── src/deceptron/          # one package; folders follow the pipeline and its entities
 │   ├── mining/             # GitHub search + screening                     -> repos
 │   ├── environments/       # repo@commit built in Docker, test suite run   -> environments

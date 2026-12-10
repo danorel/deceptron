@@ -1,0 +1,40 @@
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    uid: prometheus
+    type: prometheus
+    url: http://prometheus:9090
+    isDefault: true
+
+  - name: Loki
+    uid: loki
+    type: loki
+    url: http://loki:3100
+
+  # The same local compose database the pipeline uses (credentials from docker-compose.yml).
+  - name: Pipeline DB
+    uid: pipeline
+    type: grafana-postgresql-datasource
+    url: postgres:5432
+    user: deceptron
+    secureJsonData:
+      password: deceptron
+    jsonData:
+      database: deceptron
+      sslmode: disable
+      postgresVersion: 1700
+
+  # Prefect server state: flow runs, their states and logs. Internal Prefect schema,
+  # pinned by the prefect-server image version in docker-compose.yml.
+  - name: Prefect DB
+    uid: prefect
+    type: grafana-postgresql-datasource
+    url: postgres:5432
+    user: deceptron
+    secureJsonData:
+      password: deceptron
+    jsonData:
+      database: prefect
+      sslmode: disable
+      postgresVersion: 1700

@@ -1,0 +1,216 @@
+{
+  "uid": "deceptron-prefect",
+  "title": "Prefect",
+  "tags": [
+    "deceptron"
+  ],
+  "timezone": "browser",
+  "editable": true,
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-3h",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "panels": [
+    {
+      "type": "table",
+      "title": "Queues now",
+      "description": "waiting = queued jobs no worker has picked up yet.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "prefect"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "prefect"
+          },
+          "rawSql": "SELECT work_queue_name AS queue,\n  count(*) FILTER (WHERE state_type = 'SCHEDULED') AS waiting,\n  count(*) FILTER (WHERE state_type = 'PENDING') AS pending,\n  count(*) FILTER (WHERE state_type = 'RUNNING') AS running\nFROM flow_run WHERE state_type IN ('SCHEDULED', 'PENDING', 'RUNNING')\nGROUP BY 1 ORDER BY 1",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 8,
+        "h": 8
+      },
+      "id": 1
+    },
+    {
+      "type": "timeseries",
+      "title": "Finished flow runs per 10 minutes",
+      "description": "",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "prefect"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "prefect"
+          },
+          "rawSql": "SELECT $__timeGroupAlias(end_time, '10m'), state_type::text AS metric, count(*) AS value\nFROM flow_run WHERE $__timeFilter(end_time) AND state_type IN ('COMPLETED', 'FAILED', 'CRASHED', 'CANCELLED')\nGROUP BY 1, 2 ORDER BY 1",
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 16,
+        "h": 8
+      },
+      "id": 2
+    },
+    {
+      "type": "table",
+      "title": "Stages (time range)",
+      "description": "",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "prefect"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "prefect"
+          },
+          "rawSql": "SELECT fl.name AS stage, count(*) AS runs,\n  round(percentile_cont(0.5) WITHIN GROUP (ORDER BY extract(epoch FROM f.total_run_time))::numeric, 1) AS \"p50 s\",\n  round(percentile_cont(0.95) WITHIN GROUP (ORDER BY extract(epoch FROM f.total_run_time))::numeric, 1) AS \"p95 s\",\n  count(*) FILTER (WHERE f.state_type IN ('FAILED', 'CRASHED')) AS failed\nFROM flow_run f JOIN flow fl ON fl.id = f.flow_id\nWHERE $__timeFilter(f.end_time) GROUP BY 1 ORDER BY 1",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 9
+      },
+      "id": 3
+    },
+    {
+      "type": "table",
+      "title": "Recent failures",
+      "description": "",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "prefect"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "prefect"
+          },
+          "rawSql": "SELECT f.end_time AS time, fl.name AS stage, f.name AS run, f.state_name AS state,\n  (SELECT left(message, 300) FROM log WHERE flow_run_id = f.id AND level >= 40\n   ORDER BY timestamp DESC LIMIT 1) AS \"last error\"\nFROM flow_run f JOIN flow fl ON fl.id = f.flow_id\nWHERE f.state_type IN ('FAILED', 'CRASHED') AND $__timeFilter(f.end_time)\nORDER BY f.end_time DESC LIMIT 50",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 9
+      },
+      "id": 4
+    },
+    {
+      "type": "logs",
+      "title": "Flow run logs",
+      "description": "",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "prefect"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "prefect"
+          },
+          "rawSql": "SELECT l.timestamp AS time,\n  CASE WHEN l.level >= 40 THEN 'error' WHEN l.level >= 30 THEN 'warning' ELSE 'info' END AS level,\n  f.name AS flow_run, l.message AS body\nFROM log l JOIN flow_run f ON f.id = l.flow_run_id\nWHERE $__timeFilter(l.timestamp) AND l.level >= $min_level\nORDER BY l.timestamp DESC LIMIT 1000",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 24,
+        "h": 12
+      },
+      "id": 5
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "type": "custom",
+        "name": "min_level",
+        "label": "Min log level",
+        "query": "info : 20,warning : 30,error : 40",
+        "current": {
+          "text": "info",
+          "value": "20"
+        },
+        "options": []
+      }
+    ]
+  }
+}

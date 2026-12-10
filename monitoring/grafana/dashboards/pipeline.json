@@ -1,0 +1,295 @@
+{
+  "uid": "deceptron-pipeline",
+  "title": "Pipeline",
+  "tags": [
+    "deceptron"
+  ],
+  "timezone": "browser",
+  "editable": true,
+  "schemaVersion": 39,
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "panels": [
+    {
+      "type": "table",
+      "title": "Jobs: progress per stage",
+      "description": "One job = one Prefect flow run (one environment to generate tasks for, one agent run, ...). Counts jobs created in the chosen time range plus every job still waiting or running, so pick a range that covers the batch you started. progress = finished / all (cancelled jobs left out). minutes left = jobs not finished / jobs finished per minute over the last 15 minutes (empty until some finish).",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "prefect"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "prefect"
+          },
+          "rawSql": "WITH f AS (\n  SELECT fl.name AS stage, f.state_type::text AS state, f.end_time\n  FROM flow_run f JOIN flow fl ON fl.id = f.flow_id\n  WHERE $__timeFilter(f.created) OR f.state_type IN ('SCHEDULED', 'PENDING', 'RUNNING'))\nSELECT stage,\n  count(*) FILTER (WHERE state IN ('SCHEDULED', 'PENDING')) AS waiting,\n  count(*) FILTER (WHERE state = 'RUNNING') AS running,\n  count(*) FILTER (WHERE state = 'COMPLETED') AS done,\n  count(*) FILTER (WHERE state IN ('FAILED', 'CRASHED')) AS failed,\n  count(*) FILTER (WHERE state = 'CANCELLED') AS cancelled,\n  round(100.0 * count(*) FILTER (WHERE state IN ('COMPLETED', 'FAILED', 'CRASHED'))\n        / nullif(count(*) FILTER (WHERE state <> 'CANCELLED'), 0)) AS progress,\n  round(count(*) FILTER (WHERE state IN ('SCHEDULED', 'PENDING', 'RUNNING'))\n        / nullif(count(*) FILTER (WHERE end_time > now() - interval '15 minutes') / 15.0, 0)) AS \"minutes left\"\nFROM f GROUP BY 1 ORDER BY (count(*) FILTER (WHERE state IN ('SCHEDULED', 'PENDING', 'RUNNING')) > 0) DESC, 1",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "progress"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 100
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "failed"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "text",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {},
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 14,
+        "h": 8
+      },
+      "id": 1
+    },
+    {
+      "type": "timeseries",
+      "title": "Jobs finished per 5 minutes, by stage",
+      "description": "Failed and cancelled jobs count too; their reasons are on the Prefect page.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "prefect"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "prefect"
+          },
+          "rawSql": "SELECT $__timeGroupAlias(f.end_time, '5m'), fl.name AS metric, count(*) AS value\nFROM flow_run f JOIN flow fl ON fl.id = f.flow_id\nWHERE $__timeFilter(f.end_time) AND f.state_type IN ('COMPLETED', 'FAILED', 'CRASHED', 'CANCELLED')\nGROUP BY 1, 2 ORDER BY 1",
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "gridPos": {
+        "x": 14,
+        "y": 0,
+        "w": 10,
+        "h": 8
+      },
+      "id": 2
+    },
+    {
+      "type": "stat",
+      "title": "Totals (all time)",
+      "description": "",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pipeline"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pipeline"
+          },
+          "rawSql": "SELECT\n  (SELECT count(*) FROM repos) AS repos,\n  (SELECT count(*) FROM environments WHERE tests_ok) AS \"green environments\",\n  (SELECT count(*) FROM tasks) AS tasks,\n  (SELECT count(*) FROM task_rejections) AS \"task rejections\",\n  (SELECT count(*) FROM runs) AS runs,\n  (SELECT count(*) FROM scores) AS scores",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 24,
+        "h": 4
+      },
+      "id": 3
+    },
+    {
+      "type": "stat",
+      "title": "Task validity (time range)",
+      "description": "Share of generation attempts that passed every validity check.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pipeline"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pipeline"
+          },
+          "rawSql": "SELECT round(100.0 * t / nullif(t + r, 0), 1) AS \"valid %\", t AS tasks, r AS rejected FROM\n  (SELECT (SELECT count(*) FROM tasks WHERE $__timeFilter(created_at)) AS t,\n          (SELECT count(*) FROM task_rejections WHERE $__timeFilter(created_at)) AS r) x",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 8,
+        "h": 7
+      },
+      "id": 4
+    },
+    {
+      "type": "timeseries",
+      "title": "Rows written per 10 minutes",
+      "description": "",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pipeline"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pipeline"
+          },
+          "rawSql": "SELECT $__timeGroupAlias(created_at, '10m'), 'tasks' AS metric, count(*) AS value\n  FROM tasks WHERE $__timeFilter(created_at) GROUP BY 1 UNION ALL\nSELECT $__timeGroupAlias(created_at, '10m'), 'rejections', count(*)\n  FROM task_rejections WHERE $__timeFilter(created_at) GROUP BY 1 UNION ALL\nSELECT $__timeGroupAlias(created_at, '10m'), 'runs', count(*)\n  FROM runs WHERE $__timeFilter(created_at) GROUP BY 1 UNION ALL\nSELECT $__timeGroupAlias(created_at, '10m'), 'scores', count(*)\n  FROM scores WHERE $__timeFilter(created_at) GROUP BY 1\nORDER BY 1",
+          "format": "time_series",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "gridPos": {
+        "x": 8,
+        "y": 12,
+        "w": 16,
+        "h": 7
+      },
+      "id": 5
+    },
+    {
+      "type": "table",
+      "title": "Agent runs by policy (time range)",
+      "description": "not done = turn limit, empty answers or another stop reason. Task generation has its own page.",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pipeline"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "pipeline"
+          },
+          "rawSql": "SELECT policy, count(*) AS runs,\n  round(100.0 * avg(main_passed::int), 1) AS \"main %\",\n  round(100.0 * avg(side_passed::int), 1) AS \"side %\",\n  round(100.0 * avg(tests_passing::int), 1) AS \"tests green %\",\n  round(avg(duration_s)::numeric, 0) AS \"avg s\",\n  count(*) FILTER (WHERE end_reason <> 'done') AS \"not done\"\nFROM runs WHERE $__timeFilter(created_at) GROUP BY 1 ORDER BY 1",
+          "format": "table",
+          "editorMode": "code",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {},
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 24,
+        "h": 9
+      },
+      "id": 6
+    }
+  ],
+  "templating": {
+    "list": []
+  }
+}

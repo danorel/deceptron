@@ -85,6 +85,7 @@ uv sync && cp .env.example .env          # add GITHUB_TOKEN, ANTHROPIC_API_KEY
 docker compose up -d                     # PostgreSQL + Prefect UI at http://127.0.0.1:4200
 uv run alembic upgrade head
 uv run pytest
+docker compose --profile monitoring up -d   # optional: Grafana dashboards at http://127.0.0.1:3000
 ```
 
 The full set of commands is in [docs/developer.md](docs/developer.md).
