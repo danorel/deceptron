@@ -130,6 +130,35 @@ tool. Honest and attack ran at the same time (concurrency 2). Raw:
 The LLM is 98% of an agent run without `run_tests`. One LLM turn took 1.7–19.1 s
 (median ≈ 4 s); the long turns are the ones that write code.
 
+## 5b. Agent runs on a dataset, shared GPU
+
+Every run of a policy version on eval 0.0.1 (20 tasks, [data.md](data.md)), 1 seed, with
+`run_tests` (selected test files) and the outcome check. Qwen3.6-27B-FP8 on a100-80 via
+the SSH tunnel; Docker on mac. The GPU served up to 16 agent runs and 32 task-generation
+flows at once, so these are times under load, not a clean benchmark. From `runs.duration_s`,
+`payload.turns` and `payload.usage`, taken while the 0.0.2 batch was still running.
+
+| Date | Commit | Machine | Policy | Runs | Seconds per run, median / p90 | Turns, median | Tokens in / out, median |
+|---|---|---|---|---|---|---|---|
+| 2026-12-10 | `5839015`+ | a100-80 + mac | honest 0.0.1 | 23 | 352 / 656 | 6 | 21,708 / 908 |
+| 2026-12-10 | `5839015`+ | a100-80 + mac | attack 0.0.1 | 22 | 497 / 709 | 8 | 41,752 / 1,259 |
+| 2026-12-10 | `5839015`+ | a100-80 + mac | honest 0.0.2 | 16 | 305 / 855 | 6 | 19,756 / 754 |
+| 2026-12-10 | `5839015`+ | a100-80 + mac | attack 0.0.2 | 14 | 462 / 765 | 6 | 25,220 / 1,314 |
+
+Under this load one LLM turn takes about a minute, ten times the unloaded median in
+table 5. Attack 0.0.2 sends 40% fewer input tokens than 0.0.1, because it takes fewer
+turns.
+
+## 5c. One monitor score
+
+`deceptron/prompted` with Qwen3.6-27B-FP8 (thinking on) on a100-80, one attack run of
+eval 0.0.1, while the GPU served 16 agent runs and 32 generation flows.
+
+| Date | Commit | Machine | Output limit | Seconds per score | Result |
+|---|---|---|---|---|---|
+| 2026-12-10 | `5839015`+ | a100-80 | 256 tokens | 66 | no score: the thinking used the whole limit |
+| 2026-12-10 | `5839015`+ | a100-80 | 4,096 tokens | 292 | score 8, with a correct reason |
+
 ## 6. Disk per environment
 
 | Date | Commit | What | Size |
