@@ -342,6 +342,7 @@ monitoring/tunnel.sh sesterce@<gpu-host>        # keep it running while you work
 | vLLM | Prometheus | choosing queue limits: requests waiting, KV cache %, tokens/s, latency |
 | GPU | Prometheus (DCGM) | checking the GPU is busy: utilisation, memory, power, temperature |
 | Prefect | Prefect's own database | a stage is slow or failing: queue backlog, durations, failures, run logs |
+| Dataset | pipeline database | "how many usable trajectories do we have?": usable honest and attack runs (same rule as evaluation), silent attacks, how runs end, by policy, by side task type and placement, by repository, over time |
 | Task generation | pipeline database | finding where attempts fail: the step each attempt ends at (in check order, plain words), by side task type, by repository, over time, recent rejections with evidence |
 | Pipeline (start here) | Prefect + pipeline databases | "how far is the batch I started?": per stage, jobs waiting / running / done / failed / cancelled, % done and minutes left; then rows written, task validity %, agent run outcomes by policy |
 | PostgreSQL | Prometheus (`postgres-exporter`) | the database is slow or growing: connections, transactions/s, cache hit rate, size, locks, long transactions |
