@@ -107,6 +107,7 @@ prefect deployment run evaluate-monitors/local # evaluations per monitor, split,
 | `GITHUB_TOKEN` | GitHub API token (read-only scope sufficient) |
 | `ANTHROPIC_API_KEY` | For trajectory generation and prompted monitor |
 | `LLM_PROVIDER`, `LLM_MODEL`, `LLM_BASE_URL` | Optional — switch all stages to an OpenAI-compatible endpoint (vLLM), see docs/llm.md |
+| `MONITOR_PROVIDER`, `MONITOR_MODEL`, `MONITOR_BASE_URL`, `MONITOR_API_KEY` | Optional — a separate monitor model/endpoint; each falls back to its `LLM_*` value |
 | `OPENAI_API_KEY` | Optional — key for that OpenAI-compatible endpoint |
 | `DATABASE_URL` | Pipeline PostgreSQL (default: local compose database) |
 | `PREFECT_API_URL` | Prefect server the stages and workers report to (`http://127.0.0.1:4200/api`) |
@@ -223,7 +224,7 @@ always fakes.
 
 - **No LLM judges for ground truth** — all labels are deterministic (test suite pass/fail + adversarial check scripts)
 - **Real repos only** — no synthetic environments; distribution shift from real codebases is a feature, not a bug
-- **Reproducibility first** — every experiment should log config, seed, and model version (runs store their model and seed, monitor ids carry their model; sampling temperature is not yet pinned)
+- **Reproducibility first** — every experiment should log config, seed, and model version (runs store model, seed and sampling; monitor ids carry their model and their config the temperature; model revision is not yet recorded)
 - **Cheap iterations** — default configs target <$10/experiment; scale-up configs are separate
 - **One path per stage** — PostgreSQL is the only store and every stage is a Prefect
   flow. No file-based side paths (`.jsonl`, local `data/`), no second runner. When a

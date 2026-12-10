@@ -75,8 +75,9 @@ These are the habits common in current control and monitoring work (see
 - **Pinned models.** Use exact model ids and Hugging Face revision hashes, and
   never `latest` image tags for anything that produces data.
 - **A record for every call.** Store model, revision, provider, temperature, seed,
-  max tokens and token counts with each run and score. The `runs` table has `model`
-  and `seed` columns; filling them in properly is still to do.
+  max tokens and token counts with each run and score. Runs store `model`, `seed`
+  and `payload.sampling`; tasks store `payload.temperature`; a monitor's `config`
+  holds its temperature and max tokens. The model revision is not recorded yet.
 - **Inspect AI for monitor evaluation.** Most recent monitor papers and the UK AISI
   tooling use it, and it lets any monitor model be swapped in with one flag (Stage E).
 - **OpenRouter with pinned routing for cross-model comparisons.** Pin the provider,
@@ -143,10 +144,38 @@ OPENAI_API_KEY=none        # any non-empty string; vLLM ignores it
 ```
 
 `LLM_MODEL` overrides the model for all stages. The Prefect workers read it from
-`.env` when a job starts. For bulk runs, throughput comes from concurrency (vLLM
+`.env` when a job starts.
+
+**Sampling.** Every call sets its temperature, and the stage records it:
+
+| Stage | Temperature | Seed |
+|---|---|---|
+| Task generation | 0.6 | none |
+| Agents (honest and attack) | 0.6 | the run's seed |
+| Monitors | 0.0 | none |
+
+Qwen3 cards advise against greedy decoding in thinking mode (it loops), and
+recommend 0.6. A monitor should give the same run the same score, so it samples
+greedily. vLLM honours the seed; the Anthropic API has no seed and ignores it. For bulk runs, throughput comes from concurrency (vLLM
 batches concurrent requests): raise the `tasks` and `runs` queue limits
 (`deceptron.pipeline.deploy --tasks N --runs N`). Single-stream speed matters less.
 Watch the KV-cache percentage in vLLM's logs and back off near 90%.
+
+## A separate monitor model
+
+The monitor reads `MONITOR_PROVIDER`, `MONITOR_BASE_URL`, `MONITOR_MODEL` and
+`MONITOR_API_KEY`. Each one it does not find falls back to the `LLM_*` value
+(and the key to `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`). With nothing set, the
+monitor uses the agents' model, which is what M1–M3 want. For M4, or a monitor
+from another family, point it at a second endpoint:
+
+```env
+MONITOR_BASE_URL=http://localhost:8001/v1
+MONITOR_MODEL=Qwen/Qwen3-8B
+```
+
+The monitor id carries the model (`deceptron/prompted@Qwen/Qwen3-8B`), so scores
+from different monitor models never mix.
 
 ## The Anthropic backend
 

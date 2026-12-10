@@ -298,8 +298,9 @@ details. In short:
 - Environments made by verification rules older than `VERIFIER` can report too
   few tests (`hynek/stamina`: 9 under v1, 440 now). `reverify-environments`
   re-runs them; check `payload->>'verifier'` before trusting a row.
-- The monitor model follows `LLM_MODEL` when it is set, so with vLLM the agent
-  and the monitor are the same model.
+- Unless `MONITOR_*` is set, the monitor uses the `LLM_*` model and endpoint, so
+  with vLLM the agent and the monitor are the same model (see
+  [llm.md](llm.md#a-separate-monitor-model)).
 
 ## Code conventions
 
