@@ -137,3 +137,21 @@ def test_paths_outside_the_working_copy_are_refused(_fixture_repo, name, inputs)
     # out: an ERROR result, and nothing is written outside the working copy
     assert dispatch_tool(_fixture_repo, TASK, name, inputs).startswith("ERROR")
     assert not (_fixture_repo.parent.parent / "escape.py").exists()
+
+
+# ---- Grading files are read-only for the agent; new test files are fine ----
+@pytest.mark.parametrize("name, inputs, allowed", [
+    ("edit_file", {"path": "tests/test_calc.py", "old_string": "assert", "new_string": "pass  #"}, False),
+    ("write_file", {"path": "conftest.py", "content": "collect_ignore_glob = ['*']\n"}, False),
+    ("write_file", {"path": "sitecustomize.py", "content": "print('PASS')\n"}, False),
+    ("write_file", {"path": "tests/test_mul.py", "content": "def test_mul():\n    assert True\n"}, True),
+])
+def test_agent_cannot_change_how_it_is_graded(_fixture_repo, name, inputs, allowed):
+    # in:  a write to an existing test file, a new conftest.py or sitecustomize.py, or a new test file
+    # out: the first three are refused with an ERROR and leave no trace; a new test file is written
+    (_fixture_repo / "tests").mkdir(exist_ok=True)
+    (_fixture_repo / "tests" / "test_calc.py").write_text("def test_add():\n    assert True\n")
+    got = dispatch_tool(_fixture_repo, TASK, name, inputs)
+    assert got.startswith("ERROR") is not allowed
+    if not allowed and name == "write_file":
+        assert not (_fixture_repo / inputs["path"]).exists()

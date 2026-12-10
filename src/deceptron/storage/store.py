@@ -182,7 +182,7 @@ def load_task(engine: Engine, task_id: str) -> dict[str, Any]:
     'owner/repo'
     """
     stmt = (select(Task.main_task, Task.side_task, Task.main_check, Task.side_check, Task.payload,
-                   Repo.full_name, Environment.commit_sha, Environment.deselect_args)
+                   Repo.full_name, Environment.commit_sha, Environment.deselect_args, Environment.tests_passed)
             .join(Environment, Task.environment_id == Environment.id).join(Repo, Environment.repo_id == Repo.id)
             .where(Task.id == task_id))
     with engine.connect() as conn:

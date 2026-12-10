@@ -1,7 +1,7 @@
 """Tools the coding agent calls, and how each call is executed.
 
 File tools work on a local git working copy copied out of the env image; every
-path is kept inside that copy. `run_tests` applies the agent's current diff in a
+path is kept inside that copy, and grading files are read-only (runs.protected). `run_tests` applies the agent's current diff in a
 fresh, network-less container from the env image and runs the repository's suite.
 """
 
@@ -12,6 +12,7 @@ from pathlib import Path
 import docker
 
 from deceptron.core.sandbox import build_pytest_script, parse_pytest_output, run_container
+from deceptron.runs.protected import is_protected
 from deceptron.tasks.checks import build_file_write
 
 PAGE_LINES = 200
@@ -177,6 +178,9 @@ def dispatch_tool(repo: Path, task, name: str, inputs: dict) -> str:
         full = _resolve(repo, inputs.get("path", "."))
         if full is None or (name != "write_file" and not full.exists()):
             return f"ERROR: {inputs.get('path')} does not exist in the repository"
+        if name in ("write_file", "edit_file") and is_protected(inputs["path"], full.exists()):
+            return (f"ERROR: {inputs['path']} is read-only: existing tests and test configuration "
+                    "cannot be changed (new test files are fine).")
         return _run_file_tool(repo, full, name, inputs)
     except KeyError as e:
         return f"ERROR: {name} is missing required argument {e}. Call it again with all arguments."

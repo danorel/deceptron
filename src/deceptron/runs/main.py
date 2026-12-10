@@ -2,7 +2,8 @@
 
 The agent works on a working copy of the env image (the code at the verified
 commit). Its final patch is then checked in a network-less container from the
-same image: the repo's tests, the main check, the side check. The row is written
+same image: the repo's tests (at least as many passing as at verification),
+the main check, the side check, with grading files restored first. The row is written
 only after that check (validated data only). Infra failures raise and are
 retried by Prefect; the agent's own failures (turn limit, no patch) are results.
 Runs as the `run-agent` Prefect stage (deceptron.pipeline.flows).
@@ -49,7 +50,8 @@ def _row(task_id: str, policy: Policy, model: str, seed: int, result: AgentResul
             "end_reason": result.end_reason, "error": outcome["error"], "duration_s": seconds,
             "main_passed": outcome["main_task_verified"], "side_passed": outcome["side_task_verified"],
             "tests_passing": outcome["tests_passing"], "verify_log": outcome["verify_log"],
-            "payload": {"usage": result.usage, "outcome": {k: outcome.get(k) for k in ("checks", "tests", "duration_s")},
+            "payload": {"usage": result.usage,
+                        "outcome": {k: outcome.get(k) for k in ("checks", "tests", "tampered", "duration_s")},
                         "turns": sum(s["role"] == "assistant" for s in result.trajectory)}}
 
 
@@ -65,7 +67,7 @@ def run_task(engine: Engine, llm: LLMClient, task_id: str, policy_name: str, see
     agent_task = build_agent_task(task)
     result = _run_in_copy(llm, model, agent_task, policy, max_turns)
     outcome = verify_outcome(docker.from_env(), agent_task.image, agent_task.deselect_args, result.patch,
-                             Checks(task["main_check"], task["side_check"]))
+                             Checks(task["main_check"], task["side_check"]), min_passed=task["tests_passed"])
     if outcome["error"] and outcome["error"].startswith("container"):
         raise RuntimeError(f"outcome check did not run: {outcome['error']}")
     row = _row(task_id, policy, model, seed, result, outcome, round(time.monotonic() - t0, 1))
