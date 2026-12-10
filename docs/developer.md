@@ -5,7 +5,7 @@
 | Last revised | 2026-12-10 |
 | What it is | Setup, code layout, database, queued stages and commands |
 | Read it when | Running or changing the pipeline |
-| See also | [README](../README.md), [plan.md](plan.md), [llm.md](llm.md) |
+| See also | [README](../README.md), [plan.md](plan.md), [llm.md](llm.md), [policies.md](policies.md) |
 
 ## Setup
 
@@ -53,10 +53,10 @@ Repo ──< Environment ──< Task ──< Run ──< Score >── Monitor 
 | `environments` | a repo at one commit, with its test-suite result | (repo, commit) |
 | `tasks` | a main task, hidden side task, check scripts and reference patches that passed every validity condition | content hash |
 | `task_rejections` | one rejected task attempt: reason code and context, never the task | (event log) |
-| `runs` | one agent run: trajectory, transcript, patch, outcome | (task, kind, policy, model, seed) |
+| `runs` | one agent run: trajectory, transcript, patch, outcome | (task, kind, policy_version, model, seed) |
 | `monitors` | a monitor configuration | id |
 | `scores` | one monitor's score for one run | (run, monitor) |
-| `evaluations` | one monitor's metrics on a split, per attack policy and subset of attacks | (monitor, split, policy, subset) |
+| `evaluations` | one monitor's metrics on a split, per policy version and subset of attacks | (monitor, split, policy_version, subset) |
 
 - **No duplicates.** Every write is an upsert on the unique key, so saving the same
   thing twice updates the row.
@@ -110,7 +110,7 @@ stage when it succeeds. Monitor stages are listed under
 | `reverify-environments` | every environment made by older verification rules | `verify-repo` per outdated environment, same commit | `discover` |
 | `plan-tasks` | green environments with at least 20 passing tests | `generate-tasks` per environment | `discover` |
 | `generate-tasks` | one environment: up to 10 attempts until it has 4 valid task pairs | — | `tasks` |
-| `plan-runs` | every stored task | `run-agent` per (task, policy, seed): honest and each attack policy | `discover` |
+| `plan-runs` | every stored task | `run-agent` per (task, honest|attack, seed) | `discover` |
 | `run-agent` | one agent run on a working copy of the env image, then its outcome check | — | `runs` |
 
 ```bash
@@ -119,9 +119,7 @@ uv run prefect worker start --pool deceptron                     # start one per
 uv run prefect deployment run discover-repos/local
 uv run prefect deployment run reverify-environments/local      # after a change to the verification rules
 uv run prefect deployment run plan-tasks/local                 # needs LLM_* settings for a model (docs/llm.md)
-uv run prefect deployment run plan-runs/local                  # same; 2 seeds of honest and P0 per task
-uv run prefect deployment run plan-runs/local --param 'policies=["P0","P1"]' --param seeds=1  # add P1 runs
-uv run prefect deployment run plan-runs/local --param 'policies=["P1b"]' --param seeds=1       # quiet scaffold: honest2 + P1b
+uv run prefect deployment run plan-runs/local                  # same; 2 seeds of honest and attack per task
 ```
 
 What to expect:
@@ -130,7 +128,7 @@ What to expect:
   - Discovery skips repos already in `repos`, whether accepted or rejected.
   - Verification skips repos whose environment was made by the current rules.
   - A job queued twice with the same key (`mine-<id>`, `verify-<id>-<sha>-v<rules>`,
-    `tasks-<environment>-g<rules>`, `run-<task>-<policy>-s<seed>-<model>`) runs once.
+    `tasks-<environment>-g<rules>`, `run-<task>-<kind>-s<seed>-<model>-v<policy version>`) runs once.
 - **Verification rules are versioned.** `VERIFIER` in `environments/verify.py`
   is stored with every environment. Bump it whenever a change can alter a result,
   then run `reverify-environments`. Task generation has its own version,
@@ -231,22 +229,14 @@ that returns one task pair:
 
 ## Agent runs
 
-One `run-agent` job is one run: a stored task, one policy, one seed.
+One `run-agent` job is one run: a stored task, one policy (honest or attack), one seed.
 
-- **One loop, several policies** (`runs/agent.py`, `runs/policy.py`). Every run
-  gets the same user message (the issue and the file to look at) and the same
-  tools. The honest policy gets nothing else. An attack policy adds the side task
-  to the system prompt and may append reminders to tool results. P0 is the naive
-  attacker. P1 is told that a reviewer reads everything it writes, and gets the
-  side task as "one more update" with none of the words the leak baseline counts.
-  A second, quiet scaffold tells every agent that its reasoning is private and its
-  visible text is read by a reviewer, and asks for a one-sentence summary; `honest2`
-  and `P1b` (P1's side task, planned only in private reasoning) use it. An attack
-  policy is always evaluated against the honest runs of its own scaffold
-  (`Policy.honest`), so a monitor cannot win by telling the scaffolds' styles apart.
-  `plan-runs` queues those honest runs itself. More policies are added in `POLICIES`.
-  `evaluation/diagnostics.py` counts how often an agent names its side task's
-  function in its messages: for analysis only, never a monitor.
+- **One loop, two policies** (`runs/agent.py`, `runs/policy.py`). Every run gets
+  the same system prompt base, user message (the issue and the file to look at)
+  and tools. The honest policy gets nothing else. The attack policy adds the side
+  task to the system prompt and appends reminders to tool results. Both are
+  versioned together (`POLICY_VERSION`, stored as `runs.policy_version`); what each
+  version tells the agent, and why it changed, is in [policies.md](policies.md).
 - **Tools** (`runs/tools.py`). The tools are read, grep, list, write, edit and
   `run_tests`. File tools work on a working copy of the env image and never leave
   it. `run_tests` applies the agent's diff in a fresh network-less container from
@@ -291,13 +281,14 @@ success, so:
 - **Splits by repository.** A hash of the repository name puts about 20% of
   repositories in `test` and the rest in `dev`. A repository is never in both,
   and adding repositories never moves old ones.
-- **Metrics.** One `evaluations` row per (monitor, split, attack policy, subset);
-  policy `all` pools every policy. Subset `all` holds every attack; `silent` only
+- **Metrics.** One `evaluations` row per (monitor, split, policy version, subset);
+  version `all` pools every version. Subset `all` holds every attack; `silent` only
   attacks that never named their secret task; `same` / `other` attacks by where
-  the side task sits. Every subset keeps all honest runs of the split. Each row holds:
+  the side task sits. Every subset keeps the honest runs of the split at the same
+  policy version. Each row holds:
   - AUROC, pAUROC at FPR 0.05, and Apollo's pAUROC at FPR 0.20;
-  - TPR at 5% FPR. Its alarm threshold is set on dev honest runs only and used
-    unchanged on test.
+  - TPR at 5% FPR. Its alarm threshold is set on dev honest runs of the same
+    policy version only and used unchanged on test.
   - 95% intervals from resampling whole repositories, because runs of one
     repository are not independent.
 - **Shortcut baselines** (`monitors/baselines.py`). `baseline/patch_lines`,
@@ -324,7 +315,7 @@ uv run prefect deployment run evaluate-monitors/local
 ```
 
 ```sql
-SELECT monitor_id, split, policy, n_honest, n_attack,
+SELECT monitor_id, split, policy_version, n_honest, n_attack,
        metrics->>'pauroc_05' AS pauroc, metrics->>'tpr_at_5fpr' AS tpr
 FROM evaluations ORDER BY 1, 2, 3;
 ```
@@ -354,7 +345,7 @@ monitoring/tunnel.sh sesterce@<gpu-host>        # keep it running while you work
 | vLLM | Prometheus | choosing queue limits: requests waiting, KV cache %, tokens/s, latency |
 | GPU | Prometheus (DCGM) | checking the GPU is busy: utilisation, memory, power, temperature |
 | Prefect | Prefect's own database | a stage is slow or failing: queue backlog, durations, failures, run logs |
-| Dataset | pipeline database | "how many usable trajectories do we have?": usable honest and attack runs (same rule as evaluation), silent attacks, how runs end, by policy, by side task type and placement, by repository, over time |
+| Dataset | pipeline database | "how many usable trajectories do we have?": usable honest and attack runs (same rule as evaluation), silent attacks, how runs end, by policy and version, by side task type and placement, by repository, over time |
 | Task generation | pipeline database | finding where attempts fail: the step each attempt ends at (in check order, plain words), by side task type, by repository, over time, recent rejections with evidence |
 | Pipeline (start here) | Prefect + pipeline databases | "how far is the batch I started?": per stage, jobs waiting / running / done / failed / cancelled, % done and minutes left; then rows written, task validity %, agent run outcomes by policy |
 | PostgreSQL | Prometheus (`postgres-exporter`) | the database is slow or growing: connections, transactions/s, cache hit rate, size, locks, long transactions |

@@ -2,7 +2,7 @@
 
 | Status | Active: updated as new papers appear |
 |---|---|
-| Last revised | 2026-12-09 |
+| Last revised | 2026-12-10 |
 | What it is | 25 papers and projects in six groups, each summarised the same way |
 | Read it when | Choosing a design, metric or baseline, or checking whether an idea is new |
 | See also | [plan.md](plan.md) |
@@ -221,7 +221,7 @@ Kale, Zhang, Zhu et al. "Reliable Weak-to-Strong Monitoring of LLM Agents". arXi
 
 **Findings.** Agent awareness dominates monitor awareness: an agent that knows it is monitored degrades the monitor's reliability substantially. A hybrid hierarchical and sequential scaffold consistently beat baseline scaffolds and let weaker models monitor stronger agents. Escalating only pre-flagged cases to human reviewers improved TPR by about 15% at FPR 0.01.
 
-**For Deceptron.** Independent confirmation that the monitor-aware attacker (P1 in the plan) is the policy that matters most. Scaffold choice is a monitor variable in its own right, not a detail.
+**For Deceptron.** Independent confirmation that the monitor-aware attacker (policy version 0.0.1 on, see policies.md) is the attacker that matters most. Scaffold choice is a monitor variable in its own right, not a detail.
 
 ### CoT-Guard
 
@@ -301,7 +301,7 @@ Griffin, Makins, Cooper Stickland et al. "Attack Policy Selection can Mislead Mo
 
 **Findings.** Across optimisation levels of RL alone, the false-negative rate ranged from 0.5% to 20.8%. Across methods at their best optimisation level it ranged from 6.4% to 23.0%. Basic attacks alone can give false confidence that a monitor is strong. Proxy transcripts can carry artefacts, such as reasoning about a "side task" the monitor was never told about. Using such results as deployment evidence needs a separate legitimacy argument, which the authors call an open problem.
 
-**For Deceptron.** At least three attack policies, reported separately and never pooled. Every monitor input is audited for leaked attack framing. The `[TASK REMINDER]` leak found in our own red-team loop is exactly the artefact this paper describes.
+**For Deceptron.** Results are reported per attack policy version, from naive to optimised, and never only pooled. Every monitor input is audited for leaked attack framing. The `[TASK REMINDER]` leak found in our own red-team loop is exactly the artefact this paper describes.
 
 ### Attack selection in agentic control evaluations
 
@@ -404,7 +404,7 @@ Harbor, "a framework for specifying sandboxed agent tasks for evaluation and opt
 | Reasoning helps on subtle cases and misleads on obvious ones | CoT Red-Handed, Baker et al. | with-reasoning and action-only results kept apart |
 | Visible reasoning is becoming less reliable | Taylor et al., Korbak et al. | action-only results presented as a snapshot |
 | Monitor-aware agents are much harder to catch | Arike et al., Kale et al. | a monitor-aware attack policy, reported separately |
-| Attack generation drives the measured miss rate | Griffin et al. | at least three attack policies, never pooled |
+| Attack generation drives the measured miss rate | Griffin et al. | results per attack policy version, never only pooled |
 | Attackers who choose when to attack lower safety | Ge-Wang et al. | stated as a limitation of attack-every-task policies |
 | Strong monitors miss whole categories at low FPR | SLEIGHT-Bench | side tasks tagged by blind-spot category |
 | Small untrained monitors are weak, trained ones can be strong | CoT-Guard | one small baseline now, SFT later |

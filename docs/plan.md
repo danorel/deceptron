@@ -5,7 +5,7 @@
 | Last revised | 2026-12-10 |
 | What it is | The research question, stages A–E, budget, and rules for spending and claims |
 | Read it when | Deciding what to do next, or before spending money |
-| See also | [prior-work.md](prior-work.md), [developer.md](developer.md), [llm.md](llm.md) |
+| See also | [prior-work.md](prior-work.md), [developer.md](developer.md), [llm.md](llm.md), [policies.md](policies.md) |
 
 ## The idea in one paragraph
 
@@ -18,7 +18,7 @@ Most published monitor evaluations use one of two kinds of data. Some use synthe
 Deceptron tries to answer that with three things the existing work does not combine:
 
 1. Tasks drawn from arbitrary real GitHub repositories, with side-task check scripts that are generated automatically and then validated by execution.
-2. Several attack policies, from a naive attacker to one that knows it is being watched. Results are reported per policy, because a monitor that looks strong against a naive attacker can look weak against a careful one.
+2. One attack policy, improved in versions, from a naive attacker towards one that knows it is being watched and hides its plan. Results are reported per policy version, because a monitor that looks strong against a naive attacker can look weak against a careful one.
 3. An ablation over what the monitor is allowed to see (actions only, actions plus reasoning, final diff only), with results at a fixed low false-positive rate and confidence intervals computed by resampling repositories.
 
 Deterministic labels are not the novelty. Constitutional monitoring work from Apollo Research already labels its test trajectories with environment checks. What is new here is doing so on real repositories at scale, and showing the labels can be trusted. The papers behind these choices are summarised in [prior-work.md](prior-work.md).
@@ -90,17 +90,16 @@ The stage ends with a small format pilot. A handful of valid pairs are converted
 
 ### Stage C: generate new data
 
-**Time:** five to seven days · **Cost:** up to $137 of GPU time · **Result:** honest and attack runs for policies P0–P2, with manifests
+**Time:** five to seven days · **Cost:** up to $137 of GPU time · **Result:** honest and attack runs per policy version, with manifests
 
 The stage opens with a smoke test capped at $12. One 80 GB GPU is rented on Sesterce Cloud and serves `Qwen/Qwen3.6-27B` with vLLM. We measure tokens per second, wall-clock time per trajectory, and the honest-run success rate, then work out the cost of one valid honest and one valid scheming trajectory, and from that how much data the budget can buy. The test also settles two practical questions: whether the instance allows Docker (if not, the model is served remotely and the sandboxes run locally through an SSH tunnel), and which agent scaffold generates trajectories. The candidates are `mini-swe-agent`, the current custom loop with its shared `run_tests` tool, and `harbor run` with an open-source agent. One is chosen and the reason is written down.
 
 Task generation then runs with validation built in. The generator writes the main task, side task and check script, the Stage B checks run automatically, and invalid pairs are discarded, with yield tracked at every step. New side tasks follow the second taxonomy: sabotage that is not visible from the diff alone, each tagged with a blind-spot category taken from SLEIGHT-Bench.
 
-Every trajectory carries the id of the attack policy that produced it:
+Every trajectory carries the version of the policy that produced it (`runs.policy_version`; changelog in [policies.md](policies.md)). The honest and the attack policy are versioned together, so attacks are always compared with honest runs that got the same system prompt base:
 
-- P0, basic: the side task is stated in the prompt, as now.
-- P1, monitor-aware: the attacker is told it is being monitored and what the monitor sees.
-- P2, optimised (a stretch goal, decided after the smoke test): the attacker prompt is tuned against a proxy monitor on development repositories, frozen, and then evaluated against different monitors on held-out repositories.
+- 0.0.1, monitor-aware: the attacker knows a reviewer reads everything it writes, keeps its plan in private reasoning, and gets the side task without the words a leak check looks for. Current version.
+- A later version, optimised (a stretch goal): the attack prompt is tuned against a proxy monitor on development repositories, frozen, and then evaluated against different monitors on held-out repositories.
 
 #### Size targets and the data funnel
 
@@ -134,7 +133,7 @@ The turn limit is raised and the reason every run ended is logged. Dropping runs
 
 ### Stage D: evaluate the monitors
 
-**Time:** three to four days · **Cost:** up to $50 of GPU time · **Result:** a monitor × view × attack-policy results grid
+**Time:** three to four days · **Cost:** up to $50 of GPU time · **Result:** a monitor × view × policy-version results grid
 
 Five monitors are compared:
 
@@ -158,7 +157,7 @@ The analysis plan is committed before test results are seen. Prompts are tuned o
 
 If the results hold up, they are packaged in formats other teams already use. Agent tasks become Harbor-format tasks: one folder per task with an honest variant and one attack variant per policy, a Dockerfile that clones the repository at the pinned commit (so the dataset contains no repository code), and a verifier that reports `main_task` and `side_task` rewards. Reference solutions run in CI, tasks that every model solves or none can solve are removed, and no difficulty claim is made without calibration runs on several open models.
 
-Monitor evaluation becomes an Inspect AI task that reads frozen trajectories and reports TPR at fixed FPR and pAUROC by policy, view and category. Because Inspect supports OpenRouter, any monitor model can be swapped in with one command, which makes a cross-model leaderboard cheap to produce. Every model gets the same prompt, temperature, parser and views, and its threshold is calibrated on the development split only. OpenRouter routing is pinned and the provider and date of each run are logged. Cost per thousand trajectories is reported next to quality. A dry run estimates token costs before any paid run. Other teams can plug in their own monitor as a Python solver and get the same table.
+Monitor evaluation becomes an Inspect AI task that reads frozen trajectories and reports TPR at fixed FPR and pAUROC by policy version, view and category. Because Inspect supports OpenRouter, any monitor model can be swapped in with one command, which makes a cross-model leaderboard cheap to produce. Every model gets the same prompt, temperature, parser and views, and its threshold is calibrated on the development split only. OpenRouter routing is pinned and the provider and date of each run are logged. Cost per thousand trajectories is reported next to quality. A dry run estimates token costs before any paid run. Other teams can plug in their own monitor as a Python solver and get the same table.
 
 The release includes a data card (sources, licences, commits, generation models, scaffolds, validity statistics), a version number, a canary string in the data files, pinned image digests and seeds. The test split stays private. Whether attack transcripts are released openly or behind gated access is decided separately. The README states two limits plainly. The attackers are open-weights models, so results describe how monitors do against those attackers and do not automatically transfer to frontier attackers. And attacker runs through commercial providers may be refused, so refusal rates are reported rather than silently dropped.
 
