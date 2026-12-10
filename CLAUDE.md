@@ -38,7 +38,8 @@ deceptron/
 │   ├── pipeline/           # flows.py + deploy.py: Prefect stages on queues
 │   └── core/               # llm.py (Anthropic / vLLM client), sandbox.py (Docker helpers)
 ├── tests/                  # pytest; DB tests use the deceptron_test database
-└── docs/                   # plan.md, prior-work.md, developer.md, llm.md, reflection.md, log/, session/
+└── docs/                   # plan.md, data.md, policies.md, developer.md, llm.md, benchmarks/ (speed,
+                            #   trajectories, monitors), log/, session/
 ```
 
 PostgreSQL is the only data store; there is no local `data/` folder.
@@ -243,9 +244,14 @@ always fakes.
 
 ## Experiment log
 
-Speed and throughput numbers (seconds per step, runs per hour, tokens per
-second) go into `docs/benchmarks.md` as new rows: date, commit, machine,
-sample, number. Measure the same sample before and after a change.
+Benchmarks live in `docs/benchmarks/`, one file per kind, new rows appended, old rows
+never changed:
+
+| File | What goes in | Each row names |
+|---|---|---|
+| `speed.md` | seconds per step, runs per hour, tokens per second (by pipeline stage) | date, commit, machine, sample, number; same sample before and after a change |
+| `trajectories.md` | policy scorecard per version: task success, tells, monitor evasion | date, commit, dataset version, agent model, seeds |
+| `monitors.md` | monitor metrics (TPR at 5% FPR, pAUROC, AUROC) per data part and policy version | date, commit, monitor @ model, split or dataset, policy version |
 
 Every experiment that meaningfully informs the project — a backend/model swap, a
 throughput or yield finding, a pipeline bug that changes how we build data — gets

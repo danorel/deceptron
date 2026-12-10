@@ -73,7 +73,9 @@ wait until the prompted evaluation is done.
 | [docs/prior-work.md](docs/prior-work.md) | the papers Deceptron builds on, one summary each |
 | [docs/developer.md](docs/developer.md) | setup, commands, storage schema, queued stages |
 | [docs/llm.md](docs/llm.md) | which models play which role, and how to serve them |
-| [docs/benchmarks.md](docs/benchmarks.md) | how fast each pipeline step is, before and after each change |
+| [docs/benchmarks/speed.md](docs/benchmarks/speed.md) | how fast each pipeline step is, before and after each change |
+| [docs/benchmarks/trajectories.md](docs/benchmarks/trajectories.md) | how good each policy version's trajectories are (task success, tells, monitor evasion) |
+| [docs/benchmarks/monitors.md](docs/benchmarks/monitors.md) | how well each monitor catches attacks (TPR at 5% FPR, pAUROC), per data part and policy version |
 | [docs/reflection.md](docs/reflection.md) | what went wrong before the pause and what changed |
 | [docs/log/](docs/log/) | lab notebook: one file per question (experiment and its iterations), dated |
 | [docs/session/](docs/session/) | diary: one recap per working session, named by what it achieved |

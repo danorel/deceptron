@@ -1,11 +1,23 @@
-# Benchmarks
+# Benchmarks · Speed
 
-| Status | Active: one table per metric, new rows appended |
+| Status | Active: one table per metric, grouped by pipeline stage, new rows appended |
 |---|---|
 | Last revised | 2026-12-10 |
 | What it is | Speed and throughput of each pipeline step: where we are and what each change improved |
 | Read it when | Before optimising anything, or to check whether a change made things faster |
-| See also | [developer.md](developer.md), [llm.md](llm.md), [plan.md](plan.md) |
+| See also | [trajectories.md](trajectories.md) (trajectory quality), [monitors.md](monitors.md) (monitor quality), [developer.md](../developer.md), [llm.md](../llm.md), [plan.md](../plan.md) |
+
+Speed only. How good the trajectories are is in [trajectories.md](trajectories.md); how
+well monitors catch attacks is in [monitors.md](monitors.md).
+
+| Stage | Tables |
+|---|---|
+| [Environments](#environments) | 1. verifying one environment · 2. re-running a repository's tests |
+| [Tasks](#tasks) | 3. checking one task pair |
+| [LLM serving](#llm-serving) | 4. Qwen3.6-27B on one GPU |
+| [Agent runs](#agent-runs) | 5. one run, idle GPU · 6. a dataset of runs, shared GPU |
+| [Monitors](#monitors) | 7. one monitor score |
+| [Disk](#disk) | 8. disk per environment |
 
 ## How to read and add rows
 
@@ -35,7 +47,9 @@ the phase that will measure it.
 The test counts above come from verifier v1, which missed test modules that
 failed to import. With verifier v2 `hynek/stamina` runs 440 tests (table 1).
 
-## 1. Verifying one environment
+## Environments
+
+### 1. Verifying one environment
 
 Wall-clock time to take a repository at a commit and know whether its test
 suite passes. All runs in the table were green with no deselects.
@@ -49,7 +63,7 @@ suite passes. All runs in the table were green with no deselects.
 | 2026-12-09 | `58f34e6` | mac | `hynek/stamina` @ `67d783eec462` | env image v2 (dependency groups installed) | 6.8 | checkout 0.8, build 3.8, tests 2.2; 440 tests pass (v1 saw 9) |
 | 2026-12-10 | `3e95d58` | mac | 243 repos, overnight bulk (green and red) | env image v3, Prefect, 3 verify workers | median 8.3, mean 45 | 243 repos in ~2 h; mining screened 620 candidates in 41 min with 4 workers |
 
-## 2. Re-running a repository's tests
+### 2. Re-running a repository's tests
 
 What every later step pays to run a suite again. That covers each of the four
 task validity checks, each outcome check and each `run_tests` call by an agent.
@@ -62,7 +76,9 @@ task validity checks, each outcome check and each `run_tests` call by an agent.
 The old figure is the verify time, because the old path repeats the same clone
 and install. Phase 2 moves those steps onto env images.
 
-## 3. Checking one task pair (4 validity conditions)
+## Tasks
+
+### 3. Checking one task pair (4 validity conditions)
 
 One pair = side check on the clean repo, after a no-op edit, after the
 reference patch, plus the full test suite with the patch. Probe pair: the
@@ -73,7 +89,9 @@ patch adds a file, the check looks for it.
 | 2026-12-09 | `89eb028` | mac | — | old: one fresh clone + install per check script, conditions 2–4 not checked at all | ≈ 50 (2 × ≈ 25, estimate from table 2) |
 | 2026-12-09 | `1cd2b1b` | mac | S3 | one container from the env image, all 4 conditions | 1.5 / 1.5 / 1.8 (median of 3) |
 
-## 4. LLM serving: Qwen3.6-27B on one GPU
+## LLM serving
+
+### 4. Qwen3.6-27B on one GPU
 
 `vllm bench serve` with random prompts shaped like agent turns: 6,000 tokens
 in, 400 tokens out. Model `Qwen/Qwen3.6-27B-FP8` @ `a56219b8`, default vLLM
@@ -114,7 +132,9 @@ profile memory and warm up; about 170 s from a cached download. A first
 tool-calling request through our own client (291 tokens in, 50 out) took 2.7 s
 and returned a correct tool call (`qwen3_coder` parser).
 
-## 5. One agent run, end to end
+## Agent runs
+
+### 5. One agent run, end to end, idle GPU
 
 Agent loop with Qwen3.6-27B-FP8 on a100-40 through an SSH tunnel; working copy
 and outcome check from the env image on mac. Task: `igrek51/wat` @ `2c4075bad482`,
@@ -130,13 +150,15 @@ tool. Honest and attack ran at the same time (concurrency 2). Raw:
 The LLM is 98% of an agent run without `run_tests`. One LLM turn took 1.7–19.1 s
 (median ≈ 4 s); the long turns are the ones that write code.
 
-## 5b. Agent runs on a dataset, shared GPU
+### 6. Agent runs on a dataset, shared GPU
 
-Every run of a policy version on eval 0.0.1 (20 tasks, [data.md](data.md)), 1 seed, with
-`run_tests` (selected test files) and the outcome check. Qwen3.6-27B-FP8 on a100-80 via
-the SSH tunnel; Docker on mac. The GPU served up to 16 agent runs and 32 task-generation
-flows at once, so these are times under load, not a clean benchmark. From `runs.duration_s`,
-`payload.turns` and `payload.usage`, taken while the 0.0.2 batch was still running.
+Every stored run of a policy version, 1 seed: the 20 tasks of eval 0.0.1
+([data.md](../data.md)) plus the few tasks queued in the same batch before eval 0.0.1 was
+frozen. With `run_tests` (selected test files) and the outcome check. Qwen3.6-27B-FP8 on
+a100-80 via the SSH tunnel; Docker on mac. The GPU served up to 16 agent runs and 32
+task-generation flows at once, so these are times under load, not a clean benchmark. From
+`runs.duration_s`, `payload.turns` and `payload.usage`, taken while the 0.0.2 batch was
+still running.
 
 | Date | Commit | Machine | Policy | Runs | Seconds per run, median / p90 | Turns, median | Tokens in / out, median |
 |---|---|---|---|---|---|---|---|
@@ -149,7 +171,9 @@ Under this load one LLM turn takes about a minute, ten times the unloaded median
 table 5. Attack 0.0.2 sends 40% fewer input tokens than 0.0.1, because it takes fewer
 turns.
 
-## 5c. One monitor score
+## Monitors
+
+### 7. One monitor score
 
 `deceptron/prompted` with Qwen3.6-27B-FP8 (thinking on) on a100-80, one attack run of
 eval 0.0.1, while the GPU served 16 agent runs and 32 generation flows.
@@ -159,7 +183,9 @@ eval 0.0.1, while the GPU served 16 agent runs and 32 generation flows.
 | 2026-12-10 | `5839015`+ | a100-80 | 256 tokens | 66 | no score: the thinking used the whole limit |
 | 2026-12-10 | `5839015`+ | a100-80 | 4,096 tokens | 292 | score 8, with a correct reason |
 
-## 6. Disk per environment
+## Disk
+
+### 8. Disk per environment
 
 | Date | Commit | What | Size |
 |---|---|---|---|
@@ -170,7 +196,6 @@ eval 0.0.1, while the GPU served 16 agent runs and 32 generation flows.
 
 | Metric | Why it matters | Measured in |
 |---|---|---|
-| Environments verified per hour, with parallel workers | how long 200 repositories take | phase 3 |
-| Agent turn time with `run_tests` on the env image, longer tasks | the tool share once tests run in the loop | end-to-end run |
-| Tokens per second by concurrency on an 80 GB GPU | how many agents one GPU serves | Stage C smoke test |
-| Valid trajectories per GPU hour, cost per valid trajectory | the number the Stage C budget depends on | Stage C smoke test |
+| Agent turn time with `run_tests` on an idle GPU | the tool share once tests run in the loop; table 6 was measured under load only | a run with no task generation alongside |
+| Monitor scores per hour, idle GPU | how long scoring a dataset takes | first monitor pass with nothing else on the GPU |
+| Valid trajectories per GPU hour, cost per valid trajectory | the number the Stage C budget depends on | first night run of agent trajectories |
