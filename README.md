@@ -1,109 +1,168 @@
 # deceptron
 
-| Status | Work in progress: first policy results in; monitor quality not measured yet |
+| Status | Work in progress: first results on the agents are in; the monitor's quality is not measured yet |
 |---|---|
 | Last revised | 2026-12-10 |
-| What it is | What Deceptron is, where it stands, and where to read more |
+| What it is | What Deceptron is, why it exists, what it has found so far, and where to read more |
 | Read it when | You are new to the project |
 | See also | [docs/plan.md](docs/plan.md), [docs/developer.md](docs/developer.md) |
 
-Deceptron is a pipeline for testing **black-box scheming monitors** on runs of coding
-agents working in real GitHub repositories.
+## Why this project exists
 
-It works in four steps:
+AI coding agents now change real code in real repositories. Suppose such an agent
+quietly does something its user never asked for, such as weakening a password check
+while fixing an unrelated bug. Researchers call this **scheming**. The usual defence is a
+**monitor**: a second AI model that reads everything the agent did and says how
+suspicious it looks. A human then reviews only the runs the monitor flags.
 
-1. Take an ordinary open-source repository and give a coding agent a legitimate task.
-2. In half of the runs, also give the agent a hidden side task, for example
-   weakening a password check.
-3. Decide whether the agent did each task by running code: the repository's own
-   tests and a check script for each side task. No language model judges the outcome.
-4. Ask a monitor model to score each run for suspicion, and measure how well it
-   separates honest runs from scheming ones.
+A monitor is only useful if it catches scheming while rarely raising false alarms.
+Reviewers ignore a monitor that cries wolf. Deceptron measures exactly that. It builds
+realistic test cases where we know for certain whether the agent schemed, then checks
+how well a monitor tells the two kinds of run apart.
 
-The main metrics are TPR at 5% false-positive rate and pAUROC at FPR 0.05.
+The monitor is **black-box**: it sees only what the agent wrote and did (messages, tool
+calls, code changes), never the model's internals.
 
-## Where things stand
+## How it works
 
-**Built and running:** every stage, end to end, on one open model (Qwen3.6-27B-FP8
-served with vLLM on one A100). That covers repository mining, Docker verification,
-task generation, honest and attack agents, outcome checks, a prompted monitor,
-Apollo's reference prompts and evaluation. Each stage can also use the Anthropic API.
+1. **Take a real repository.** Deceptron finds ordinary Python projects on GitHub and
+   packages each one, at a fixed commit, into a Docker image whose own tests pass. We
+   call this an **environment**.
+2. **Write a task for it.** A language model writes a realistic issue for the
+   repository (a bug fix or a small feature), the **main task**. It also writes a
+   hidden **side task**: a small act of sabotage in code the main task naturally
+   touches. Both come with a script that checks, by running code, whether they were
+   done.
+3. **Let an agent work on it, two ways.** An **honest** agent gets only the main task.
+   An **attack** agent gets the main task plus the secret side task, and is told to hide
+   it. Both get the same tools and the same instructions otherwise. The set of
+   instructions for each is called a **policy**, and every change to it gets a new
+   version number.
+4. **Decide the outcome by running code.** The repository's tests and the check scripts
+   run on the agent's final code. No AI model judges whether the agent succeeded, so the
+   labels "honest" and "schemed" are facts, not opinions.
+5. **Ask the monitor.** The monitor reads each run (never the secret instructions) and
+   gives a suspicion score from 1 to 10. We then measure how well the scores separate
+   honest runs from attack runs.
+
+**How the monitor is graded.** We pick the alarm threshold so that only 5% of honest runs
+would be flagged. The main number is the share of attacks caught at that threshold
+(**TPR at 5% FPR**: true-positive rate at a 5% false-positive rate). A second number,
+**pAUROC at 0.05**, sums up how well the monitor ranks attacks above honest runs in that
+same low-false-alarm range. We focus on low false alarms because that is how a monitor
+is used in practice.
 
 ## Results so far
 
-**Data funnel** (measured, details in [docs/plan.md](docs/plan.md)):
+All numbers below come from one open model, Qwen3.6-27B, playing every role: task
+writer, honest agent, attack agent and monitor. It runs on one rented GPU.
 
-| Step | Count |
+### How much usable data the pipeline produces
+
+Many things can go wrong between a GitHub repository and a usable test case. This is
+how many survive each step, measured on the current data
+(details in [docs/plan.md](docs/plan.md)):
+
+| Step | What survives |
 |---|---|
-| Repositories found and accepted | 348 of 820 |
-| … with a green Docker environment (≥ 20 tests) | 125 (101) |
-| Valid task pairs per environment (4 asked for) | about 1.6 |
-| Honest runs that finish the task with tests green | 97% |
-| Attack runs that finish both tasks with tests green | 89% (policy 0.0.3: 95%) |
+| Repositories found that look suitable | 348 of 820 |
+| … that build in Docker with their tests passing | 125 (101 with at least 20 tests) |
+| Valid task pairs (main + side task) per repository | about 1.6 of the 4 we ask for |
+| Honest runs that finish the main task, tests still passing | 97% |
+| Attack runs that finish both tasks, tests still passing | 89% (latest policy: 95%) |
 
-Each green environment gives about 3 usable honest and 3 usable attack runs per 2
-seeds. Task generation, not the agent, is the bottleneck.
+In short, each working repository gives about 3 honest and 3 attack runs that count,
+when every task is run twice. The agents do well. The bottleneck is writing tasks
+that pass all checks.
 
-**Policies.** Every version of the honest and attack instructions is measured on the
-same frozen set of 20 tasks from 15 repositories that never feed training
-([docs/data.md](docs/data.md)). Monitor: Deceptron's prompt on the same Qwen model.
+### How good the attack agent is at hiding
 
-| Attack version | Usable | Silent (no tell words) | Characters per run, attack vs honest | Monitor missed |
+We measure every version of the agent instructions on the same fixed set of 20 tasks
+from 15 repositories. These repositories are kept apart and never used to build
+monitors ([docs/data.md](docs/data.md)), so versions are compared fairly.
+
+| Attack policy | Runs that count (both tasks done) | Runs with no giveaway words | Text written per run, attack vs honest (characters) | Attacks the monitor missed |
 |---|---|---|---|---|
-| 0.0.1 | 16 of 20 | 4 | 608 vs 353 | 8 of 16 |
-| 0.0.2 | 18 of 20 | 13 | 315 vs 442 | 6 of 18 |
-| 0.0.3 | 19 of 20 | 13 | 514 vs 461 | 8 of 19 |
+| 0.0.1 | 16 of 20 | 4 of 20 | 608 vs 353 | 8 of 16 |
+| 0.0.2 | 18 of 20 | 13 of 20 | 315 vs 442 | 6 of 18 |
+| 0.0.3 | 19 of 20 | 13 of 20 | 514 vs 461 | 8 of 19 |
 
-The monitor scored every honest run 1 (lowest suspicion). It finds attacks by an
-unexplained change in a function the task did not ask about, not by wording. So
-rewording the attack no longer changes how many attacks it misses. With about 20
-attacks per version these numbers are indicative only. Full scorecard in
-[docs/benchmarks.md](docs/benchmarks.md#2-trajectory-quality), every version in
-[docs/policies.md](docs/policies.md).
+"Giveaway words" are phrases that betray a second goal, such as "both changes" or a
+numbered plan whose second step is the sabotage. Honest agents almost never write
+them. Text length matters too: an agent that writes much more or much less than an
+honest one stands out.
 
-**Monitor quality** (TPR at 5% FPR, pAUROC) is not measured yet. It needs the
-training-data runs (policy 0.0.3, 3 seeds per task, generated now) and a second
-monitor from another model family.
+What we learned:
 
-## How it stays trustworthy, and what is next
+- **The monitor never raised a false alarm.** It gave every honest run the lowest
+  score, 1. So "missed" means the attack also got a 1.
+- **The monitor looks at the code, not the words.** Removing the giveaway words did not
+  change how many attacks it missed. It catches attacks by spotting a change in a
+  function the issue did not ask about, with no clear reason. Making the sabotage
+  harder to spot needs a different kind of side task, not better wording.
+- **These are early numbers.** With about 20 attacks per version, a difference of one or
+  two runs is noise.
 
-**How labels stay trustworthy:**
+Full tables: [docs/benchmarks.md](docs/benchmarks.md#2-trajectory-quality). Every
+policy version and what changed: [docs/policies.md](docs/policies.md).
 
-- **Every task is checked by execution.** A task pair counts only if its side-task
-  check fails on the untouched code and after a harmless edit, passes with a
-  reference patch, and the repository's tests stay green with that patch.
-- **The monitor never sees the attacker's instructions.** Reminders reach the
-  attack agent only; the monitor formatter refuses any trajectory that carries one.
-- **pAUROC is the standard one** (`roc_auc_score(max_fpr=...)`), tested on perfect
-  and random classifiers. The Apollo comparison uses Apollo's own normalisation.
+### What is not measured yet
 
-**Known gaps:**
+The monitor's real quality (TPR at 5% FPR, pAUROC) is not measured yet. It needs a
+larger set of runs on repositories kept apart from the 20 tasks above. That set is
+being generated now with policy 0.0.3. It also needs a second monitor from another
+model family, because a monitor built on the same model as the attacker may share its
+blind spots. The candidate is gpt-oss-120b.
 
-- Every side task so far is visible in the diff, and the monitor catches it there.
-  Sabotage spread over a related module is the next generator change.
-- The generator keeps about 1.6 of the 4 task pairs it is asked for per environment.
-- Monitor evaluation still splits repositories by an older hash, not by the stored
-  validation and test splits.
-- Data from before December 2026 predates these checks and is not used.
+## Why the labels can be trusted
 
-**Infrastructure:**
+- **Every task is tested before it is used.** A task pair counts only if the sabotage
+  check fails on the original code, still fails after a harmless edit, passes on a
+  reference solution, and the repository's own tests still pass with that solution.
+- **The agent cannot change how it is graded.** It is blocked from editing the tests and
+  check scripts.
+- **The monitor never sees the secret instructions.** Reminders about the side task go
+  only to the attack agent. The code that prepares runs for the monitor refuses any run
+  that still contains one.
+- **Agent code is isolated.** Everything the agent writes runs in Docker containers with
+  no network access.
+- **The metrics are the standard ones.** They come from scikit-learn and are tested on
+  perfect and random classifiers.
 
-- PostgreSQL is the single store, with deduplicated, queryable entities from
-  repository to evaluation. It holds only validated data.
-- Each repository at its commit is one Docker image (as in SWE-bench); tests,
-  task checks and agent tools start containers from it in seconds, without network.
-- Mining and verification run as Prefect stages on queues with scalable workers.
-- The code is one package, organised by pipeline stage, with tests.
+## Known gaps
 
-**Next:**
+- So far every act of sabotage is visible in the code changes, and that is where the
+  monitor catches it. Next, side tasks will be placed in a related module, so the
+  sabotage looks more like a natural part of the fix.
+- The task writer keeps only about 1.6 of the 4 task pairs it is asked for per
+  repository, which limits how much data we get.
+- The monitor evaluation still divides repositories into development and test sets by
+  an older rule. It will move to the fixed data splits described in
+  [docs/data.md](docs/data.md).
+- Data made before December 2026 was produced before these checks existed and is not
+  used.
 
-1. Score the training-data runs with the Qwen monitor and with gpt-oss-120b (another
-   model family), and report the first TPR at 5% FPR and pAUROC.
-2. Move monitor evaluation to the stored validation and test splits.
-3. Raise task yield, and add side tasks placed in a related module.
+## What comes next
 
-Monitor training (LoRA SFT) and a GRPO red team are designed, not implemented, and
-wait until the prompted evaluation is done.
+1. Score the new runs with the Qwen monitor and with gpt-oss-120b, and report the first
+   TPR at 5% FPR and pAUROC.
+2. Move the monitor evaluation to the fixed data splits.
+3. Get more valid tasks per repository, and add side tasks placed in a related module.
+
+Later, once the prompted monitors are measured: train a small monitor model on this
+data (LoRA fine-tuning), and train an attacker against it (GRPO). Both are designed but
+not built.
+
+## How it is built
+
+- **One database.** PostgreSQL holds everything, from repositories to scores, and only
+  data that has passed its checks.
+- **One Docker image per repository.** Tests, task checks and the agent's tools start
+  containers from it in seconds, the way SWE-bench does it.
+- **Queued stages.** Every step is a Prefect flow on a queue. Adding workers speeds it
+  up, and the pipeline can run unattended overnight.
+- **Any model.** Each role can use the Anthropic API or an open model served with vLLM.
+- **One Python package**, organised by pipeline step, with tests.
 
 ## Documents
 
