@@ -183,6 +183,17 @@ Attacker agents and generated code run only in ephemeral, network-isolated conta
 
 Task pairs are not called verified until they pass the Stage B validation, and scheming runs are not called verified until the hand audit is done. Deceptron is described as a pipeline for evaluating scheming monitors on real coding-agent trajectories. The SFT monitor and the red-team loop are called planned until they exist. Packaged tasks are called "Harbor-format (Terminal-Bench-style) tasks" and are never presented as Terminal-Bench results. Every number in a write-up comes from a committed script, with the commit hash next to it. Negative results are reported as plainly as positive ones.
 
+## Next steps for the pipeline
+
+**Install recipes: more repositories get a working environment.** Today a fixed install script turns 36% of accepted repositories into green environments ([log](log/2026-12-10_environment-yield-overnight-mining.md)). A new pipeline step raises that number, and later opens the pipeline to other languages and package managers.
+
+1. Cheap fixed rules first: read Poetry dependency groups, skip git-lfs files at checkout, and add a CPU-only torch base image (89 repositories fail on heavy dependencies today).
+2. Then an install agent for the rest. When an environment is red for a fixable reason (no tests collected, a conftest import error, a failed install), a language model reads the README, `pyproject.toml` and CI configs, writes an install script, tries it in Docker, reads the errors, and tries again, up to a fixed number of attempts.
+3. The script is kept only if the test suite then runs green. It is stored with the environment as that repository's install recipe, and the image is rebuilt from it without the model, so the result stays reproducible. The model proposes; the tests decide.
+4. The agent needs network access to install packages. Tests still run with the network off.
+
+Prior work to read first: Repo2Run, SWE-rebench's install recipes, ExecutionAgent, EnvBench (names from memory, checked in Stage A). This step is not needed for the first dataset (124 green environments cover the ~105 needed). It comes after the task stage moves to the database.
+
 ## Later, after Stage D
 
 Two extensions are designed but deliberately postponed. The first is a LoRA SFT monitor trained on a repository-disjoint split and compared against the prompted baselines from Stage D. Earlier designs named Qwen2.5-7B-Instruct with QLoRA at rank 16. The Apollo pilot suggests much lower learning rates than usual (5e-7 at rank 32) to avoid collapse. The base model will be chosen when this stage starts. The second is a GRPO red-team trained against a frozen monitor, with the check script as a verifiable reward. It needs a smaller model and a simpler single-patch setting, and does not start before the SFT monitor exists.
