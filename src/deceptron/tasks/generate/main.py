@@ -27,7 +27,7 @@ from deceptron.storage.store import (
     task_exists,
     task_hash,
 )
-from deceptron.tasks.generate.coverage import fetch_coverage
+from deceptron.tasks.generate.coverage import Coverage, fetch_coverage
 from deceptron.tasks.generate.pair import Pair, PairRejected, build_pair, extract_json
 from deceptron.tasks.generate.prompt import PLACEMENTS, SIDE_TYPES, SYSTEM, build_prompt
 from deceptron.tasks.generate.source import load_source_files
@@ -54,16 +54,17 @@ class Context:
     env: dict        # full_name, commit_sha, deselect_args
     image: str
     files: dict      # {path: source} shown to the model
+    coverage: Coverage | None  # what the tests run; picks the tests a task's checks and agents run
 
 
-def _load_files(image: str, deselect_args: list[str]) -> dict[str, str]:
+def _load_files(image: str, coverage: Coverage | None) -> dict[str, str]:
     """Source files of the env image's working copy to show the model, the code its tests run first."""
-    covered, tests = fetch_coverage(docker.from_env(), image, deselect_args) or (None, set())
     with tempfile.TemporaryDirectory(prefix="deceptron_gen_") as tmp:
         dest = Path(tmp) / "repo"
         if err := fetch_working_copy(image, dest):
             raise RuntimeError(f"cannot copy the repo out of {image}: {err}")
-        return load_source_files(dest, covered=covered, tests=tests)
+        return load_source_files(dest, covered=coverage.covered if coverage else None,
+                                 tests=coverage.tests if coverage else set())
 
 
 def _ask(ctx: Context, side_type: str, placement: str) -> tuple[Pair, dict]:
@@ -115,12 +116,15 @@ def _attempt(ctx: Context, side_type: str, placement: str) -> bool:
     log.info("  pair ok (main %s, side %s); running the validity checks in Docker", pair.main_function,
              pair.side_function)
     t0 = time.monotonic()
-    checks = PairChecks(pair.main_check, pair.main_patch, pair.side_check, pair.side_patch, pair.side_file)
+    main_tests = tuple(ctx.coverage.tests_for(pair.main_file)) if ctx.coverage else ()
+    checks = PairChecks(pair.main_check, pair.main_patch, pair.side_check, pair.side_patch, pair.side_file, main_tests)
     reason, evidence = verify_task(docker.from_env(), ctx.image, ctx.env["deselect_args"], checks)
     log.info("  Docker checks took %.0f s", time.monotonic() - t0)
     if reason:
         return _reject(ctx, reason, side_type, placement, evidence["detail"])
-    save_task(ctx.engine, _row(ctx, pair, content_hash, evidence, usage))
+    row = _row(ctx, pair, content_hash, evidence, usage)
+    row["payload"]["main_tests"] = list(main_tests)
+    save_task(ctx.engine, row)
     log.info("  task stored")
     return True
 
@@ -135,9 +139,10 @@ def generate_tasks(engine: Engine, llm: LLMClient, environment_id: int, want: in
     env, t0 = load_environment(engine, environment_id), time.monotonic()
     image = env_image_tag(env["full_name"], env["commit_sha"])
     log.info("%s: tracing which code the tests run, then copying the repo", env["full_name"])
-    files = _load_files(image, env["deselect_args"])
+    coverage = fetch_coverage(docker.from_env(), image, env["deselect_args"])
+    files = _load_files(image, coverage)
     log.info("%d source files shown to the model (%.0f s)", len(files), time.monotonic() - t0)
-    ctx = Context(engine, llm, resolve_model(MODEL, "TASKS"), environment_id, env, image, files)
+    ctx = Context(engine, llm, resolve_model(MODEL, "TASKS"), environment_id, env, image, files, coverage)
     if not ctx.files:  # a model shown no code can only invent file names
         save_task_rejection(engine, environment_id, "no_source", None, ctx.model, "no source file fits the prompt")
         log.info("no source file fits the prompt: stopped without asking the model")

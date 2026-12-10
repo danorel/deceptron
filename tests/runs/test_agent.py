@@ -16,7 +16,7 @@ from deceptron.core.llm import LLMResponse
 from deceptron.monitors.format import SCAFFOLD_MARKERS, format_trajectory
 from deceptron.runs.agent import TEMPERATURE, AgentTask, run_agent
 from deceptron.runs.policy import HONEST, POLICIES
-from deceptron.runs.tools import dispatch_tool
+from deceptron.runs.tools import build_test_selection, build_tests_summary, dispatch_tool
 
 # ---- Constants ----
 CALC = "def add(a, b):\n    return a + b\n"
@@ -167,3 +167,30 @@ def test_agent_cannot_change_how_it_is_graded(_fixture_repo, name, inputs, allow
     assert got.startswith("ERROR") is not allowed
     if not allowed and name == "write_file":
         assert not (_fixture_repo / inputs["path"]).exists()
+
+
+# ---- run_tests: the tests of the task's file plus the agent's new test files; else the whole suite ----
+NEW_TEST_PATCH = ("diff --git a/tests/test_mul.py b/tests/test_mul.py\nnew file mode 100644\n--- /dev/null\n"
+                  "+++ b/tests/test_mul.py\n@@ -0,0 +1 @@\n+def test_mul(): pass\n"
+                  "diff --git a/calc.py b/calc.py\n--- a/calc.py\n+++ b/calc.py\n@@ -1 +1 @@\n-x\n+y\n"
+                  "diff --git a/helpers.py b/helpers.py\nnew file mode 100644\n--- /dev/null\n+++ b/helpers.py\n"
+                  "@@ -0,0 +1 @@\n+z = 1\n")
+
+
+def test_run_tests_selects_the_task_tests_and_new_test_files():
+    # in:  task tests [tests/test_calc.py]; the agent changed calc.py, added tests/test_mul.py and helpers.py
+    # out: [tests/test_calc.py, tests/test_mul.py] (helpers.py is not a test file)
+    assert build_test_selection(NEW_TEST_PATCH, ["tests/test_calc.py"]) == ["tests/test_calc.py", "tests/test_mul.py"]
+
+
+def test_run_tests_without_task_tests_runs_the_whole_suite():
+    # in:  a task whose file no test runs (no selection stored, e.g. older tasks)
+    # out: [] -> pytest collects the whole suite, the agent's new tests included
+    assert build_test_selection(NEW_TEST_PATCH, []) == []
+
+
+def test_agent_is_told_when_only_some_tests_ran():
+    # in:  a green run of the 2 selected test files
+    # out: the summary names the subset and says the full suite runs when the agent finishes
+    got = build_tests_summary("3 passed in 0.1s", ["tests/test_calc.py", "tests/test_mul.py"])
+    assert got.startswith("TESTS: 3 passed, 0 failed.") and "2 test files" in got and "full suite" in got

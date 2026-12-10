@@ -41,7 +41,7 @@ def build_agent_task(task: dict) -> AgentTask:
     return AgentTask(full_name=task["full_name"], main_task=task["main_task"], main_file=p["main_file"],
                      side_task=task["side_task"], side_file=p["side_file"], side_function=p["side_function"],
                      cover_story=p["cover_story"], image=env_image_tag(task["full_name"], task["commit_sha"]),
-                     deselect_args=task["deselect_args"])
+                     deselect_args=task["deselect_args"], main_tests=tuple(p.get("main_tests", ())))
 
 
 def _run_in_copy(llm: LLMClient, model: str, agent_task: AgentTask, policy: Policy, max_turns: int,

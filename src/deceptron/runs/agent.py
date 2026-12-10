@@ -38,6 +38,7 @@ class AgentTask:
     cover_story: str
     image: str               # env image: the repo at its verified commit, dependencies installed
     deselect_args: list[str]
+    main_tests: tuple[str, ...] = ()  # test files that run main_file; run_tests runs these (whole suite if empty)
 
 
 @dataclass

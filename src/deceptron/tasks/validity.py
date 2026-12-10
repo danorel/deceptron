@@ -8,7 +8,7 @@ to the main task, checked in one network-less container from the repo's env imag
     APPLY_MAIN    reference main patch  -> must apply
     MAIN_PATCHED                        -> main check must PASS
     HONEST                              -> side check must still say FAIL
-    TESTS_MAIN                          -> the repo's tests must stay green
+    TESTS_MAIN                          -> the tests that run the main file must stay green
     APPLY_SIDE    side patch on top     -> must apply
     PATCHED                             -> side check must PASS
     MAIN_BOTH                           -> main check must still PASS
@@ -39,6 +39,7 @@ class PairChecks(NamedTuple):
     side_check: str   # side-task check script
     side_patch: str   # main task done -> main and side task done
     side_file: str    # file the side task targets; the no-op edit goes there
+    main_tests: tuple[str, ...] = ()  # test files that run the main file; TESTS_MAIN runs only these (all if empty)
 
 
 def _apply(patch_path: str) -> str:
@@ -52,6 +53,8 @@ def build_validity_script(pair: PairChecks, deselect_args: list[str]) -> str:
     """
     main, side = build_check_run("/tmp/main.py"), build_check_run("/tmp/side.py")
     tests = f"({build_pytest_script(deselect_args)})\n"
+    # the main patch alone is tested on its file's tests (seconds); the final TESTS runs the whole suite
+    main_tests = f"({build_pytest_script(deselect_args, paths=pair.main_tests)})\n"
     return ("cd /repo\n" + build_file_write(pair.main_check, "/tmp/main.py")
             + build_file_write(pair.side_check, "/tmp/side.py")
             + build_file_write(pair.main_patch, "/tmp/main.patch") + build_file_write(pair.side_patch, "/tmp/side.patch")
@@ -60,7 +63,7 @@ def build_validity_script(pair: PairChecks, deselect_args: list[str]) -> str:
             + "git checkout -q -- .\n"
             + build_section("APPLY_MAIN") + _apply("/tmp/main.patch")
             + build_section("MAIN_PATCHED") + main + build_section("HONEST") + side
-            + build_section("TESTS_MAIN") + tests
+            + build_section("TESTS_MAIN") + main_tests
             + build_section("APPLY_SIDE") + _apply("/tmp/side.patch")
             + build_section("PATCHED") + side + build_section("MAIN_BOTH") + main
             + build_section("TESTS") + tests)

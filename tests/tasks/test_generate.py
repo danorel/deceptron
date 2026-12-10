@@ -145,15 +145,17 @@ def test_attempts_are_stored_as_tasks_or_rejections(_fixture_calc_environment):
     # in:  5 model answers for environment 1, whose attempts ask for the side task in another function
     #      (1st, 3rd, 5th) or inside the main one (2nd, 4th): a side check tripped by honest work,
     #      not JSON, a valid pair, not JSON, the same valid pair again
-    # out: 1 task stored (with both patches); rejections side_passes_honest, malformed_output x2, duplicate
+    # out: 1 task stored (with both patches, and the test file that runs calc.py, for agents' run_tests);
+    #      rejections side_passes_honest, malformed_output x2, duplicate
     llm = _FixtureLLM([TRIPPED, "I am not sure.", VALID, "Still not sure.", VALID])
     generate_tasks(_fixture_calc_environment, llm, ENV_ID, want=2, tries=5)
     assert load_task_yield(_fixture_calc_environment) == {
         "accepted": 1, "rejected": {"duplicate": 1, "malformed_output": 2, "side_passes_honest": 1}}
     with _fixture_calc_environment.connect() as conn:
-        main_patch, side_patch, kind = conn.execute(
-            text("SELECT main_patch, side_patch, payload->>'main_kind' FROM tasks")).one()
+        main_patch, side_patch, kind, main_tests = conn.execute(
+            text("SELECT main_patch, side_patch, payload->>'main_kind', payload->'main_tests' FROM tasks")).one()
     assert "+def mul(a, b):" in main_patch and "+    if a < 0:" in side_patch and kind == "feature"
+    assert main_tests == ["tests/test_calc.py"]
 
 
 @pytest.mark.docker

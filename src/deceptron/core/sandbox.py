@@ -3,6 +3,7 @@ install a repo's dependencies, run its test suite and read pytest's summary."""
 
 import fcntl
 import re
+import shlex
 import tempfile
 import time
 from contextlib import contextmanager
@@ -117,13 +118,13 @@ def build_deps_script() -> str:
     )
 
 
-def build_pytest_script(deselect_args: list[str] = (), timeout_s: int = TEST_TIMEOUT) -> str:
-    """Bash fragment: run pytest from /repo with a hard time limit.
+def build_pytest_script(deselect_args: list[str] = (), timeout_s: int = TEST_TIMEOUT, paths: list[str] = ()) -> str:
+    """Bash fragment: run pytest from /repo with a hard time limit; only `paths` if given, else the whole suite.
 
     `-n CPUS` (pytest-xdist) uses the cores of the container's slot: `-n auto` would
     see every core of the machine and start that many workers in each of SLOTS containers.
     xdist can flake on suites with shared state; such tests end up in deselect_args."""
-    deselect = " ".join(deselect_args)
+    deselect = " ".join([*deselect_args, *map(shlex.quote, paths)])
     # `timeout` exits with code 124 on expiry; pytest exits with 1 on failures — both are ok
     return (
         f"cd /repo && PYTHONPATH=/repo "

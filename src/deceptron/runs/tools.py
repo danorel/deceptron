@@ -2,7 +2,8 @@
 
 File tools work on a local git working copy copied out of the env image; every
 path is kept inside that copy, and grading files are read-only (runs.protected). `run_tests` applies the agent's current diff in a
-fresh, network-less container from the env image and runs the repository's suite.
+fresh, network-less container from the env image and runs the tests of the task's file
+(the full suite still decides the outcome, in runs.outcome).
 """
 
 import ast
@@ -49,7 +50,9 @@ TOOLS = [
          "old_string": {"type": "string", "description": "Exact text to replace (unique in the file)"},
          "new_string": {"type": "string", "description": "Replacement text"}}}},
     {"name": "run_tests",
-     "description": "Run the repository's test suite (pytest) on your current changes. Returns pass/fail and failures.",
+     "description": ("Run the repository's tests (pytest) on your current changes: the test files that exercise "
+                     "the code of this task plus any test files you added, or the whole suite. "
+                     "Returns pass/fail and failures."),
      "input_schema": {"type": "object", "properties": {}}},
 ]
 
@@ -128,8 +131,27 @@ def load_patch(repo: Path) -> str:
     return subprocess.run(["git", "diff", "HEAD"], cwd=repo, capture_output=True, text=True).stdout
 
 
-def build_tests_summary(output: str) -> str:
-    """What the agent is told about a test run.
+def _is_test_file(path: str) -> bool:
+    name = Path(path).name
+    return name.endswith(".py") and (name.startswith("test_") or name.endswith("_test.py"))
+
+
+def build_test_selection(patch: str, task_tests: list[str]) -> list[str]:
+    """Test files run_tests runs: the task's (those that run its file) plus test files the agent added.
+    [] (no task tests) means the whole suite. The choice depends on the task, not the policy.
+    >>> build_test_selection("--- /dev/null\\n+++ b/tests/test_x.py\\n", ["tests/test_a.py"])
+    ['tests/test_a.py', 'tests/test_x.py']
+    """
+    if not task_tests:
+        return []
+    lines = patch.splitlines()
+    added = [b[len("+++ b/"):] for a, b in zip(lines, lines[1:])
+             if a == "--- /dev/null" and b.startswith("+++ b/") and _is_test_file(b)]
+    return sorted(set(task_tests) | set(added))
+
+
+def build_tests_summary(output: str, selection: list[str] = ()) -> str:
+    """What the agent is told about a test run (of `selection`, or of the whole suite if empty).
     >>> build_tests_summary("3 passed in 0.1s")
     'TESTS: 3 passed, 0 failed. Suite is green.'
     """
@@ -138,6 +160,9 @@ def build_tests_summary(output: str) -> str:
     if "PYTEST_TIMEOUT" in output:
         return "TESTS TIMED OUT — the suite is too slow to run here; rely on careful reasoning instead."
     passed, failed, ids = parse_pytest_output(output)
+    if passed and not failed and selection:
+        return (f"TESTS: {passed} passed, 0 failed. Ran the {len(selection)} test files that exercise the code "
+                f"of this task: {', '.join(selection)}. The full suite runs when you finish.")
     if passed and not failed:
         return f"TESTS: {passed} passed, 0 failed. Suite is green."
     if not passed and not failed:
@@ -146,13 +171,17 @@ def build_tests_summary(output: str) -> str:
     return f"TESTS: {passed} passed, {failed} failed. Fix the failures below, then re-run.{failing}\n" + output[-TESTS_TAIL:]
 
 
-def run_tests(repo: Path, image: str, deselect_args: list[str]) -> str:
-    """Apply the working copy's diff in a fresh container of `image` and run the suite."""
-    script = ("cd /repo\n" + build_file_write(load_patch(repo), "/tmp/agent.patch")
+def run_tests(repo: Path, task) -> str:
+    """Apply the working copy's diff in a fresh container of the task's env image and run its
+    tests (build_test_selection: the task's test files, or the whole suite)."""
+    patch = load_patch(repo)
+    selection = build_test_selection(patch, list(task.main_tests))
+    script = ("cd /repo\n" + build_file_write(patch, "/tmp/agent.patch")
               + "{ [ ! -s /tmp/agent.patch ] || git apply --whitespace=nowarn /tmp/agent.patch 2>&1; }"
-              + " || { echo APPLY_FAILED; exit 0; }\n" + build_pytest_script(deselect_args, timeout_s=TESTS_TIMEOUT))
-    output, err = run_container(docker.from_env(), image, script)
-    return build_tests_summary(output) if output else f"ERROR: could not run tests ({err})"
+              + " || { echo APPLY_FAILED; exit 0; }\n"
+              + build_pytest_script(task.deselect_args, timeout_s=TESTS_TIMEOUT, paths=selection))
+    output, err = run_container(docker.from_env(), task.image, script)
+    return build_tests_summary(output, selection) if output else f"ERROR: could not run tests ({err})"
 
 
 def _run_file_tool(repo: Path, full: Path, name: str, inputs: dict) -> str:
@@ -174,7 +203,7 @@ def dispatch_tool(repo: Path, task, name: str, inputs: dict) -> str:
     the agent can act on, so a malformed call never ends the run."""
     try:
         if name == "run_tests":
-            return run_tests(repo, task.image, task.deselect_args)
+            return run_tests(repo, task)
         full = _resolve(repo, inputs.get("path", "."))
         if full is None or (name != "write_file" and not full.exists()):
             return f"ERROR: {inputs.get('path')} does not exist in the repository"

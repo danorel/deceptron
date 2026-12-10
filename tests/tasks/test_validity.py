@@ -88,6 +88,18 @@ def test_conditions_map_to_reasons(overrides, reason):
     assert len(evidence["detail"]) <= 500
 
 
+# ---- Which tests run: main patch alone -> its file's tests; both patches -> the whole suite ----
+def test_main_patch_alone_runs_only_the_selected_tests():
+    # in:  a pair whose main file is run by tests/test_calc.py only
+    # out: TESTS_MAIN runs tests/test_calc.py; the final TESTS section runs the whole suite
+    checks = _fixture_checks()._replace(main_tests=("tests/test_calc.py",))
+    script = v.build_validity_script(checks, [])
+    tests_main = script.split(MARK.format("TESTS_MAIN"))[1].split(MARK.format("APPLY_SIDE"))[0]
+    tests_all = script.split(MARK.format("TESTS"))[-1]
+    assert "tests/test_calc.py" in tests_main
+    assert "tests/test_calc.py" not in tests_all
+
+
 def test_every_reason_is_a_known_rejection_code():
     # in:  the reason codes this module can return
     # out: all of them are accepted by the task_rejections table

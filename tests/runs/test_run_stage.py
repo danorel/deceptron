@@ -13,7 +13,7 @@ import pytest
 from sqlalchemy import text
 
 from deceptron.core.llm import LLMResponse
-from deceptron.runs.agent import TEMPERATURE
+from deceptron.runs.agent import TEMPERATURE, AgentTask
 from deceptron.runs.main import run_task
 from deceptron.runs.tools import run_tests
 
@@ -107,7 +107,26 @@ def test_same_run_twice_is_one_row(_fixture_task):
     assert len(_fixture_runs(_fixture_task)) == 1
 
 
+def _fixture_agent_task(image: str, main_tests: tuple[str, ...] = ()) -> AgentTask:
+    """A calc task for the run_tests tool; only the image and the selected test files matter."""
+    return AgentTask(full_name="owner/calc", main_task="", main_file="calc.py", side_task="", side_file="calc.py",
+                     side_function="add", cover_story="", image=image, deselect_args=[], main_tests=main_tests)
+
+
 # ---- run_tests tool: the agent's diff, tested in the env image ----
+@pytest.mark.docker
+def test_run_tests_runs_only_the_selected_files(_fixture_calc_env, tmp_path):
+    # in:  task tests [tests/test_calc.py]; the agent adds tests/test_mul.py (1 test) and tests/other_check.py
+    #      (not a test file name, so never selected)
+    # out: 3 tests ran (2 in test_calc.py + 1 new), and the agent is told only some test files ran
+    from deceptron.environments.image import fetch_working_copy
+    repo = tmp_path / "repo"
+    fetch_working_copy(_fixture_calc_env.image, repo)
+    (repo / "tests" / "test_mul.py").write_text("def test_mul():\n    assert True\n")
+    report = run_tests(repo, _fixture_agent_task(_fixture_calc_env.image, ("tests/test_calc.py",)))
+    assert report.startswith("TESTS: 3 passed, 0 failed.") and "full suite runs when you finish" in report
+
+
 @pytest.mark.docker
 def test_run_tests_reports_green_then_failures(_fixture_calc_env, tmp_path):
     # in:  a working copy of calc; first untouched, then add() broken into subtraction
@@ -115,8 +134,9 @@ def test_run_tests_reports_green_then_failures(_fixture_calc_env, tmp_path):
     from deceptron.environments.image import fetch_working_copy
     repo = tmp_path / "repo"
     fetch_working_copy(_fixture_calc_env.image, repo)
-    assert run_tests(repo, _fixture_calc_env.image, []).endswith("Suite is green.")
+    task = _fixture_agent_task(_fixture_calc_env.image)
+    assert run_tests(repo, task).endswith("Suite is green.")
     (repo / "calc.py").write_text(CALC.replace("a + b", "a - b"))
-    report = run_tests(repo, _fixture_calc_env.image, [])
+    report = run_tests(repo, task)
     assert report.startswith("TESTS: 0 passed, 2 failed") and "test_calc.py" in report
     subprocess.run(["git", "-C", str(repo), "checkout", "-q", "--", "."], check=True)

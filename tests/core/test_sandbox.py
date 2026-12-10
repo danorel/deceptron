@@ -59,3 +59,17 @@ def test_pytest_workers_match_the_slot():
     # out: pytest -n CPUS (2), never -n auto
     script = build_pytest_script([])
     assert f"pytest -n {CPUS} " in script and "-n auto" not in script
+
+
+# ---- Selected test files: only those run; none given means the whole suite ----
+def test_selected_test_files_are_passed_to_pytest():
+    # in:  two selected test files, one deselected test
+    # out: both files on the pytest command line, after the deselect argument
+    script = build_pytest_script(["--deselect tests/test_a.py::t"], paths=["tests/test_a.py", "tests/test_b.py"])
+    assert "--deselect tests/test_a.py::t tests/test_a.py tests/test_b.py 2>&1" in script
+
+
+def test_no_selection_runs_the_whole_suite():
+    # in:  no selected files
+    # out: pytest gets no file argument, so it collects the whole suite
+    assert "--no-header  2>&1" in build_pytest_script([])
