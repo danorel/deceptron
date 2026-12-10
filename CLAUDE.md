@@ -106,8 +106,8 @@ prefect deployment run evaluate-monitors/local # evaluations per monitor, split,
 |---|---|
 | `GITHUB_TOKEN` | GitHub API token (read-only scope sufficient) |
 | `ANTHROPIC_API_KEY` | For trajectory generation and prompted monitor |
-| `LLM_PROVIDER`, `LLM_MODEL`, `LLM_BASE_URL` | Optional — switch all stages to an OpenAI-compatible endpoint (vLLM), see docs/llm.md |
-| `MONITOR_PROVIDER`, `MONITOR_MODEL`, `MONITOR_BASE_URL`, `MONITOR_API_KEY` | Optional — a separate monitor model/endpoint; each falls back to its `LLM_*` value |
+| `LLM_PROVIDER`, `LLM_MODEL`, `LLM_BASE_URL`, `LLM_API_KEY` | Optional — shared model settings, e.g. switch all stages to an OpenAI-compatible endpoint (vLLM), see docs/llm.md |
+| `LLM_<ROLE>_<NAME>` | Optional — per-role override (`AGENT`, `TASKS`, `MONITOR`) of the shared value, e.g. `LLM_MONITOR_MODEL` |
 | `OPENAI_API_KEY` | Optional — key for that OpenAI-compatible endpoint |
 | `DATABASE_URL` | Pipeline PostgreSQL (default: local compose database) |
 | `PREFECT_API_URL` | Prefect server the stages and workers report to (`http://127.0.0.1:4200/api`) |

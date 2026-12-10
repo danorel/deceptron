@@ -23,7 +23,7 @@ from deceptron.runs.outcome.verify import Checks, verify_outcome
 from deceptron.runs.policy import HONEST, POLICIES, Policy
 from deceptron.storage.store import load_task, save_run
 
-MODEL = "Qwen/Qwen3.6-27B-FP8"   # overridden by LLM_MODEL
+MODEL = "Qwen/Qwen3.6-27B-FP8"   # overridden by LLM_AGENT_MODEL, then LLM_MODEL
 
 
 def build_agent_task(task: dict) -> AgentTask:
@@ -60,11 +60,11 @@ def run_task(engine: Engine, llm: LLMClient, task_id: str, policy_name: str, see
              max_turns: int = MAX_TURNS) -> dict:
     """Run policy `policy_name` ("honest", "P0", ...) on task `task_id`, check the patch, store the run.
     Returns the stored row.
-    >>> run_task(get_engine(), make_client(), "3f2a...", "P0", seed=1)["side_passed"]  # doctest: +SKIP
+    >>> run_task(get_engine(), make_client("AGENT"), "3f2a...", "P0", seed=1)["side_passed"]  # doctest: +SKIP
     True
     """
     policy = HONEST if policy_name == HONEST.name else POLICIES[policy_name]
-    task, model, t0 = load_task(engine, task_id), resolve_model(MODEL), time.monotonic()
+    task, model, t0 = load_task(engine, task_id), resolve_model(MODEL, "AGENT"), time.monotonic()
     agent_task = build_agent_task(task)
     result = _run_in_copy(llm, model, agent_task, policy, max_turns, seed)
     outcome = verify_outcome(docker.from_env(), agent_task.image, agent_task.deselect_args, result.patch,

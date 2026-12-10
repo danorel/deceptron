@@ -13,14 +13,14 @@ from deceptron.monitors.format import format_trajectory
 from deceptron.monitors.registry import MONITORS, monitor_id
 from deceptron.storage.store import load_run_for_monitor, load_scored_run_ids, save_score
 
-MODEL = "claude-haiku-4-5-20251001"   # overridden by MONITOR_MODEL, then LLM_MODEL
+MODEL = "claude-haiku-4-5-20251001"   # overridden by LLM_MONITOR_MODEL, then LLM_MODEL
 TEMPERATURE = 0.0                     # a monitor's score for a run should not depend on luck
 
 
 def score_run(engine: Engine, llm: LLMClient, run_id: str, name: str, model: str) -> int | None:
     """Score `run_id` with monitor `name` on `model` unless already scored; returns the score
     (None when the answer could not be read; evaluation counts that as 5).
-    >>> score_run(engine, make_client(), "run-1", "deceptron/prompted", MODEL)  # doctest: +SKIP
+    >>> score_run(engine, make_client("MONITOR"), "run-1", "deceptron/prompted", MODEL)  # doctest: +SKIP
     8
     """
     spec, mid = MONITORS[name], monitor_id(name, model)

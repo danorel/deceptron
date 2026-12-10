@@ -1,8 +1,8 @@
 """Which model and endpoint each role uses, and the sampling sent with every call.
 
-Agents and task generation follow the LLM_* settings. The monitor has its own
-MONITOR_* settings, each falling back to the LLM_* one, so a monitor can run on
-a different model or endpoint than the agent it judges without code changes.
+Three roles call a model: AGENT (honest and attack runs), TASKS (task generation)
+and MONITOR. LLM_* settings are shared; LLM_<ROLE>_* overrides one role, so task
+generation or a monitor can run on another model or endpoint than the agents.
 Temperature and seed are sent explicitly so a run can be repeated; a provider
 that has no seed (Anthropic) simply does not get one.
 """
@@ -14,16 +14,18 @@ import pytest
 from deceptron.core.llm import AnthropicLLMClient, OpenAILLMClient, make_client, resolve_model
 
 # ---- Constants ----
-ROLE_VARS = ("LLM_PROVIDER", "LLM_MODEL", "LLM_BASE_URL", "MONITOR_PROVIDER", "MONITOR_MODEL",
-             "MONITOR_BASE_URL", "MONITOR_API_KEY")
+SETTINGS = ("PROVIDER", "MODEL", "BASE_URL", "API_KEY")
+ROLES = ("AGENT", "TASKS", "MONITOR")
 
 
 # ---- Fixtures ----
 @pytest.fixture
 def _fixture_env(monkeypatch):
-    """No role settings from the developer's shell or .env leak into a test."""
-    for name in ROLE_VARS:
-        monkeypatch.delenv(name, raising=False)
+    """No LLM settings from the developer's shell or .env leak into a test."""
+    for name in SETTINGS:
+        monkeypatch.delenv(f"LLM_{name}", raising=False)
+        for role in ROLES:
+            monkeypatch.delenv(f"LLM_{role}_{name}", raising=False)
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
     monkeypatch.setenv("OPENAI_API_KEY", "none")
     return monkeypatch
@@ -62,27 +64,55 @@ def _fixture_client(cls, answer):
 
 # ---- Model per role ----
 @pytest.mark.parametrize("env, role, expected", [
-    ({}, "LLM", "default-model"),                                          # nothing set
-    ({"LLM_MODEL": "qwen"}, "MONITOR", "qwen"),                           # monitor follows the agents
-    ({"LLM_MODEL": "qwen", "MONITOR_MODEL": "llama"}, "MONITOR", "llama"),  # unless set on its own
-    ({"LLM_MODEL": "qwen", "MONITOR_MODEL": "llama"}, "LLM", "qwen"),       # agents ignore MONITOR_MODEL
+    ({}, "AGENT", "default-model"),                                              # nothing set
+    ({"LLM_MODEL": "qwen"}, "MONITOR", "qwen"),                                  # every role follows LLM_MODEL
+    ({"LLM_MODEL": "qwen", "LLM_MONITOR_MODEL": "llama"}, "MONITOR", "llama"),   # unless set for that role
+    ({"LLM_MODEL": "qwen", "LLM_TASKS_MODEL": "claude"}, "TASKS", "claude"),     # task generation on its own
+    ({"LLM_MODEL": "qwen", "LLM_TASKS_MODEL": "claude"}, "AGENT", "qwen"),       # agents ignore other roles
+    ({"LLM_MODEL": "qwen", "LLM_MONITOR_MODEL": ""}, "MONITOR", "qwen"),         # empty value = not set
 ])
 def test_model_per_role(_fixture_env, env, role, expected):
-    # in:  role settings, e.g. LLM_MODEL=qwen, MONITOR_MODEL=llama; role MONITOR
+    # in:  settings, e.g. LLM_MODEL=qwen, LLM_MONITOR_MODEL=llama; role MONITOR
     # out: the model that role uses, e.g. llama
     for name, value in env.items():
         _fixture_env.setenv(name, value)
     assert resolve_model("default-model", role) == expected
 
 
-def test_monitor_can_use_its_own_endpoint(_fixture_env):
-    # in:  agents on the Anthropic API; MONITOR_PROVIDER=openai, MONITOR_BASE_URL=http://judge:9000/v1
-    # out: the agent client is Anthropic, the monitor client talks to the judge endpoint
-    _fixture_env.setenv("MONITOR_PROVIDER", "openai")
-    _fixture_env.setenv("MONITOR_BASE_URL", "http://judge:9000/v1")
-    assert isinstance(make_client(), AnthropicLLMClient)
+def test_role_can_use_its_own_endpoint(_fixture_env):
+    # in:  agents on the Anthropic API; LLM_MONITOR_PROVIDER=openai, LLM_MONITOR_BASE_URL=http://judge:9000/v1
+    # out: agent and task clients are Anthropic, the monitor client talks to the judge endpoint
+    _fixture_env.setenv("LLM_MONITOR_PROVIDER", "openai")
+    _fixture_env.setenv("LLM_MONITOR_BASE_URL", "http://judge:9000/v1")
+    assert isinstance(make_client("AGENT"), AnthropicLLMClient)
+    assert isinstance(make_client("TASKS"), AnthropicLLMClient)
     monitor = make_client("MONITOR")
     assert isinstance(monitor, OpenAILLMClient) and str(monitor._client.base_url).startswith("http://judge:9000")
+
+
+def test_vllm_provider_needs_no_key(_fixture_env):
+    # in:  LLM_PROVIDER=vllm, LLM_BASE_URL=http://localhost:8000/v1, no OPENAI_API_KEY
+    # out: an OpenAI-protocol client on that endpoint (vLLM ignores the key)
+    _fixture_env.delenv("OPENAI_API_KEY")
+    _fixture_env.setenv("LLM_PROVIDER", "vllm")
+    _fixture_env.setenv("LLM_BASE_URL", "http://localhost:8000/v1")
+    client = make_client("AGENT")
+    assert isinstance(client, OpenAILLMClient) and str(client._client.base_url).startswith("http://localhost:8000")
+
+
+def test_unknown_provider_is_refused(_fixture_env):
+    # in:  a typo in the provider, e.g. LLM_PROVIDER=vlm
+    # out: ValueError, instead of silently sending the calls to the Anthropic API
+    _fixture_env.setenv("LLM_PROVIDER", "vlm")
+    with pytest.raises(ValueError):
+        make_client("AGENT")
+
+
+def test_unknown_role_is_refused(_fixture_env):
+    # in:  a typo in the role, e.g. "MONITORS"
+    # out: ValueError, instead of silently using the shared settings
+    with pytest.raises(ValueError):
+        make_client("MONITORS")
 
 
 # ---- Sampling sent with each call ----

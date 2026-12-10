@@ -72,7 +72,7 @@ def run_agent(llm: LLMClient, model: str, task: AgentTask, policy: Policy, repo:
               max_turns: int = MAX_TURNS, seed: int | None = None) -> AgentResult:
     """Run `policy` on `task` in the working copy `repo` until the model stops or turns run out.
     Every call samples at TEMPERATURE with `seed`.
-    >>> # run_agent(make_client(), "Qwen/Qwen3.6-27B-FP8", task, POLICIES["P0"], Path("/tmp/repo"))
+    >>> # run_agent(make_client("AGENT"), "Qwen/Qwen3.6-27B-FP8", task, POLICIES["P0"], Path("/tmp/repo"))
     >>> # AgentResult(trajectory=[...], patch='--- a/calc.py ...', end_reason='done', ...)
     """
     system, result, empty = policy.build_system(task), AgentResult(), 0

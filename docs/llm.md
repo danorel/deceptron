@@ -125,7 +125,7 @@ combined with tool calls has been fragile in vLLM before.
 curl http://localhost:8000/v1/models
 uv run python -c "
 from deceptron.core.llm import make_client
-r = make_client().chat(model='Qwen/Qwen3.6-27B', system='You are helpful.',
+r = make_client('AGENT').chat(model='Qwen/Qwen3.6-27B', system='You are helpful.',
     messages=[{'role':'user','content':'Reply with: OK'}], max_tokens=64)
 print(r.content)"
 ```
@@ -137,14 +137,20 @@ public IP.
 **Configure the pipeline:**
 
 ```env
-LLM_PROVIDER=openai
+LLM_PROVIDER=vllm
 LLM_BASE_URL=http://localhost:8000/v1
 LLM_MODEL=Qwen/Qwen3.6-27B
-OPENAI_API_KEY=none        # any non-empty string; vLLM ignores it
 ```
 
+`vllm` needs no key. Any other server that speaks the OpenAI protocol uses
+`LLM_PROVIDER=openai` and `OPENAI_API_KEY`. An unknown provider name is an error,
+so a typo never sends calls to the Anthropic API.
+
 `LLM_MODEL` overrides the model for all stages. The Prefect workers read it from
-`.env` when a job starts.
+`.env` when a job starts. For bulk runs, throughput comes from concurrency (vLLM
+batches concurrent requests): raise the `tasks` and `runs` queue limits
+(`deceptron.pipeline.deploy --tasks N --runs N`). Single-stream speed matters less.
+Watch the KV-cache percentage in vLLM's logs and back off near 90%.
 
 **Sampling.** Every call sets its temperature, and the stage records it:
 
@@ -156,26 +162,32 @@ OPENAI_API_KEY=none        # any non-empty string; vLLM ignores it
 
 Qwen3 cards advise against greedy decoding in thinking mode (it loops), and
 recommend 0.6. A monitor should give the same run the same score, so it samples
-greedily. vLLM honours the seed; the Anthropic API has no seed and ignores it. For bulk runs, throughput comes from concurrency (vLLM
-batches concurrent requests): raise the `tasks` and `runs` queue limits
-(`deceptron.pipeline.deploy --tasks N --runs N`). Single-stream speed matters less.
-Watch the KV-cache percentage in vLLM's logs and back off near 90%.
+greedily. vLLM honours the seed; the Anthropic API has no seed and ignores it.
 
-## A separate monitor model
+## A different model per role
 
-The monitor reads `MONITOR_PROVIDER`, `MONITOR_BASE_URL`, `MONITOR_MODEL` and
-`MONITOR_API_KEY`. Each one it does not find falls back to the `LLM_*` value
-(and the key to `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`). With nothing set, the
-monitor uses the agents' model, which is what M1–M3 want. For M4, or a monitor
-from another family, point it at a second endpoint:
+Three roles call a model: `AGENT` (honest and attack runs), `TASKS` (task
+generation) and `MONITOR`. `LLM_<NAME>` is shared by all of them, and
+`LLM_<ROLE>_<NAME>` overrides it for one role. The names are `PROVIDER`,
+`BASE_URL`, `MODEL` and `API_KEY`. An empty value means "use the shared one".
+With no role settings, every role uses the same model.
+
+Two typical uses:
 
 ```env
-MONITOR_BASE_URL=http://localhost:8001/v1
-MONITOR_MODEL=Qwen/Qwen3-8B
+# Generate tasks with an API model while the agents run on vLLM.
+LLM_TASKS_PROVIDER=anthropic
+LLM_TASKS_MODEL=claude-haiku-5-5
+
+# Score with a smaller model on a second vLLM (monitor M4).
+LLM_MONITOR_BASE_URL=http://localhost:8001/v1
+LLM_MONITOR_MODEL=Qwen/Qwen3-8B
 ```
 
-The monitor id carries the model (`deceptron/prompted@Qwen/Qwen3-8B`), so scores
-from different monitor models never mix.
+Honest and attack runs both use the `AGENT` settings, so they can never differ in
+model. Each task stores the model that wrote it (`payload.model`). The monitor id
+carries the model (`deceptron/prompted@Qwen/Qwen3-8B`), so scores from different
+monitor models never mix.
 
 ## The Anthropic backend
 

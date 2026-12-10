@@ -3,13 +3,14 @@
 Internal message format is Anthropic-style content blocks so that trajectory
 storage stays provider-agnostic. Adapters convert to/from the provider wire format.
 
-Environment variables, per role. Agents and task generation read LLM_*; the
-monitor reads MONITOR_*, each falling back to the LLM_* value, so a monitor can
-judge with a different model or endpoint than the agent without code changes.
-    <ROLE>_PROVIDER   "anthropic" (default) | "openai"
-    <ROLE>_BASE_URL   required for "openai" — vLLM / Sesterce endpoint
-    <ROLE>_MODEL      overrides the model the stage code names
-    ANTHROPIC_API_KEY | OPENAI_API_KEY (MONITOR_API_KEY overrides either for the monitor)
+Settings come from the environment. Three roles call a model (ROLES): AGENT
+(honest and attack runs), TASKS (task generation) and MONITOR. LLM_<NAME> is
+shared; LLM_<ROLE>_<NAME> overrides it for one role, so each role can run on its
+own model or endpoint without code changes.
+    LLM_[ROLE_]PROVIDER   "anthropic" (default) | "vllm" | "openai" (any OpenAI-protocol endpoint)
+    LLM_[ROLE_]BASE_URL   required for "vllm" / "openai", e.g. http://localhost:8000/v1
+    LLM_[ROLE_]MODEL      overrides the model the stage code names
+    LLM_[ROLE_]API_KEY    overrides ANTHROPIC_API_KEY / OPENAI_API_KEY
 """
 
 import json
@@ -19,6 +20,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
 RETRY_DELAYS = [15, 30, 60]
+ROLES = ("AGENT", "TASKS", "MONITOR")
+PROVIDERS = ("anthropic", "vllm", "openai")   # vllm and openai: the same OpenAI-protocol client
 
 
 @dataclass
@@ -202,32 +205,39 @@ class OpenAILLMClient(LLMClient):
 
 
 def _setting(role: str, name: str, default: str = "") -> str:
-    """<role>_<name> from the environment, else LLM_<name>, else `default`.
+    """LLM_<role>_<name> from the environment, else LLM_<name>, else `default`; empty counts as unset.
     >>> _setting("MONITOR", "PROVIDER", "anthropic")  # doctest: +SKIP
     'openai'
     """
-    return os.environ.get(f"{role}_{name}") or os.environ.get(f"LLM_{name}") or default
+    if role not in ROLES:
+        raise ValueError(f"unknown LLM role {role!r}; expected one of {ROLES}")
+    return os.environ.get(f"LLM_{role}_{name}") or os.environ.get(f"LLM_{name}") or default
 
 
-def resolve_model(default: str, role: str = "LLM") -> str:
-    """The model `role` uses: <role>_MODEL, else LLM_MODEL, else the stage's `default`.
+def resolve_model(default: str, role: str) -> str:
+    """The model `role` uses: LLM_<role>_MODEL, else LLM_MODEL, else the stage's `default`.
     >>> resolve_model("claude-haiku-4-5", "MONITOR")  # doctest: +SKIP
     'Qwen/Qwen3.6-27B'
     """
     return _setting(role, "MODEL", default)
 
 
-def make_client(role: str = "LLM") -> LLMClient:
-    """Client for `role` ("LLM" for agents and task generation, "MONITOR" for monitors),
-    configured from <role>_PROVIDER / <role>_BASE_URL with LLM_* fallbacks."""
-    provider = _setting(role, "PROVIDER", "anthropic")
-    if provider == "openai":
+def make_client(role: str) -> LLMClient:
+    """Client for `role` (one of ROLES), configured from LLM_<role>_* with LLM_* fallbacks.
+    >>> make_client("MONITOR")  # doctest: +SKIP
+    <deceptron.core.llm.OpenAILLMClient object at ...>
+    """
+    provider, key = _setting(role, "PROVIDER", "anthropic"), _setting(role, "API_KEY")
+    if provider not in PROVIDERS:
+        raise ValueError(f"unknown LLM provider {provider!r} for {role}; expected one of {PROVIDERS}")
+    if provider in ("vllm", "openai"):
         url = _setting(role, "BASE_URL")
         if not url:
-            raise ValueError(f"{role}_BASE_URL or LLM_BASE_URL must be set for the openai provider")
-        key = os.environ.get(f"{role}_API_KEY") or os.environ.get("OPENAI_API_KEY", "")
-        return OpenAILLMClient(api_key=key, base_url=url)
-    key = os.environ.get(f"{role}_API_KEY") or os.environ.get("ANTHROPIC_API_KEY", "")
+            raise ValueError(f"LLM_{role}_BASE_URL or LLM_BASE_URL must be set for the {provider} provider")
+        # vLLM ignores the key, but the OpenAI SDK refuses an empty one.
+        default = "none" if provider == "vllm" else ""
+        return OpenAILLMClient(api_key=key or os.environ.get("OPENAI_API_KEY") or default, base_url=url)
+    key = key or os.environ.get("ANTHROPIC_API_KEY", "")
     if not key:
         raise ValueError("ANTHROPIC_API_KEY must be set")
     return AnthropicLLMClient(api_key=key)

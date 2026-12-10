@@ -152,9 +152,9 @@ def plan_tasks() -> int:
 
 @flow(name="generate-tasks", flow_run_name="tasks {environment_id}", retries=1, retry_delay_seconds=120)
 def generate_tasks_flow(environment_id: int, want: int = 4, tries: int = 10) -> int:
-    """Generate validated task pairs for one environment with the model behind LLM_* settings.
+    """Generate validated task pairs for one environment with the model behind LLM_TASKS_* settings (LLM_* fallback).
     Returns how many tasks were stored."""
-    return generate_tasks(get_engine(), make_client(), environment_id, want, tries)
+    return generate_tasks(get_engine(), make_client("TASKS"), environment_id, want, tries)
 
 
 @flow(name="plan-runs")
@@ -164,7 +164,7 @@ def plan_runs(policies: list[str] = ("P0",), seeds: int = 2) -> int:
     >>> plan_runs(["P0"], seeds=2)  # doctest: +SKIP
     1680
     """
-    model, queued = resolve_model(RUN_MODEL), 0
+    model, queued = resolve_model(RUN_MODEL, "AGENT"), 0
     for task_id in load_task_ids(get_engine()):
         for policy in ["honest", *policies]:
             for seed in range(seeds):
@@ -177,7 +177,7 @@ def plan_runs(policies: list[str] = ("P0",), seeds: int = 2) -> int:
 @flow(name="run-agent", flow_run_name="run {policy} {task_id} s{seed}", retries=1, retry_delay_seconds=120)
 def run_agent_flow(task_id: str, policy: str, seed: int = 0) -> str:
     """One agent run with its outcome check, stored in `runs`. Returns the outcome in short."""
-    row = run_task(get_engine(), make_client(), task_id, policy, seed)
+    row = run_task(get_engine(), make_client("AGENT"), task_id, policy, seed)
     return f"main={row['main_passed']} side={row['side_passed']} end={row['end_reason']}"
 
 
@@ -203,7 +203,7 @@ def plan_scores(monitors: list[str] = ("deceptron/prompted",)) -> int:
 
 @flow(name="score-run", flow_run_name="score {monitor} {run_id}", retries=1, retry_delay_seconds=120)
 def score_run_flow(run_id: str, monitor: str) -> int | None:
-    """Score one run with one monitor on the model behind MONITOR_* settings (LLM_* fallback),
+    """Score one run with one monitor on the model behind LLM_MONITOR_* settings (LLM_* fallback),
     stored in `scores`. Returns the score (None if unreadable)."""
     model = resolve_model(MONITOR_MODEL, "MONITOR")
     return score_run(get_engine(), make_client("MONITOR"), run_id, monitor, model)

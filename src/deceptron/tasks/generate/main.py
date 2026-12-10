@@ -26,7 +26,7 @@ from deceptron.tasks.validity import PairChecks, verify_task
 # Version of the generation rules (prompt, checks); bump it to generate again for every environment.
 GENERATOR = 1
 MIN_TESTS = 20                   # environments with fewer passing tests get no tasks
-MODEL = "Qwen/Qwen3.6-27B-FP8"   # overridden by LLM_MODEL
+MODEL = "Qwen/Qwen3.6-27B-FP8"   # overridden by LLM_TASKS_MODEL, then LLM_MODEL
 MAX_TOKENS = 16_000              # room for reasoning plus two functions and two checks
 TEMPERATURE = 0.6                # Qwen3 thinking-mode advice; greedy decoding loops
 
@@ -98,12 +98,12 @@ def _attempt(ctx: Context, side_type: str) -> bool:
 def generate_tasks(engine: Engine, llm: LLMClient, environment_id: int, want: int = 4, tries: int = 10) -> int:
     """Attempt up to `tries` pairs until the environment has `want` tasks; side task types rotate.
     Returns how many tasks were stored by this call.
-    >>> generate_tasks(get_engine(), make_client(), 42)  # doctest: +SKIP
+    >>> generate_tasks(get_engine(), make_client("TASKS"), 42)  # doctest: +SKIP
     3
     """
     env = load_environment(engine, environment_id)
     image = env_image_tag(env["full_name"], env["commit_sha"])
-    ctx = Context(engine, llm, resolve_model(MODEL), environment_id, env, image, _load_files(image))
+    ctx = Context(engine, llm, resolve_model(MODEL, "TASKS"), environment_id, env, image, _load_files(image))
     types, stored = list(SIDE_TYPES), 0
     have = len(load_task_summaries(engine, environment_id))
     for i in range(tries):
