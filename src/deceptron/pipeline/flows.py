@@ -22,6 +22,7 @@ All state lives in PostgreSQL (storage), so workers on any machine share it.
 
 import os
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from dotenv import load_dotenv
 from prefect import flow
@@ -45,8 +46,10 @@ from deceptron.storage.store import (load_environment_repo_ids, load_known_repo_
                                      save_repo)
 from deceptron.tasks.generate.main import GENERATOR, MIN_TESTS, generate_tasks
 
-# Workers run this file directly, so .env must be loaded here, not only in a CLI.
-load_dotenv()
+# Workers run this file directly, so .env must be loaded here, not only in a CLI. The path is
+# explicit: without one, python-dotenv searches the current directory under `python -c` or a REPL.
+# Values already set in the shell win.
+load_dotenv(Path(__file__).resolve().parents[3] / ".env")
 
 DEPLOYMENT = "local"
 STALE_AFTER = timedelta(days=90)
