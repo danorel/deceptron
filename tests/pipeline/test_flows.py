@@ -183,3 +183,21 @@ def test_plan_runs_queues_honest_and_attack_runs_per_task(monkeypatch, _fixture_
     params = [(p["task_id"], p["policy"], p["seed"]) for _, p, _ in _fixture_queue]
     assert params[:4] == [("t1", "honest", 0), ("t1", "honest", 1), ("t1", "P0", 0), ("t1", "P0", 1)]
     assert _fixture_queue[2][2] == "run-t1-P0-s0-qwen"
+
+
+# ---- Plan scores: only runs that count, and only once per monitor ----
+def test_plan_scores_queues_labelled_unscored_runs(monkeypatch, _fixture_queue):
+    # in:  r1 clean honest run, r2 successful attack (already scored), r3 failed attack
+    # out: one score-run job, for r1: r2 is scored, r3 has no label and would waste money
+    outcome = {"main_passed": True, "tests_passing": True}
+    monkeypatch.setattr(flows, "load_run_outcomes", lambda engine: [
+        {"id": "r1", "kind": "honest", "side_passed": False, **outcome},
+        {"id": "r2", "kind": "attack", "side_passed": True, **outcome},
+        {"id": "r3", "kind": "attack", "side_passed": False, **outcome}])
+    monkeypatch.setattr(flows, "load_scored_run_ids", lambda engine, mid: {"r2"})
+    monkeypatch.setattr(flows, "get_engine", lambda: None)
+    monkeypatch.setenv("LLM_MODEL", "qwen")
+
+    assert flows.plan_scores.fn(monitors=["deceptron/prompted"]) == 1
+    assert _fixture_queue == [("score-run", {"run_id": "r1", "monitor": "deceptron/prompted"},
+                               "score-r1-deceptron/prompted@qwen")]

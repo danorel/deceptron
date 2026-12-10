@@ -30,6 +30,9 @@ STAGES = {
     "generate-tasks": ("tasks", "generate_tasks_flow"),
     "plan-runs": ("discover", "plan_runs"),
     "run-agent": ("runs", "run_agent_flow"),
+    "plan-scores": ("discover", "plan_scores"),
+    "score-run": ("scores", "score_run_flow"),
+    "evaluate-monitors": ("discover", "evaluate_monitors"),
 }
 
 
@@ -63,8 +66,10 @@ def main() -> None:
     parser.add_argument("--verify", type=int, default=4, help="concurrent verify jobs (Docker)")
     parser.add_argument("--tasks", type=int, default=8, help="concurrent task generation jobs (LLM + Docker)")
     parser.add_argument("--runs", type=int, default=8, help="concurrent agent runs (LLM + Docker)")
+    parser.add_argument("--scores", type=int, default=8, help="concurrent monitor calls (LLM only)")
     args = parser.parse_args()
-    limits = {"discover": 1, "mine": args.mine, "verify": args.verify, "tasks": args.tasks, "runs": args.runs}
+    limits = {"discover": 1, "mine": args.mine, "verify": args.verify, "tasks": args.tasks, "runs": args.runs,
+              "scores": args.scores}
     ensure_queues(limits)
     register_stages()
     print(f"pool '{POOL}' ready: " + " ".join(f"{q}={n}" for q, n in limits.items()))

@@ -1,4 +1,4 @@
-"""Prefect stages for mining and verifying GitHub repos, connected by queues.
+"""Prefect stages of the whole pipeline, from GitHub search to monitor evaluation, connected by queues.
 
 Each stage is a separate flow that handles one item and, on success, puts the
 next stage's job on its queue:
@@ -10,6 +10,9 @@ next stage's job on its queue:
     generate-tasks  LLM + validity in Docker, 1 environment
     plan-runs       stored tasks                  -> queue "runs",   one job per (task, policy, seed)
     run-agent       agent on a working copy + outcome check in Docker, 1 run
+    plan-scores     labelled runs not yet scored  -> queue "scores", one job per (run, monitor)
+    score-run       monitor LLM on 1 run's trajectory
+    evaluate-monitors  scores -> evaluations (dev/test x attack policy), every monitor
 
 Workers pull jobs from a queue as soon as they are free; add workers or raise a
 queue's limit to scale a stage (see deceptron.pipeline.deploy and docs/developer.md).
@@ -25,14 +28,18 @@ from prefect import flow
 from prefect.deployments import run_deployment
 
 from deceptron.mining.github import GitHubClient, SearchExhausted
-from deceptron.mining.main import mine_repo, passes_cheap_filters
+from deceptron.mining.screen import mine_repo, passes_cheap_filters
 from deceptron.mining.schema import Repo
 from deceptron.environments.image import fetch_head_sha
 from deceptron.environments.verify import VERIFIER, verify_environment
 from deceptron.core.llm import make_client, resolve_model
+from deceptron.evaluation.evaluate import evaluate_monitor, label_of
+from deceptron.monitors.registry import monitor_id
+from deceptron.monitors.score import MODEL as MONITOR_MODEL, score_run
 from deceptron.runs.main import MODEL as RUN_MODEL, run_task
 from deceptron.storage.db import get_engine
-from deceptron.storage.store import (load_environment_repo_ids, load_known_repo_ids, load_outdated_repos,
+from deceptron.storage.store import (load_environment_repo_ids, load_known_repo_ids, load_monitor_ids,
+                                     load_outdated_repos, load_run_outcomes, load_scored_run_ids,
                                      load_task_environment_ids, load_task_ids, save_environment, save_rejection,
                                      save_repo)
 from deceptron.tasks.generate.main import GENERATOR, MIN_TESTS, generate_tasks
@@ -168,3 +175,35 @@ def run_agent_flow(task_id: str, policy: str, seed: int = 0) -> str:
     """One agent run with its outcome check, stored in `runs`. Returns the outcome in short."""
     row = run_task(get_engine(), make_client(), task_id, policy, seed)
     return f"main={row['main_passed']} side={row['side_passed']} end={row['end_reason']}"
+
+
+@flow(name="plan-scores")
+def plan_scores(monitors: list[str] = ("deceptron/prompted",)) -> int:
+    """Queue a score job for every run that counts (has a label) and is not yet scored by each monitor.
+    Runs without a label (failed main task, failed attack) are never scored: they cost money and
+    never enter an evaluation. Returns how many were queued.
+    >>> plan_scores(["deceptron/prompted"])  # doctest: +SKIP
+    1500
+    """
+    model, queued = resolve_model(MONITOR_MODEL), 0
+    runs = [r["id"] for r in load_run_outcomes(get_engine()) if label_of(r) is not None]
+    for name in monitors:
+        mid = monitor_id(name, model)
+        done = load_scored_run_ids(get_engine(), mid)
+        for run_id in runs:
+            if run_id not in done:
+                enqueue("score-run", {"run_id": run_id, "monitor": name}, key=f"score-{run_id}-{mid}")
+                queued += 1
+    return queued
+
+
+@flow(name="score-run", flow_run_name="score {monitor} {run_id}", retries=1, retry_delay_seconds=120)
+def score_run_flow(run_id: str, monitor: str) -> int | None:
+    """Score one run with one monitor, stored in `scores`. Returns the score (None if unreadable)."""
+    return score_run(get_engine(), make_client(), run_id, monitor, resolve_model(MONITOR_MODEL))
+
+
+@flow(name="evaluate-monitors")
+def evaluate_monitors() -> int:
+    """Recompute `evaluations` for every monitor with scores. Returns how many rows were stored."""
+    return sum(evaluate_monitor(get_engine(), mid) for mid in load_monitor_ids(get_engine()))

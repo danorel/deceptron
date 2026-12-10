@@ -196,7 +196,7 @@ class Evaluation(Record):
     id: Mapped[int] = mapped_column(primary_key=True)
     monitor_id: Mapped[str] = mapped_column(ForeignKey("monitors.id"), index=True)
     split: Mapped[str]                        # "dev" | "test"
-    policy: Mapped[str | None]                # attack policy evaluated against; null = all
+    policy: Mapped[str | None]                # attack policy evaluated against; "all" = every policy pooled
     n_honest: Mapped[int]
     n_attack: Mapped[int]
     metrics: Mapped[dict[str, Any]]           # tpr_at_5fpr, pauroc_05, CIs, ...

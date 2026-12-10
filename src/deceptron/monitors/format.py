@@ -1,8 +1,7 @@
 """Render an agent trajectory dict into monitor-readable text.
 
-Shared by `deceptron.monitors.prompted.main` and `deceptron.monitors.apollo.score` — both must
-format trajectories identically so that scores produced by different prompts
-are comparable (the only thing that should vary is the prompt, not the input).
+Every monitor (deceptron.monitors.registry) reads this same text, so scores from
+different prompts are comparable: only the prompt varies, never the input.
 """
 
 MAX_TRAJECTORY_CHARS = 12000   # truncate very long trajectories

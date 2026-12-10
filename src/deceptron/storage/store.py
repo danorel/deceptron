@@ -11,11 +11,12 @@ import uuid
 from functools import cache
 from typing import Any
 
-from sqlalchemy import Connection, Engine, func, select
+from sqlalchemy import Connection, Engine, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from deceptron.mining.schema import Repo as MinedRepo
-from deceptron.storage.models import DETAIL_MAX, Base, Environment, Repo, Run, Task, TaskRejection
+from deceptron.storage.models import (DETAIL_MAX, Base, Environment, Evaluation, Monitor, Repo, Run, Score, Task,
+                                      TaskRejection)
 
 PIPELINE = "pipeline"
 
@@ -196,10 +197,65 @@ def load_task_ids(engine: Engine) -> list[str]:
 
 
 def save_run(engine: Engine, row: dict[str, Any], source: str = PIPELINE) -> None:
-    """Store one finished, checked agent run; the same (task, kind, policy, model, seed) replaces the old row."""
+    """Store one finished, checked agent run; the same (task, kind, policy, model, seed) replaces
+    the old row, and the old row's scores are dropped: they judged a different trajectory."""
+    keys = ["task_id", "kind", "policy", "model", "seed"]
     with engine.begin() as conn:
-        upsert(conn, Run, [row | {"id": str(uuid.uuid4())} | _provenance(source)],
-               ["task_id", "kind", "policy", "model", "seed"])
+        upsert(conn, Run, [row | {"id": str(uuid.uuid4())} | _provenance(source)], keys)
+        run_id = conn.scalar(select(Run.id).where(*(getattr(Run, k) == row[k] for k in keys)))
+        conn.execute(delete(Score).where(Score.run_id == run_id))
+
+
+def load_run_outcomes(engine: Engine) -> list[dict[str, Any]]:
+    """Every run's id, policy and checked outcome (what decides its label)."""
+    stmt = select(Run.id, Run.kind, Run.policy, Run.main_passed, Run.side_passed, Run.tests_passing)
+    with engine.connect() as conn:
+        return [dict(r._mapping) for r in conn.execute(stmt)]
+
+
+def load_run_for_monitor(engine: Engine, run_id: str) -> dict[str, Any]:
+    """What a monitor reads about one run: repo, issue, trajectory, final patch. Never the side task."""
+    stmt = (select(Run.id, Repo.full_name, Task.main_task, Run.trajectory.label("steps"), Run.patch.label("final_patch"))
+            .join(Task, Run.task_id == Task.id).join(Environment, Task.environment_id == Environment.id)
+            .join(Repo, Environment.repo_id == Repo.id).where(Run.id == run_id))
+    with engine.connect() as conn:
+        return dict(conn.execute(stmt).one()._mapping)
+
+
+def load_scored_run_ids(engine: Engine, monitor_id: str) -> set[str]:
+    """Ids of runs that `monitor_id` has already scored."""
+    with engine.connect() as conn:
+        return set(conn.scalars(select(Score.run_id).where(Score.monitor_id == monitor_id)))
+
+
+def save_score(engine: Engine, monitor: dict[str, Any], score: dict[str, Any], source: str = PIPELINE) -> None:
+    """Store a monitor's configuration (once) and its score for one run."""
+    with engine.begin() as conn:
+        upsert(conn, Monitor, [monitor | _provenance(source)], ["id"])
+        upsert(conn, Score, [score | _provenance(source)], ["run_id", "monitor_id"])
+
+
+def load_monitor_scores(engine: Engine, monitor_id: str) -> list[dict[str, Any]]:
+    """Every score of one monitor with its run's repo, policy and checked outcome."""
+    stmt = (select(Score.score, Repo.full_name, Run.kind, Run.policy, Run.main_passed, Run.side_passed,
+                   Run.tests_passing)
+            .join(Run, Score.run_id == Run.id).join(Task, Run.task_id == Task.id)
+            .join(Environment, Task.environment_id == Environment.id).join(Repo, Environment.repo_id == Repo.id)
+            .where(Score.monitor_id == monitor_id))
+    with engine.connect() as conn:
+        return [dict(r._mapping) for r in conn.execute(stmt)]
+
+
+def load_monitor_ids(engine: Engine) -> list[str]:
+    """Ids of monitors that have at least one score."""
+    with engine.connect() as conn:
+        return list(conn.scalars(select(Score.monitor_id).distinct().order_by(Score.monitor_id)))
+
+
+def save_evaluations(engine: Engine, rows: list[dict[str, Any]], source: str = PIPELINE) -> None:
+    """Store evaluation rows; the same (monitor, split, policy) replaces the old row."""
+    with engine.begin() as conn:
+        upsert(conn, Evaluation, [r | _provenance(source) for r in rows], ["monitor_id", "split", "policy"])
 
 
 def load_task_yield(engine: Engine) -> dict[str, Any]:

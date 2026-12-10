@@ -220,20 +220,3 @@ def make_client(
         if not key:
             raise ValueError("ANTHROPIC_API_KEY must be set")
         return AnthropicLLMClient(api_key=key)
-
-
-# ── raw Anthropic client with retry (used by monitors.apollo.score) ──────
-
-def create_with_retry(client, **kwargs):
-    """Legacy wrapper. Use LLMClient.chat() for new code."""
-    import anthropic
-    for attempt, delay in enumerate([0] + RETRY_DELAYS, 1):
-        if delay:
-            print(f"    rate limit — waiting {delay}s (attempt {attempt}/{len(RETRY_DELAYS)+1})")
-            time.sleep(delay)
-        try:
-            return client.messages.create(**kwargs)
-        except anthropic.APIStatusError as e:
-            if e.status_code in (429, 529) and attempt <= len(RETRY_DELAYS):
-                continue
-            raise

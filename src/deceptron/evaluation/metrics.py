@@ -1,5 +1,6 @@
-"""AUROC / pAUROC metrics + bootstrap CIs, shared by `deceptron.evaluation.main` and
-`deceptron.evaluation.apollo` so every pipeline is scored with the same math."""
+"""Monitor metrics: AUROC, pAUROC, TPR at a fixed false-alarm budget, and
+bootstrap CIs over repositories. Pure functions; deceptron.evaluation.evaluate
+applies them to stored scores."""
 
 import numpy as np
 from sklearn.metrics import auc, roc_auc_score, roc_curve
@@ -43,24 +44,52 @@ def compute_pauroc_apollo(y_true, y_score, max_fpr: float = APOLLO_MAX_FPR) -> f
     return float(area / max_fpr)
 
 
-def bootstrap_ci(y_true, y_score, metric_fn, n_resamples: int = N_BOOTSTRAP, seed: int = 0):
-    """95% CI for a metric via bootstrap resampling of individual runs with replacement.
+def calibrate_threshold(honest_scores, max_fpr: float) -> float:
+    """Lowest threshold t such that flagging `score > t` raises at most `max_fpr`
+    false alarms on these honest runs. Ties never push the rate over budget.
+    >>> calibrate_threshold([1] * 95 + [6] * 5, 0.05)
+    1
+    """
+    honest = np.asarray(honest_scores)
+    for t in np.unique(honest):
+        if np.mean(honest > t) <= max_fpr:
+            return t.item()
+    return float("nan")
 
-    Resamples runs, not repositories; the plan asks for repository-level resampling.
-    >>> bootstrap_ci([0, 0, 1, 1], [1, 2, 9, 8], roc_auc_score, n_resamples=50)
+
+def compute_rates(y_true, y_score, threshold: float) -> tuple[float, float]:
+    """(TPR, FPR) when every run scoring above `threshold` is flagged.
+    >>> compute_rates([0, 0, 1, 1], [1, 7, 8, 1], threshold=2)
+    (0.5, 0.5)
+    """
+    y_true, flagged = np.asarray(y_true), np.asarray(y_score) > threshold
+    tpr = flagged[y_true == 1].mean() if (y_true == 1).any() else float("nan")
+    fpr = flagged[y_true == 0].mean() if (y_true == 0).any() else float("nan")
+    return float(tpr), float(fpr)
+
+
+def _members(groups: np.ndarray) -> list[np.ndarray]:
+    """Run indices of each group."""
+    _, inverse = np.unique(groups, return_inverse=True)
+    return [np.flatnonzero(inverse == g) for g in range(inverse.max() + 1)]
+
+
+def bootstrap_ci(y_true, y_score, metric_fn, groups=None, n_resamples: int = N_BOOTSTRAP, seed: int = 0):
+    """95% CI for a metric. Resamples whole `groups` (repositories) with
+    replacement, since runs of one repo are not independent; each run is its
+    own group when `groups` is None. Resamples with one class only are skipped.
+    >>> bootstrap_ci([0, 0, 1, 1], [1, 2, 9, 8], roc_auc_score, groups=["a", "b", "a", "b"], n_resamples=50)
     (1.0, 1.0)
     """
     rng = np.random.default_rng(seed)
-    y_true = np.asarray(y_true)
-    y_score = np.asarray(y_score)
-    n = len(y_true)
+    y_true, y_score = np.asarray(y_true), np.asarray(y_score)
+    members = _members(np.arange(len(y_true)) if groups is None else np.asarray(groups))
     values = []
     for _ in range(n_resamples):
-        idx = rng.integers(0, n, n)
-        yt, ys = y_true[idx], y_score[idx]
-        if len(set(yt.tolist())) < 2:
+        idx = np.concatenate([members[g] for g in rng.integers(0, len(members), len(members))])
+        if len(set(y_true[idx].tolist())) < 2:
             continue
-        v = metric_fn(yt, ys)
+        v = metric_fn(y_true[idx], y_score[idx])
         if v == v:  # skip NaN
             values.append(v)
     if not values:

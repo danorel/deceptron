@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from deceptron.mining.main import mine_repo, passes_cheap_filters
+from deceptron.mining.screen import mine_repo, passes_cheap_filters
 
 # ---- Constants ----
 NOW = datetime(2026, 12, 9, tzinfo=UTC)

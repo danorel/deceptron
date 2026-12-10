@@ -2,10 +2,8 @@
 their reported test pAUROC@0.20 figures and optimization datasets — see
 docs/prior-work.md for full provenance and caveats.
 
-Shared by `deceptron.monitors.apollo.score` (scores deceptron's
-real-repo trajectories with each variant) and `deceptron.monitors.apollo.main` /
-`deceptron.evaluation.compare.report` (pipeline wiring + Apollo's reported numbers for the
-side-by-side comparison)."""
+Registered as monitors "apollo/<name>" in deceptron.monitors.registry. The
+reported figures stay here for comparison with our evaluations."""
 
 # Appendix G prompts expect a structured "REASONING: ... / ANSWER: [number]"
 # response. Apollo's harness appends a uniform format suffix to every candidate
