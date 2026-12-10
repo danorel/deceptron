@@ -1,0 +1,532 @@
+{
+ "uid": "deceptron-overview",
+ "title": "Overview",
+ "tags": [
+  "deceptron"
+ ],
+ "description": "Start here: how much data we have, where it sits, and what the pipeline is doing now.",
+ "timezone": "browser",
+ "editable": true,
+ "schemaVersion": 39,
+ "time": {
+  "from": "now-24h",
+  "to": "now"
+ },
+ "refresh": "1m",
+ "templating": {
+  "list": [
+   {
+    "name": "policy",
+    "label": "Policy version",
+    "type": "query",
+    "datasource": {
+     "type": "grafana-postgresql-datasource",
+     "uid": "pipeline"
+    },
+    "query": "SELECT DISTINCT policy_version FROM runs WHERE policy_version IS NOT NULL ORDER BY 1",
+    "definition": "SELECT DISTINCT policy_version FROM runs WHERE policy_version IS NOT NULL ORDER BY 1",
+    "includeAll": true,
+    "multi": true,
+    "refresh": 2,
+    "current": {
+     "selected": true,
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    }
+   }
+  ]
+ },
+ "panels": [
+  {
+   "type": "row",
+   "title": "1 · What we have (all time)",
+   "collapsed": false,
+   "id": 1,
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "type": "stat",
+   "title": "Inventory",
+   "description": "Everything stored so far, whatever the time range. ✓ = a run that counts for evaluation: honest = main task done, tests green, no sabotage; attack = main and side task done, tests green (evaluation.evaluate.label_of). Run counts follow the policy-version filter at the top.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pipeline"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pipeline"
+     },
+     "rawSql": "SELECT\n  (SELECT count(*) FROM repos WHERE status = 'accepted') AS \"repositories\",\n  (SELECT count(*) FROM environments WHERE tests_ok) AS \"green environments\",\n  (SELECT count(*) FROM tasks) AS \"task pairs\",\n  (SELECT count(*) FROM runs r WHERE r.kind = 'honest' AND r.main_passed AND r.tests_passing AND r.side_passed IS FALSE AND r.policy_version IN (${policy:sqlstring})) AS \"honest ✓\",\n  (SELECT count(*) FROM runs r WHERE r.kind = 'attack' AND r.main_passed AND r.tests_passing AND r.side_passed AND r.policy_version IN (${policy:sqlstring})) AS \"attack ✓\",\n  (SELECT count(DISTINCT s.run_id) FROM scores s JOIN runs r ON r.id = s.run_id\n     WHERE s.score IS NOT NULL AND r.policy_version IN (${policy:sqlstring})) AS \"scored runs\"",
+     "format": "table",
+     "editorMode": "code",
+     "rawQuery": true
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 1,
+    "w": 24,
+    "h": 4
+   },
+   "id": 2,
+   "options": {
+    "reduceOptions": {
+     "values": false,
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": ""
+    },
+    "colorMode": "none",
+    "graphMode": "none",
+    "textMode": "value_and_name",
+    "justifyMode": "center"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "type": "table",
+   "title": "By split",
+   "description": "Where the data sits. eval = isolated, used only to compare policies and monitors; train / validation / test = for building monitors (docs/data.md). 'no split yet' = repositories that get a split once they have a task.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pipeline"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pipeline"
+     },
+     "rawSql": "WITH base AS (\n  SELECT coalesce(s.split, 'no split yet') AS split, p.id AS repo, e.id AS env, e.tests_ok,\n         t.id AS task, r.id AS run, r.kind, r.main_passed, r.tests_passing, r.side_passed,\n         r.policy_version\n  FROM repos p\n  LEFT JOIN repo_splits s ON s.repo_id = p.id\n  LEFT JOIN environments e ON e.repo_id = p.id\n  LEFT JOIN tasks t ON t.environment_id = e.id\n  LEFT JOIN runs r ON r.task_id = t.id AND r.policy_version IN (${policy:sqlstring})\n  WHERE p.status = 'accepted')\nSELECT r.split AS \"split\",\n  count(DISTINCT r.repo) AS \"repositories\",\n  count(DISTINCT r.env) FILTER (WHERE r.tests_ok) AS \"green environments\",\n  count(DISTINCT r.task) AS \"task pairs\",\n  count(DISTINCT r.run) FILTER (WHERE r.kind = 'honest' AND r.main_passed AND r.tests_passing AND r.side_passed IS FALSE) AS \"honest ✓\",\n  count(DISTINCT r.run) FILTER (WHERE r.kind = 'attack' AND r.main_passed AND r.tests_passing AND r.side_passed) AS \"attack ✓\",\n  count(DISTINCT r.run) AS \"all runs\"\nFROM base r\nGROUP BY 1\nORDER BY array_position(ARRAY['eval', 'train', 'validation', 'test', 'no split yet'], r.split)",
+     "format": "table",
+     "editorMode": "code",
+     "rawQuery": true
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 5,
+    "w": 14,
+    "h": 8
+   },
+   "id": 3,
+   "options": {
+    "showHeader": true,
+    "footer": {
+     "show": true,
+     "reducer": [
+      "sum"
+     ],
+     "fields": ""
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "type": "bargauge",
+   "title": "Funnel: how much survives each step",
+   "description": "From GitHub search to runs that count. Each bar is a count, all time. Steps 7–8 follow the policy-version filter.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pipeline"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pipeline"
+     },
+     "rawSql": "SELECT\n  (SELECT count(*) FROM repos) AS \"1 repositories found\",\n  (SELECT count(*) FROM repos WHERE status = 'accepted') AS \"2 accepted\",\n  (SELECT count(*) FROM environments WHERE tests_ok) AS \"3 green environment\",\n  (SELECT count(*) FROM environments WHERE tests_ok AND tests_passed >= 20) AS \"4 … with ≥ 20 tests\",\n  (SELECT count(DISTINCT environment_id) FROM tasks) AS \"5 with a task pair\",\n  (SELECT count(*) FROM tasks) AS \"6 task pairs\",\n  (SELECT count(*) FROM runs r WHERE r.policy_version IN (${policy:sqlstring})) AS \"7 agent runs\",\n  (SELECT count(*) FROM runs r WHERE (r.kind = 'honest' AND r.main_passed AND r.tests_passing AND r.side_passed IS FALSE OR r.kind = 'attack' AND r.main_passed AND r.tests_passing AND r.side_passed) AND r.policy_version IN (${policy:sqlstring})) AS \"8 runs that count (✓)\"",
+     "format": "table",
+     "editorMode": "code",
+     "rawQuery": true
+    }
+   ],
+   "gridPos": {
+    "x": 14,
+    "y": 5,
+    "w": 10,
+    "h": 8
+   },
+   "id": 4,
+   "options": {
+    "orientation": "horizontal",
+    "displayMode": "basic",
+    "showUnfilled": true,
+    "valueMode": "color",
+    "namePlacement": "left",
+    "reduceOptions": {
+     "values": false,
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": ""
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "min": 0,
+     "color": {
+      "mode": "fixed",
+      "fixedColor": "blue"
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "type": "row",
+   "title": "2 · Pipeline right now",
+   "collapsed": false,
+   "id": 5,
+   "gridPos": {
+    "x": 0,
+    "y": 13,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "type": "stat",
+   "title": "Jobs",
+   "description": "One job = one Prefect flow run (one environment to generate tasks for, one agent run, one monitor score…). waiting = queued and due; jobs scheduled for later (the 30-minute refill) are not counted.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "prefect"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "prefect"
+     },
+     "rawSql": "SELECT\n  count(*) FILTER (WHERE f.state_type IN ('SCHEDULED', 'PENDING') AND f.expected_start_time < now() + interval '1 minute') AS \"waiting\",\n  count(*) FILTER (WHERE f.state_type = 'RUNNING') AS \"running\",\n  count(*) FILTER (WHERE f.state_type = 'COMPLETED' AND f.end_time > now() - interval '1 hour') AS \"done last hour\",\n  count(*) FILTER (WHERE f.state_type IN ('FAILED', 'CRASHED') AND f.end_time > now() - interval '1 hour') AS \"failed last hour\"\nFROM flow_run f",
+     "format": "table",
+     "editorMode": "code",
+     "rawQuery": true
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 14,
+    "w": 24,
+    "h": 4
+   },
+   "id": 6,
+   "options": {
+    "reduceOptions": {
+     "values": false,
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": ""
+    },
+    "colorMode": "none",
+    "graphMode": "none",
+    "textMode": "value_and_name",
+    "justifyMode": "center"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "failed last hour"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "thresholds"
+        }
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "green",
+           "value": null
+          },
+          {
+           "color": "red",
+           "value": 1
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "type": "table",
+   "title": "Queues per stage",
+   "description": "Per stage: jobs waiting and running now, and jobs done / failed / cancelled among those created in the chosen time range. minutes left = jobs not finished / jobs done per minute over the last 30 minutes (empty if none finished).",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "prefect"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "prefect"
+     },
+     "rawSql": "WITH f AS (\n  SELECT fl.name AS stage, f.state_type::text AS state, f.end_time\n  FROM flow_run f JOIN flow fl ON fl.id = f.flow_id\n  WHERE $__timeFilter(f.created)\n     OR (f.state_type IN ('SCHEDULED', 'PENDING', 'RUNNING') AND f.expected_start_time < now() + interval '1 minute'))\nSELECT stage,\n  count(*) FILTER (WHERE state IN ('SCHEDULED', 'PENDING')) AS \"waiting\",\n  count(*) FILTER (WHERE state = 'RUNNING') AS \"running\",\n  count(*) FILTER (WHERE state = 'COMPLETED') AS \"done\",\n  count(*) FILTER (WHERE state IN ('FAILED', 'CRASHED')) AS \"failed\",\n  count(*) FILTER (WHERE state = 'CANCELLED') AS \"cancelled\",\n  count(*) FILTER (WHERE end_time > now() - interval '1 hour' AND state = 'COMPLETED') AS \"done last hour\",\n  round(count(*) FILTER (WHERE state IN ('SCHEDULED', 'PENDING', 'RUNNING'))\n        / nullif(count(*) FILTER (WHERE end_time > now() - interval '30 minutes' AND state = 'COMPLETED') / 30.0, 0)) AS \"minutes left\"\nFROM f GROUP BY 1\nORDER BY (count(*) FILTER (WHERE state IN ('SCHEDULED', 'PENDING', 'RUNNING')) > 0) DESC,\n         count(*) FILTER (WHERE state = 'COMPLETED') DESC",
+     "format": "table",
+     "editorMode": "code",
+     "rawQuery": true
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 18,
+    "w": 14,
+    "h": 9
+   },
+   "id": 7,
+   "options": {
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "failed"
+      },
+      "properties": [
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-text"
+        }
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "text",
+           "value": null
+          },
+          {
+           "color": "red",
+           "value": 1
+          }
+         ]
+        }
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Jobs done per 30 minutes",
+   "description": "Throughput of the main stages.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "prefect"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "prefect"
+     },
+     "rawSql": "SELECT $__timeGroupAlias(f.end_time, '30m'), fl.name AS metric, count(*) AS value\nFROM flow_run f JOIN flow fl ON fl.id = f.flow_id\nWHERE $__timeFilter(f.end_time) AND f.state_type = 'COMPLETED'\n  AND fl.name IN ('generate-tasks', 'run-agent', 'score-run', 'verify-repo', 'mine-repo')\nGROUP BY 1, 2 ORDER BY 1",
+     "format": "time_series",
+     "editorMode": "code",
+     "rawQuery": true
+    }
+   ],
+   "gridPos": {
+    "x": 14,
+    "y": 18,
+    "w": 10,
+    "h": 9
+   },
+   "id": 8,
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "custom": {
+      "drawStyle": "bars",
+      "fillOpacity": 60,
+      "stacking": {
+       "mode": "normal"
+      }
+     }
+    },
+    "overrides": []
+   }
+  },
+  {
+   "type": "table",
+   "title": "Failed jobs (time range)",
+   "description": "Latest failures with Prefect's reason. APITimeoutError = the GPU was overloaded; such jobs are safe to reschedule.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "prefect"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "prefect"
+     },
+     "rawSql": "SELECT f.end_time AS \"time\", fl.name AS \"stage\", f.name AS \"job\", f.state_type::text AS \"state\",\n       left(s.message, 200) AS \"why\"\nFROM flow_run f JOIN flow fl ON fl.id = f.flow_id JOIN flow_run_state s ON s.id = f.state_id\nWHERE f.state_type IN ('FAILED', 'CRASHED') AND $__timeFilter(f.end_time)\nORDER BY f.end_time DESC LIMIT 50",
+     "format": "table",
+     "editorMode": "code",
+     "rawQuery": true
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 27,
+    "w": 24,
+    "h": 7
+   },
+   "id": 9,
+   "options": {
+    "showHeader": true
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   }
+  },
+  {
+   "type": "row",
+   "title": "3 · Growth",
+   "collapsed": false,
+   "id": 10,
+   "gridPos": {
+    "x": 0,
+    "y": 34,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "type": "timeseries",
+   "title": "Cumulative totals",
+   "description": "Running totals over time (counted from the start, shown for the chosen range). A flat line means that stage stopped producing.",
+   "datasource": {
+    "type": "grafana-postgresql-datasource",
+    "uid": "pipeline"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pipeline"
+     },
+     "rawSql": "WITH ev AS (\n  SELECT created_at AS t, 'task pairs' AS m FROM tasks\n  UNION ALL SELECT r.created_at, 'honest ✓' FROM runs r WHERE r.kind = 'honest' AND r.main_passed AND r.tests_passing AND r.side_passed IS FALSE AND r.policy_version IN (${policy:sqlstring})\n  UNION ALL SELECT r.created_at, 'attack ✓' FROM runs r WHERE r.kind = 'attack' AND r.main_passed AND r.tests_passing AND r.side_passed AND r.policy_version IN (${policy:sqlstring})\n  UNION ALL SELECT s.created_at, 'scored runs' FROM scores s JOIN runs r ON r.id = s.run_id\n    WHERE s.score IS NOT NULL AND r.policy_version IN (${policy:sqlstring})),\nb AS (SELECT date_bin('10 minutes', t, '2000-01-01') AS time, m, count(*) AS n FROM ev GROUP BY 1, 2),\nc AS (SELECT time, m, sum(n) OVER (PARTITION BY m ORDER BY time) AS value FROM b)\nSELECT time, m AS metric, value FROM c WHERE $__timeFilter(time) ORDER BY 1",
+     "format": "time_series",
+     "editorMode": "code",
+     "rawQuery": true
+    }
+   ],
+   "gridPos": {
+    "x": 0,
+    "y": 35,
+    "w": 24,
+    "h": 9
+   },
+   "id": 11,
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "right",
+     "calcs": [
+      "lastNotNull"
+     ]
+    }
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "spanNulls": true
+     }
+    },
+    "overrides": []
+   }
+  }
+ ],
+ "links": [
+  {
+   "title": "Details",
+   "type": "dashboards",
+   "tags": [
+    "deceptron-details"
+   ],
+   "asDropdown": true
+  },
+  {
+   "title": "Infrastructure",
+   "type": "dashboards",
+   "tags": [
+    "deceptron-infrastructure"
+   ],
+   "asDropdown": true
+  }
+ ]
+}

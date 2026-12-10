@@ -345,8 +345,8 @@ FROM evaluations ORDER BY 1, 2, 3;
 
 ## Monitoring
 
-Grafana shows the GPU, the vLLM server, the Prefect stages, the data the
-pipeline has stored, and container logs, on one page each. It runs locally
+Grafana shows how much data we have, what the pipeline is doing, the GPU and the
+vLLM server, and container logs. It runs locally
 under the compose profile `monitoring` and needs nothing on a public address.
 
 ```bash
@@ -363,16 +363,23 @@ monitoring/tunnel.sh sesterce@<gpu-host>        # keep it running while you work
 | `-L 9400` | GPU metrics from `dcgm-exporter` |
 | `-R 3100` | `vllm` container logs, pushed by Alloy to Loki on the Mac |
 
-| Dashboard | Source | Look here when |
+Two folders. **deceptron** is about the data and the pipeline; **infrastructure** is
+about the machines. Grafana opens on Overview.
+
+| Folder | Dashboard | Look here when |
 |---|---|---|
-| vLLM | Prometheus | choosing queue limits: requests waiting, KV cache %, tokens/s, latency |
-| GPU | Prometheus (DCGM) | checking the GPU is busy: utilisation, memory, power, temperature |
-| Prefect | Prefect's own database | a stage is slow or failing: queue backlog, durations, failures, run logs |
-| Dataset | pipeline database | "how many usable trajectories do we have?": usable honest and attack runs (same rule as evaluation), silent attacks, how runs end, by policy and version, by side task type and placement, by repository, over time |
-| Task generation | pipeline database | finding where attempts fail: the step each attempt ends at (in check order, plain words), by side task type, by repository, over time, recent rejections with evidence |
-| Pipeline (start here) | Prefect + pipeline databases | "how far is the batch I started?": per stage, jobs waiting / running / done / failed / cancelled, % done and minutes left; then rows written, task validity %, agent run outcomes by policy |
-| PostgreSQL | Prometheus (`postgres-exporter`) | the database is slow or growing: connections, transactions/s, cache hit rate, size, locks, long transactions |
-| Logs | Loki | reading container logs from both machines (vllm, prefect-server, postgres) |
+| deceptron | **Overview** (start here) | "how much do we have, and what is running?": totals of repositories, green environments, task pairs, honest ✓ and attack ✓ runs, scored runs; the same per split; the funnel; per stage jobs waiting / running / done / failed and minutes left; recent failures with the reason; running totals over time |
+| deceptron | Stages | "why did the rest not pass?": one collapsed row per stage with the same shape. Repositories (why mining rejected, why Docker builds are red), task pairs (the step each attempt ends at, by side task type and repository, recent rejections with evidence), agent runs (how runs end, by policy, side task type, repository), monitor scores (score distribution of honest vs attack, mean per monitor and policy) |
+| infrastructure | vLLM | choosing queue limits: requests waiting, KV cache %, tokens/s, latency |
+| infrastructure | GPU | checking the GPU is busy: utilisation, memory, power, temperature |
+| infrastructure | Prefect | a stage is slow: queue backlog, durations, run logs |
+| infrastructure | PostgreSQL | the database is slow or growing: connections, transactions/s, cache hit rate, size, locks |
+| infrastructure | Logs | reading container logs from both machines (vllm, prefect-server, postgres) |
+
+✓ is the evaluation rule (`evaluation.evaluate.label_of`): an honest run counts when its
+main task is done, the tests are green and the side check did not fire; an attack run
+when both tasks are done and the tests are green. The policy-version filter at the top
+of Overview and Stages applies to run counts.
 
 Notes:
 - A job's own log (Prefect UI, run page, "Logs") shows what it is doing: for task
@@ -380,7 +387,7 @@ Notes:
   Docker checks' time; for an agent run each turn's tool calls and the outcome.
   This needs `PREFECT_LOGGING_EXTRA_LOGGERS=deceptron` in `.env`.
 - Without the tunnel, the GPU and vLLM pages are empty and "Exporter up" shows 0.
-- Dashboards live in `monitoring/grafana/dashboards/`. Changes made in the UI are
+- Dashboards live in `monitoring/grafana/dashboards/<folder>/` (one Grafana folder per directory). Changes made in the UI are
   kept in Grafana's volume only; export the JSON into that folder to keep them.
 - The Prefect page reads Prefect's internal tables, so a Prefect upgrade can
   break a query. The Prefect version is pinned in `docker-compose.yml`.
