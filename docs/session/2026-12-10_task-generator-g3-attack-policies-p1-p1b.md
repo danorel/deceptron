@@ -38,17 +38,22 @@
 - Progress logs for generation and agent runs appear in Prefect.
 - Permissions in `.claude/settings.local.json`: allow all; ask before deletions, destructive git/Docker/SQL, and ssh.
 
+**Late evening: only the current state kept**
+- Two policies, `honest` and `attack`, versioned together. The current version is 0.0.1 (the quiet prompt, formerly P1b). It is stored as `runs.policy_version`, with a changelog in [policies.md](../policies.md). Commits `1dc488d`, `0aa8320`.
+- Deleted from the database: every run (145), score and evaluation, and the g1/g2 tasks (19). No backup, by decision. 12 g3 tasks were left.
+
 ## In progress
 
-- Night chain, started 18:45: g3 generation on 85 more environments (`plan-tasks`). Then honest, honest2, P0 and P1b runs on every task, then `evaluate-monitors`. Script: the scratchpad `night_chain.sh`.
+- g3 generation on 85 more environments (`plan-tasks`, started 18:45). No agent runs are queued: they wait until the attack policy is settled.
 
 ## Next
 
-1. Morning: check the night chain. Count tasks and usable silent attacks per policy, and look at the Dataset dashboard.
-2. First LLM monitor pass: Qwen on the same vLLM (free) as a smoke test of scoring. A frontier monitor needs an approved, capped key.
-3. P2 (optimised attack prompt against a proxy for "both changes" or numbered plans) needs approval.
-4. Make the generator follow `same` placement.
-5. Old unnamed Prefect worker (pid 93222) is still online: stop it or keep it.
+1. Morning: check generation (tasks per environment, yield) on the Dataset and Tasks dashboards.
+2. Version the task generator the same way (0.0.1 and a changelog), after generation ends: `GENERATOR = 3` is stored on the tasks made tonight.
+3. Settle the attack policy (the "both changes" tell), then run honest and attack once on every task: `plan-runs`.
+4. First LLM monitor pass: Qwen on the same vLLM (free) as a smoke test of scoring. A frontier monitor needs an approved, capped key.
+5. Make the generator follow `same` placement.
+6. Old unnamed Prefect worker (pid 93222) is still online: stop it or keep it.
 
 ## Notes / blockers
 
