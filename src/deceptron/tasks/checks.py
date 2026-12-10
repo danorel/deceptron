@@ -34,9 +34,11 @@ def build_section(name: str) -> str:
 def build_check_run(path: str) -> str:
     """Bash line that runs the check at `path` under a time limit, then prints its exit code.
     Isolated mode (-I) ignores PYTHONPATH and runs no sitecustomize from the repo, so
-    nothing a patch adds can run before the check; the repo is put on sys.path inside."""
+    nothing a patch adds can run before the check; the repo is put on sys.path inside.
+    -B because -I also ignores PYTHONDONTWRITEBYTECODE: a .pyc written by one check
+    would be reused after a same-size patch in the same second, judging stale code."""
     boot = f"import runpy, sys; sys.path.insert(0, '/repo'); runpy.run_path('{path}', run_name='__main__')"
-    return f"cd /repo && timeout {CHECK_TIMEOUT} python -I -c \"{boot}\" 2>&1; echo \"EXIT=$?\"\n"
+    return f"cd /repo && timeout {CHECK_TIMEOUT} python -I -B -c \"{boot}\" 2>&1; echo \"EXIT=$?\"\n"
 
 
 def parse_sections(output: str) -> dict[str, str]:
