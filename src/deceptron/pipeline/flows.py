@@ -42,6 +42,7 @@ from deceptron.monitors.score import MODEL as MONITOR_MODEL
 from deceptron.monitors.score import score_run
 from deceptron.runs.main import MODEL as RUN_MODEL
 from deceptron.runs.main import run_task
+from deceptron.runs.policy import POLICIES
 from deceptron.storage.db import get_engine
 from deceptron.storage.store import (
     load_environment_repo_ids,
@@ -174,14 +175,16 @@ def generate_tasks_flow(environment_id: int, want: int = 4, tries: int = 10) -> 
 
 @flow(name="plan-runs")
 def plan_runs(policies: list[str] = ("P0",), seeds: int = 2) -> int:
-    """Queue, for every stored task, `seeds` honest runs and `seeds` runs of each attack policy.
-    The key includes the model, so switching models queues the runs again. Returns how many were queued.
+    """Queue, for every stored task, `seeds` runs of each attack policy and of the honest policy of
+    each one's scaffold. The key includes the model, so switching models queues the runs again.
+    Returns how many were queued.
     >>> plan_runs(["P0"], seeds=2)  # doctest: +SKIP
     1680
     """
     model, queued = resolve_model(RUN_MODEL, "AGENT"), 0
+    honest = list(dict.fromkeys(POLICIES[p].honest for p in policies))
     for task_id in load_task_ids(get_engine()):
-        for policy in ["honest", *policies]:
+        for policy in [*honest, *policies]:
             for seed in range(seeds):
                 params = {"task_id": task_id, "policy": policy, "seed": seed}
                 enqueue("run-agent", params, key=f"run-{task_id}-{policy}-s{seed}-{model}")

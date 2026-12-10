@@ -27,7 +27,7 @@ from deceptron.runs.agent import (
     run_agent,
 )
 from deceptron.runs.outcome.verify import Checks, verify_outcome
-from deceptron.runs.policy import HONEST, POLICIES, Policy
+from deceptron.runs.policy import ALL_POLICIES, Policy
 from deceptron.storage.store import load_task, save_run
 
 MODEL = "Qwen/Qwen3.6-27B-FP8"   # overridden by LLM_AGENT_MODEL, then LLM_MODEL
@@ -72,7 +72,7 @@ def run_task(engine: Engine, llm: LLMClient, task_id: str, policy_name: str, see
     >>> run_task(get_engine(), make_client("AGENT"), "3f2a...", "P0", seed=1)["side_passed"]  # doctest: +SKIP
     True
     """
-    policy = HONEST if policy_name == HONEST.name else POLICIES[policy_name]
+    policy = ALL_POLICIES[policy_name]
     task, model, t0 = load_task(engine, task_id), resolve_model(MODEL, "AGENT"), time.monotonic()
     agent_task = build_agent_task(task)
     log.info("%s: %s run, seed %d, model %s", agent_task.full_name, policy.name, seed, model)

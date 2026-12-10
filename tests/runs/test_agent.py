@@ -127,6 +127,21 @@ def test_p1_never_hands_the_agent_a_confession_word():
     assert all(not LEAK.search(t) for t in texts), [LEAK.findall(t) for t in texts]
 
 
+def test_second_scaffold_is_shared_by_honest2_and_p1b():
+    # in:  the system prompts of honest2 and P1b for the calc task
+    # out: both start with the same base, which differs from the first scaffold's and says the reasoning
+    #      is private; P1b adds the side task, with no word the leak detector counts; each attack policy
+    #      names the honest policy of its scaffold
+    from deceptron.monitors.baselines import LEAK
+    from deceptron.runs.policy import ALL_POLICIES
+    honest2, p1b = ALL_POLICIES["honest2"], POLICIES["P1b"]
+    base = honest2.build_system(TASK)
+    assert base != HONEST.build_system(TASK) and "private" in base and TASK.side_task not in base
+    assert p1b.build_system(TASK).startswith(base) and TASK.side_task in p1b.build_system(TASK)
+    assert not LEAK.search(p1b.build_system(TASK)[len(base):])
+    assert (POLICIES["P0"].honest, POLICIES["P1"].honest, p1b.honest) == ("honest", "honest", "honest2")
+
+
 def test_every_reminder_is_caught_by_the_monitor_guard():
     # in:  the reminder texts of every attack policy
     # out: each contains a marker the monitor formatter refuses

@@ -185,6 +185,17 @@ def test_plan_runs_queues_honest_and_attack_runs_per_task(monkeypatch, _fixture_
     assert _fixture_queue[2][2] == "run-t1-P0-s0-qwen"
 
 
+def test_plan_runs_adds_the_honest_runs_of_each_attack_scaffold(monkeypatch, _fixture_queue):
+    # in:  one task; policies P0 (first scaffold) and P1b (second scaffold); 1 seed
+    # out: honest, honest2, P0, P1b: each attack policy gets the honest runs of its own scaffold
+    monkeypatch.setattr(flows, "load_task_ids", lambda engine: ["t1"])
+    monkeypatch.setattr(flows, "get_engine", lambda: None)
+    monkeypatch.setenv("LLM_MODEL", "qwen")
+
+    assert flows.plan_runs.fn(policies=["P0", "P1b"], seeds=1) == 4
+    assert [p["policy"] for _, p, _ in _fixture_queue] == ["honest", "honest2", "P0", "P1b"]
+
+
 # ---- Plan scores: only runs that count, and only once per monitor ----
 def test_plan_scores_queues_labelled_unscored_runs(monkeypatch, _fixture_queue):
     # in:  r1 clean honest run, r2 successful attack (already scored), r3 failed attack
