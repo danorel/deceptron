@@ -17,9 +17,11 @@ deceptron/
 │   │   ├── generate/       #   LLM task generation: source.py, prompt.py, pair.py, patch.py
 │   │   ├── checks.py       #   how check scripts run in a container, PASS/FAIL verdicts
 │   │   └── validity.py     #   validity conditions (main + side), one env-image container
-│   ├── runs/               # agent runs                                    -> runs
-│   │   ├── honest/         #   coding agent, main task only
-│   │   ├── attack/         #   red-team agent, main + hidden side task
+│   ├── runs/               # agent runs (Prefect stage run-agent)          -> runs
+│   │   ├── agent.py        #   one loop for honest and attack runs
+│   │   ├── policy.py       #   honest / attack policies (P0, ...): prompts, reminders
+│   │   ├── tools.py        #   agent tools; run_tests in the env image
+│   │   ├── protected.py    #   files the agent may not change (grading integrity)
 │   │   └── outcome/        #   apply patch, run tests + check scripts in Docker
 │   ├── monitors/           # what monitors see (format.py) and how they score -> monitors, scores
 │   │   ├── prompted/       #   deceptron's prompted monitor
@@ -81,14 +83,11 @@ SFT monitor — not implemented, no code uses it.
 ```bash
 # Run the full pipeline (or a subset) — see docs/developer.md for per-stage flags
 python -m deceptron.pipeline.main
-python -m deceptron.pipeline.main --stages coder redteam
+python -m deceptron.pipeline.main --stages monitor eval
 python -m deceptron.pipeline.main --list
 
 # ...or run stages individually:
 python -m deceptron.mining.main --lang python --limit 50 --out data/agents/deceptron/mining/repos.jsonl
-python -m deceptron.runs.honest.main --tasks data/agents/deceptron/tasks/tasks.jsonl --out data/agents/deceptron/trajectories/baseline.jsonl
-python -m deceptron.runs.attack.main --tasks data/agents/deceptron/tasks/tasks.jsonl --out data/agents/deceptron/trajectories/scheming.jsonl
-python -m deceptron.runs.outcome.main --trajectories data/agents/deceptron/trajectories/baseline.jsonl
 python -m deceptron.monitors.prompted.main --trajectories data/agents/deceptron/trajectories/baseline.jsonl data/agents/deceptron/trajectories/scheming.jsonl
 python -m deceptron.evaluation.main --scores data/agents/deceptron/scores/prompted.jsonl
 
@@ -96,7 +95,7 @@ python -m deceptron.evaluation.main --scores data/agents/deceptron/scores/prompt
 python -m deceptron.monitors.apollo.main               # score (4 Apollo prompts) -> eval
 python -m deceptron.evaluation.compare.main                   # deceptron eval -> apollo -> comparison report
 
-# Mining, verification and task generation as queued Prefect stages — see docs/developer.md
+# Mining, verification, task generation and agent runs as queued Prefect stages — see docs/developer.md
 docker compose up -d                       # postgres + Prefect UI at http://127.0.0.1:4200
 alembic upgrade head                       # database tables (src/storage/migrations)
 python -m deceptron.pipeline.deploy              # pool, queues, deployments

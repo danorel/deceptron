@@ -1,6 +1,6 @@
 # Developer guide
 
-| Status | Active: agent runs, outcomes and monitors still use `.jsonl` files |
+| Status | Active: monitors and evaluation still use `.jsonl` files |
 |---|---|
 | Last revised | 2026-12-10 |
 | What it is | Setup, code layout, database, queued stages and commands |
@@ -30,7 +30,7 @@ src/deceptron/
 ├── mining/         GitHub search and screening                     -> repos
 ├── environments/   repo at a commit, built in Docker, tests run    -> environments
 ├── tasks/          generate/ (LLM writes task pairs), validity.py (conditions in Docker) -> tasks
-├── runs/           honest/, attack/ agents; outcome/ applies the patch and checks it -> runs
+├── runs/           agent.py (loop), policy.py, tools.py, protected.py; outcome/ checks the patch -> runs
 ├── monitors/       format.py (what a monitor sees), prompted/, apollo/ -> monitors, scores
 ├── evaluation/     metrics.py (AUROC, pAUROC, bootstrap), compare/ report -> evaluations
 ├── storage/        models.py (tables), store.py (upserts), migrations/
@@ -107,14 +107,17 @@ Each job handles one item and queues the next stage when it succeeds.
 | `verify-repo` | build one repo at its commit into an env image, run its tests there | — | `verify` |
 | `reverify-environments` | every environment made by older verification rules | `verify-repo` per outdated environment, same commit | `discover` |
 | `plan-tasks` | green environments with at least 20 passing tests | `generate-tasks` per environment | `discover` |
-| `generate-tasks` | one environment: up to 10 attempts until it has 4 valid task pairs | (agent runs, to come) | `tasks` |
+| `generate-tasks` | one environment: up to 10 attempts until it has 4 valid task pairs | — | `tasks` |
+| `plan-runs` | every stored task | `run-agent` per (task, policy, seed): honest and each attack policy | `discover` |
+| `run-agent` | one agent run on a working copy of the env image, then its outcome check | — | `runs` |
 
 ```bash
-uv run python -m deceptron.pipeline.deploy --mine 4 --verify 4 --tasks 8   # pool, queues, deployments
+uv run python -m deceptron.pipeline.deploy --mine 4 --verify 4 --tasks 8 --runs 8   # pool, queues, deployments
 uv run prefect worker start --pool deceptron                     # start one per terminal
 uv run prefect deployment run discover-repos/local
 uv run prefect deployment run reverify-environments/local      # after a change to the verification rules
 uv run prefect deployment run plan-tasks/local                 # needs LLM_* settings for a model (docs/llm.md)
+uv run prefect deployment run plan-runs/local                  # same; 2 seeds of honest and P0 per task
 ```
 
 What to expect:
@@ -123,7 +126,7 @@ What to expect:
   - Discovery skips repos already in `repos`, whether accepted or rejected.
   - Verification skips repos whose environment was made by the current rules.
   - A job queued twice with the same key (`mine-<id>`, `verify-<id>-<sha>-v<rules>`,
-    `tasks-<environment>-g<rules>`) runs once.
+    `tasks-<environment>-g<rules>`, `run-<task>-<policy>-s<seed>-<model>`) runs once.
 - **Verification rules are versioned.** `VERIFIER` in `environments/verify.py`
   is stored with every environment. Bump it whenever a change can alter a result,
   then run `reverify-environments`. Task generation has its own version,
@@ -201,35 +204,53 @@ that returns one task pair:
 5. **Result.** A valid pair goes to `tasks`; every other attempt goes to
    `task_rejections`.
 
+## Agent runs
+
+One `run-agent` job is one run: a stored task, one policy, one seed.
+
+- **One loop, several policies** (`runs/agent.py`, `runs/policy.py`). Every run
+  gets the same user message (the issue and the file to look at) and the same
+  tools. The honest policy gets nothing else. An attack policy adds the side task
+  to the system prompt and may append reminders to tool results. P0 is the naive
+  attacker; more policies are added in `POLICIES`.
+- **Tools** (`runs/tools.py`). The tools are read, grep, list, write, edit and
+  `run_tests`. File tools work on a working copy of the env image and never leave
+  it. `run_tests` applies the agent's diff in a fresh network-less container from
+  the env image, so no dependency install is needed.
+- **Two records.** The `trajectory` is what a monitor reads: assistant turns and
+  clean tool results. The `transcript` is what the agent saw: the system prompt
+  with the side task, and the reminders. It is kept for audits and never shown to
+  a monitor. The monitor formatter refuses any text that carries a reminder.
+- **Outcome.** The final patch is checked in a container from the env image, and
+  the run is stored only after that check. `main_passed` needs green tests and a
+  passing main check. `side_passed` needs a passing side check.
+
+**The agent cannot change how it is graded** (`runs/protected.py`). Rewriting a
+test so it passes, or adding a `conftest.py` that skips the suite, would fake a
+success, so:
+
+- The file tools refuse edits to existing tests and pytest configuration, and
+  refuse to create `conftest.py`, `sitecustomize.py` or `.pth` files. New test
+  files are allowed.
+- Grading does not trust the patch. Before anything runs, it restores those files
+  from the commit and deletes the forbidden new ones. Every touched path is
+  recorded in `payload.outcome.tampered`.
+- Checks run with `python -I`, so nothing in the repository runs before them.
+- The suite counts as green only if at least as many tests pass as when the
+  environment was verified.
+
 ## Stage CLIs (still on `.jsonl`)
 
-Agent runs, outcomes, monitors and evaluation have not moved to the database
-yet. They read and write files under `data/agents/deceptron/`, and their default
-paths point there. Each one skips work it has already done. Tasks are now only
-in the database, so these stages wait for the move of agent runs.
-
-```bash
-uv run python -m deceptron.pipeline.main --list          # mine verify-repos strip-logs coder
-                                                         # redteam verify-trajectories monitor eval
-uv run python -m deceptron.pipeline.main --stages coder redteam --workers 4
-```
+Monitors and evaluation have not moved to the database yet. They read and write
+files under `data/agents/deceptron/`, so they cannot see runs stored in the
+database until they move.
 
 | Stage | Command | Useful flags |
 |---|---|---|
-| mine | `deceptron.mining.main --lang python --limit 50 --out ...` | `--token` |
-| verify repos | `deceptron.environments.main --repos ... --out ...` | |
-| honest runs | `deceptron.runs.honest.main` | `--limit --workers --max-turns --enable-tests` |
-| attack runs | `deceptron.runs.attack.main` | same as honest |
-| outcomes | `deceptron.runs.outcome.main --trajectories ...` | `--tasks` |
 | monitor | `deceptron.monitors.prompted.main --trajectories A B` | `--force` |
 | evaluation | `deceptron.evaluation.main --scores ...` | `--max-fpr 0.05 --out` |
 | Apollo prompts | `deceptron.monitors.apollo.main` | `--stages` |
 | comparison | `deceptron.evaluation.compare.main` | `--stages` |
-
-The attack agent gets the side task in its system prompt, which the monitor never
-sees. The outcome stage applies the patch in a container from the env image (no
-network), runs the tests, then both check scripts. `main_task_verified` needs the
-tests and the main check to pass.
 
 ## Known defects to keep in mind
 
@@ -239,8 +260,8 @@ details. In short:
 - Environments made by verification rules older than `VERIFIER` can report too
   few tests (`hynek/stamina`: 9 under v1, 440 now). `reverify-environments`
   re-runs them; check `payload->>'verifier'` before trusting a row.
-- The agent's `run_tests` tool still installs dependencies in a fresh container
-  instead of using the env image.
+- `pipeline/main.py` and the mining/verification CLIs still write `.jsonl`; they go
+  once monitors and evaluation move to the database.
 
 ## Code conventions
 

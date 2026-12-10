@@ -142,10 +142,11 @@ LLM_MODEL=Qwen/Qwen3.6-27B
 OPENAI_API_KEY=none        # any non-empty string; vLLM ignores it
 ```
 
-`LLM_MODEL` overrides the model for all stages. Set it inline to change one stage:
-`LLM_MODEL=... uv run python -m deceptron.runs.honest.main ...`. For bulk runs,
-throughput comes from `--workers` (vLLM batches concurrent requests), not from
-single-stream speed. Watch the KV-cache percentage in vLLM's logs and back off near 90%.
+`LLM_MODEL` overrides the model for all stages. The Prefect workers read it from
+`.env` when a job starts. For bulk runs, throughput comes from concurrency (vLLM
+batches concurrent requests): raise the `tasks` and `runs` queue limits
+(`deceptron.pipeline.deploy --tasks N --runs N`). Single-stream speed matters less.
+Watch the KV-cache percentage in vLLM's logs and back off near 90%.
 
 ## The Anthropic backend
 
