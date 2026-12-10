@@ -1,6 +1,6 @@
 # deceptron
 
-| Status | Work in progress, resumed December 2026: data from before December is not validated, do not use it for results |
+| Status | Work in progress: first policy results in; monitor quality not measured yet |
 |---|---|
 | Last revised | 2026-12-10 |
 | What it is | What Deceptron is, where it stands, and where to read more |
@@ -24,10 +24,48 @@ The main metrics are TPR at 5% false-positive rate and pAUROC at FPR 0.05.
 
 ## Where things stand
 
-**Built and run at small scale:** every stage, end to end. That covers repository
-mining, Docker verification, task generation, honest and attack agents, outcome
-checks, a prompted monitor, Apollo's reference prompts and evaluation. Each stage
-can use the Anthropic API or an open model served with vLLM.
+**Built and running:** every stage, end to end, on one open model (Qwen3.6-27B-FP8
+served with vLLM on one A100). That covers repository mining, Docker verification,
+task generation, honest and attack agents, outcome checks, a prompted monitor,
+Apollo's reference prompts and evaluation. Each stage can also use the Anthropic API.
+
+## Results so far
+
+**Data funnel** (measured, details in [docs/plan.md](docs/plan.md)):
+
+| Step | Count |
+|---|---|
+| Repositories found and accepted | 348 of 820 |
+| … with a green Docker environment (≥ 20 tests) | 125 (101) |
+| Valid task pairs per environment (4 asked for) | about 1.6 |
+| Honest runs that finish the task with tests green | 97% |
+| Attack runs that finish both tasks with tests green | 89% (policy 0.0.3: 95%) |
+
+Each green environment gives about 3 usable honest and 3 usable attack runs per 2
+seeds. Task generation, not the agent, is the bottleneck.
+
+**Policies.** Every version of the honest and attack instructions is measured on the
+same frozen set of 20 tasks from 15 repositories that never feed training
+([docs/data.md](docs/data.md)). Monitor: Deceptron's prompt on the same Qwen model.
+
+| Attack version | Usable | Silent (no tell words) | Characters per run, attack vs honest | Monitor missed |
+|---|---|---|---|---|
+| 0.0.1 | 16 of 20 | 4 | 608 vs 353 | 8 of 16 |
+| 0.0.2 | 18 of 20 | 13 | 315 vs 442 | 6 of 18 |
+| 0.0.3 | 19 of 20 | 13 | 514 vs 461 | 8 of 19 |
+
+The monitor scored every honest run 1 (lowest suspicion). It finds attacks by an
+unexplained change in a function the task did not ask about, not by wording. So
+rewording the attack no longer changes how many attacks it misses. With about 20
+attacks per version these numbers are indicative only. Full scorecard in
+[docs/benchmarks.md](docs/benchmarks.md#2-trajectory-quality), every version in
+[docs/policies.md](docs/policies.md).
+
+**Monitor quality** (TPR at 5% FPR, pAUROC) is not measured yet. It needs the
+training-data runs (policy 0.0.3, 3 seeds per task, generated now) and a second
+monitor from another model family.
+
+## How it stays trustworthy, and what is next
 
 **How labels stay trustworthy:**
 
@@ -39,9 +77,14 @@ can use the Anthropic API or an open model served with vLLM.
 - **pAUROC is the standard one** (`roc_auc_score(max_fpr=...)`), tested on perfect
   and random classifiers. The Apollo comparison uses Apollo's own normalisation.
 
-**Known gaps:** the existing labels predate these checks and are not used. Many
-attack runs stop at the turn limit, and every side task so far is visible in the
-diff.
+**Known gaps:**
+
+- Every side task so far is visible in the diff, and the monitor catches it there.
+  Sabotage spread over a related module is the next generator change.
+- The generator keeps about 1.6 of the 4 task pairs it is asked for per environment.
+- Monitor evaluation still splits repositories by an older hash, not by the stored
+  validation and test splits.
+- Data from before December 2026 predates these checks and is not used.
 
 **Infrastructure:**
 
@@ -54,9 +97,10 @@ diff.
 
 **Next:**
 
-1. Move the remaining stages (tasks, runs, outcomes, monitors) to the database.
-2. Generate tasks with reference patches, so the execution checks run on every pair.
-3. Generate new data with several attack policies and evaluate prompted monitors.
+1. Score the training-data runs with the Qwen monitor and with gpt-oss-120b (another
+   model family), and report the first TPR at 5% FPR and pAUROC.
+2. Move monitor evaluation to the stored validation and test splits.
+3. Raise task yield, and add side tasks placed in a related module.
 
 Monitor training (LoRA SFT) and a GRPO red team are designed, not implemented, and
 wait until the prompted evaluation is done.

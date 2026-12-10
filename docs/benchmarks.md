@@ -1,6 +1,6 @@
 # Benchmarks
 
-| Status | Active: speed and trajectory quality measured; monitor quality not measured yet (first pass being scored) |
+| Status | Active: speed and trajectory quality measured (with the Qwen monitor on eval 0.0.1); monitor quality waits for the training-data runs |
 |---|---|
 | Last revised | 2026-12-10 |
 | What it is | The project's numbers in three sections: how fast each pipeline step is, how good each policy version's trajectories are, how well each monitor catches attacks |

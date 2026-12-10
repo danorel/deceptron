@@ -62,7 +62,9 @@ and only with an approved spend-capped key.
 | M5 | other model families | through OpenRouter, only with an approved spend-capped key |
 
 The plan also asks for one open monitor model from a different family than the
-attacker. A monitor from the same family may share the attacker's blind spots.
+attacker. A monitor from the same family may share the attacker's blind spots. The
+first pick is gpt-oss-120b, served with vLLM on the same A100 once the agent runs are
+done (one model on the GPU at a time). It has not been run yet.
 
 ## What other teams do
 

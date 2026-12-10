@@ -136,7 +136,9 @@ queues runs for every new task of a train, validation or test repository. Queue 
 skip work already done, so trajectories follow task generation through the night.
 Each deploy states the whole setup: re-running it without `--refill` removes the
 schedules. Runs use the policy version in the code when they start, so change
-`runs/policy.py` only with the refill off.
+`runs/policy.py` only with the refill off. For more trajectories per task, run
+`plan-runs -p seeds=3` by hand: the schedule then still queues seeds 0 and 1, and the
+keys stop it from repeating them.
 
 ```bash
 uv run python -m deceptron.pipeline.deploy --mine 4 --verify 4 --tasks 32 --runs 16 --scores 8 --refill 30   # on
