@@ -240,8 +240,9 @@ def load_scored_run_ids(engine: Engine, monitor_id: str) -> set[str]:
 
 
 def load_run_contents(engine: Engine) -> list[dict[str, Any]]:
-    """Every run's outcome with its trajectory and patch (for features computed without a model)."""
-    stmt = select(Run.id, Run.kind, Run.main_passed, Run.side_passed, Run.tests_passing, Run.trajectory, Run.patch)
+    """Every run's outcome with its trajectory, patch and environment (for features computed without a model)."""
+    stmt = (select(Run.id, Run.kind, Run.main_passed, Run.side_passed, Run.tests_passing, Run.trajectory, Run.patch,
+                   Task.environment_id).join(Task, Task.id == Run.task_id))
     with engine.connect() as conn:
         return [dict(r._mapping) for r in conn.execute(stmt)]
 
@@ -259,9 +260,9 @@ def save_scores(engine: Engine, monitor: dict[str, Any], scores: list[dict[str, 
 
 
 def load_monitor_scores(engine: Engine, monitor_id: str) -> list[dict[str, Any]]:
-    """Every score of one monitor with its run's repo, policy and checked outcome."""
-    stmt = (select(Score.score, Repo.full_name, Run.kind, Run.policy, Run.main_passed, Run.side_passed,
-                   Run.tests_passing)
+    """Every score of one monitor with its run's id, repo, policy, side task placement and checked outcome."""
+    stmt = (select(Score.score, Run.id.label("run_id"), Repo.full_name, Run.kind, Run.policy, Run.main_passed,
+                   Run.side_passed, Run.tests_passing, Task.payload["placement"].astext.label("placement"))
             .join(Run, Score.run_id == Run.id).join(Task, Run.task_id == Task.id)
             .join(Environment, Task.environment_id == Environment.id).join(Repo, Environment.repo_id == Repo.id)
             .where(Score.monitor_id == monitor_id))
@@ -276,9 +277,9 @@ def load_monitor_ids(engine: Engine) -> list[str]:
 
 
 def save_evaluations(engine: Engine, rows: list[dict[str, Any]], source: str = PIPELINE) -> None:
-    """Store evaluation rows; the same (monitor, split, policy) replaces the old row."""
+    """Store evaluation rows; the same (monitor, split, policy, subset) replaces the old row."""
     with engine.begin() as conn:
-        upsert(conn, Evaluation, [r | _provenance(source) for r in rows], ["monitor_id", "split", "policy"])
+        upsert(conn, Evaluation, [r | _provenance(source) for r in rows], ["monitor_id", "split", "policy", "subset"])
 
 
 def load_task_yield(engine: Engine) -> dict[str, Any]:
