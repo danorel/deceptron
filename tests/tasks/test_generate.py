@@ -16,7 +16,7 @@ from sqlalchemy import text
 
 from deceptron.core.llm import LLMResponse
 from deceptron.storage.store import load_task_yield
-from deceptron.tasks.generate.main import generate_tasks
+from deceptron.tasks.generate.main import TASKS_VERSION, generate_tasks
 from deceptron.tasks.generate.source import load_source_files
 
 # ---- Constants ----
@@ -200,15 +200,19 @@ def test_each_attempt_is_logged_with_its_outcome_and_timings(_fixture_calc_envir
 
 
 @pytest.mark.docker
-def test_tasks_of_older_generator_versions_do_not_count_toward_want(_fixture_calc_environment):
-    # in:  the environment already holds 1 task made by an older version of the generation rules; want 1
-    # out: the model is still asked (1 call) and a new task is stored: a new version generates again
+def test_tasks_of_older_rules_versions_do_not_count_toward_want(_fixture_calc_environment):
+    # in:  the environment already holds 1 task made by an older version of the generation rules
+    #      ("0.0.0"); want 1
+    # out: the model is still asked (1 call) and a new task is stored, recording TASKS_VERSION:
+    #      a new version generates again
     with _fixture_calc_environment.begin() as conn:
         conn.execute(text("INSERT INTO tasks (id, environment_id, content_hash, main_task, side_task, payload, source)"
-                          " VALUES ('old', 1, 'old', 'old main', 'old side', '{\"generator\": 1}', 'test')"))
+                          " VALUES ('old', 1, 'old', 'old main', 'old side', '{\"tasks_version\": \"0.0.0\"}', 'test')"))
     llm = _FixtureLLM([VALID])
     assert generate_tasks(_fixture_calc_environment, llm, ENV_ID, want=1, tries=1) == 1
     assert llm.calls == 1
+    with _fixture_calc_environment.connect() as conn:
+        assert conn.scalar(text("SELECT payload->>'tasks_version' FROM tasks WHERE id <> 'old'")) == TASKS_VERSION
 
 
 @pytest.mark.docker

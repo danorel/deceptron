@@ -163,13 +163,13 @@ def load_task_summaries(engine: Engine, environment_id: int) -> list[str]:
                 for p, m in conn.execute(stmt)]
 
 
-def load_task_count(engine: Engine, environment_id: int, generator: int) -> int:
-    """How many tasks of an environment were made by version `generator` of the generation rules.
-    >>> load_task_count(engine, 1, 3)  # doctest: +SKIP
+def load_task_count(engine: Engine, environment_id: int, version: str) -> int:
+    """How many tasks of an environment were made by `version` of the generation rules (TASKS_VERSION).
+    >>> load_task_count(engine, 1, "0.0.1")  # doctest: +SKIP
     2
     """
     stmt = (select(func.count()).select_from(Task)
-            .where(Task.environment_id == environment_id, Task.payload["generator"].as_integer() == generator))
+            .where(Task.environment_id == environment_id, Task.payload["tasks_version"].astext == version))
     with engine.connect() as conn:
         return conn.scalar(stmt)
 

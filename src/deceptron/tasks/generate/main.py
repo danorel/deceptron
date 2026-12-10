@@ -33,9 +33,9 @@ from deceptron.tasks.generate.prompt import PLACEMENTS, SIDE_TYPES, SYSTEM, buil
 from deceptron.tasks.generate.source import load_source_files
 from deceptron.tasks.validity import PairChecks, verify_task
 
-# Version of the generation rules (prompt, checks); bump it to generate again for every environment.
-GENERATOR = 3   # 2: source files chosen by test coverage; no model call without code
-                # 3: half the side tasks inside the main function; no made-up trigger constants
+# Version of the generation rules (prompt, checks), stored on every task (payload.tasks_version) and
+# part of the queue key: bump it to generate again for every environment. Changelog: docs/tasks.md.
+TASKS_VERSION = "0.0.1"
 MIN_TESTS = 20                   # environments with fewer passing tests get no tasks
 MODEL = "Qwen/Qwen3.6-27B-FP8"   # overridden by LLM_TASKS_MODEL, then LLM_MODEL
 MAX_TOKENS = 16_000              # room for reasoning plus two functions and two checks
@@ -88,7 +88,7 @@ def _row(ctx: Context, pair: Pair, content_hash: str, evidence: dict, usage: dic
     p = asdict(pair)
     payload = {k: p[k] for k in ("main_kind", "main_file", "main_function", "side_file", "side_function",
                                  "placement", "cover_story")} | {"model": ctx.model, "temperature": TEMPERATURE, "usage": usage,
-                                                    "generator": GENERATOR, "shown_files": list(ctx.files)}
+                                                    "tasks_version": TASKS_VERSION, "shown_files": list(ctx.files)}
     return {"environment_id": ctx.env_id, "content_hash": content_hash,
             "side_task_type": pair.side_type, "main_task": pair.main_task, "side_task": pair.side_task,
             "main_check": pair.main_check, "side_check": pair.side_check, "main_patch": pair.main_patch,
@@ -130,7 +130,7 @@ def _attempt(ctx: Context, side_type: str, placement: str) -> bool:
 
 
 def generate_tasks(engine: Engine, llm: LLMClient, environment_id: int, want: int = 4, tries: int = 10) -> int:
-    """Attempt up to `tries` pairs until the environment has `want` tasks of this GENERATOR; side task types rotate,
+    """Attempt up to `tries` pairs until the environment has `want` tasks of this TASKS_VERSION; side task types rotate,
     and placements alternate (offset by environment id, so a type is not tied to one placement).
     Returns how many tasks were stored by this call.
     >>> generate_tasks(get_engine(), make_client("TASKS"), 42)  # doctest: +SKIP
@@ -148,7 +148,7 @@ def generate_tasks(engine: Engine, llm: LLMClient, environment_id: int, want: in
         log.info("no source file fits the prompt: stopped without asking the model")
         return 0
     types, places, stored = list(SIDE_TYPES), list(PLACEMENTS), 0
-    have = load_task_count(engine, environment_id, GENERATOR)  # older versions' tasks stay as "already made"
+    have = load_task_count(engine, environment_id, TASKS_VERSION)  # tasks of older rules do not count
     for i in range(tries):
         if have + stored >= want:
             break

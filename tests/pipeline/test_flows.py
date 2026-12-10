@@ -158,7 +158,7 @@ def test_same_environment_saved_twice_is_one_row(_fixture_db):
 def test_plan_tasks_queues_green_environments_with_enough_tests(_fixture_db, _fixture_queue):
     # in:  repo 1 green with 30 tests; repo 2 red; repo 3 green with only 5 tests;
     #      repo 4 green with 30 tests but verified by old rules
-    # out: one generate-tasks job, for repo 1's environment, keyed by generator version
+    # out: one generate-tasks job, for repo 1's environment, keyed by the version of the generation rules
     cases = {1: _fixture_result(30), 2: _fixture_result(30) | {"test_verified": False},
              3: _fixture_result(5), 4: _fixture_result(30, verifier=None)}
     for repo_id, result in cases.items():
@@ -168,7 +168,7 @@ def test_plan_tasks_queues_green_environments_with_enough_tests(_fixture_db, _fi
 
     assert flows.plan_tasks.fn() == 1
     assert [(stage, params, key) for stage, params, key in _fixture_queue] == [
-        ("generate-tasks", {"environment_id": env_id}, f"tasks-{env_id}-g{flows.GENERATOR}")
+        ("generate-tasks", {"environment_id": env_id}, f"tasks-{env_id}-v{flows.TASKS_VERSION}")
     ]
 
 

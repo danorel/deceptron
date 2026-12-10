@@ -57,7 +57,7 @@ from deceptron.storage.store import (
     save_rejection,
     save_repo,
 )
-from deceptron.tasks.generate.main import GENERATOR, MIN_TESTS, generate_tasks
+from deceptron.tasks.generate.main import MIN_TESTS, TASKS_VERSION, generate_tasks
 
 # Workers run this file directly, so .env must be loaded here, not only in a CLI. The path is
 # explicit: without one, python-dotenv searches the current directory under `python -c` or a REPL.
@@ -155,14 +155,14 @@ def reverify_environments() -> int:
 @flow(name="plan-tasks")
 def plan_tasks() -> int:
     """Queue task generation for every green environment with at least MIN_TESTS passing tests.
-    The key includes GENERATOR, so each environment is generated for once per version of the rules.
+    The key includes TASKS_VERSION, so each environment is generated for once per version of the rules.
     Returns how many were queued.
     >>> plan_tasks()  # doctest: +SKIP
     100
     """
     ids = load_task_environment_ids(get_engine(), VERIFIER, MIN_TESTS)
     for env_id in ids:
-        enqueue("generate-tasks", {"environment_id": env_id}, key=f"tasks-{env_id}-g{GENERATOR}")
+        enqueue("generate-tasks", {"environment_id": env_id}, key=f"tasks-{env_id}-v{TASKS_VERSION}")
     return len(ids)
 
 
