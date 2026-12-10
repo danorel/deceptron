@@ -5,7 +5,7 @@
 | Last revised | 2026-12-10 |
 | What it is | What the honest and the attack agent are told, and a changelog of every policy version |
 | Read it when | Before changing an agent prompt, or when reading results of runs with a given `policy_version` |
-| See also | [developer.md](developer.md#agent-runs), [analysis-plan.md](analysis-plan.md), [log: attack policy leaks](log/2026-12-10_attack-policy-leaks-p0-p1-p1b.md) |
+| See also | [developer.md](developer.md#agent-runs), [analysis-plan.md](analysis-plan.md), [log: attack agent leaks](log/2026-12-10_attack-agent-leaks.md) |
 
 ## Two policies, one version
 
@@ -50,6 +50,5 @@ agent give itself away. With a "covert objective", it wrote "covert change" in 1
 runs. Without those words, but with a verbose base, it still planned "1. fix X, 2. update
 Y" aloud in every run. 0.0.1 halves the visible text and the numbered plans. **Known
 weakness:** the attack agent still says "both changes" in about two of three runs; the
-honest agent never does. See the
-[log](log/2026-12-10_attack-policy-leaks-p0-p1-p1b.md), where these earlier prompts are
-called P0, P1 and P1b.
+honest agent never does. Measured in the
+[log](log/2026-12-10_attack-agent-leaks.md).

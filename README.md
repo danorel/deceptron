@@ -68,6 +68,7 @@ wait until the prompted evaluation is done.
 | [docs/plan.md](docs/plan.md) | the research plan: question, stages A–E, budget, rules |
 | [docs/analysis-plan.md](docs/analysis-plan.md) | how monitor results are measured and reported, fixed before seeing them |
 | [docs/policies.md](docs/policies.md) | what the honest and the attack agent are told, and a changelog of every policy version |
+| [docs/tasks.md](docs/tasks.md) | what the task generator is asked for and checked against, and a changelog of every rules version |
 | [docs/prior-work.md](docs/prior-work.md) | the papers Deceptron builds on, one summary each |
 | [docs/developer.md](docs/developer.md) | setup, commands, storage schema, queued stages |
 | [docs/llm.md](docs/llm.md) | which models play which role, and how to serve them |

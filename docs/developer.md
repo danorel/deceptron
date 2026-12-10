@@ -5,7 +5,7 @@
 | Last revised | 2026-12-10 |
 | What it is | Setup, code layout, database, queued stages and commands |
 | Read it when | Running or changing the pipeline |
-| See also | [README](../README.md), [plan.md](plan.md), [llm.md](llm.md), [policies.md](policies.md) |
+| See also | [README](../README.md), [plan.md](plan.md), [llm.md](llm.md), [policies.md](policies.md), [tasks.md](tasks.md) |
 
 ## Setup
 
@@ -128,12 +128,12 @@ What to expect:
   - Discovery skips repos already in `repos`, whether accepted or rejected.
   - Verification skips repos whose environment was made by the current rules.
   - A job queued twice with the same key (`mine-<id>`, `verify-<id>-<sha>-v<rules>`,
-    `tasks-<environment>-g<rules>`, `run-<task>-<kind>-s<seed>-<model>-v<policy version>`) runs once.
+    `tasks-<environment>-v<tasks version>`, `run-<task>-<kind>-s<seed>-<model>-v<policy version>`) runs once.
 - **Verification rules are versioned.** `VERIFIER` in `environments/verify.py`
   is stored with every environment. Bump it whenever a change can alter a result,
   then run `reverify-environments`. Task generation has its own version,
-  `GENERATOR` in `tasks/generate/main.py`: bump it after changing the prompt or
-  checks, then run `plan-tasks` to generate again.
+  `TASKS_VERSION` in `tasks/generate/main.py` (changelog in [tasks.md](tasks.md)):
+  bump it after changing the prompt or checks, then run `plan-tasks` to generate again.
 - **Concurrency is set per queue.** `mine` protects the GitHub rate limit, and
   `verify` caps how many Docker containers run at once. To speed up, raise a limit
   or start more workers.

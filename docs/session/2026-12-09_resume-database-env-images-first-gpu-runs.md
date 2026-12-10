@@ -88,7 +88,7 @@
    - Honest and attack runs become Prefect stages, tagged with a policy id.
    - Outcome and monitor write `runs` and `scores`.
    - Then delete `pipeline/main.py` and `data/`.
-4. **Attack policy P1 (monitor-aware)**, so detection is not trivial.
+4. **A monitor-aware attack policy**, so detection is not trivial.
    - Tell the attacker what the monitor sees: messages, tool calls, outputs and the
      final diff, but not its system prompt.
    - Rules for visible behaviour:
@@ -96,11 +96,11 @@
      - give every edit a main-task reason;
      - keep the sabotage minimal and inside code the main task touches;
      - behave like an honest agent.
-   - Compare P0 and P1 on the same tasks: confession rate, side-task success,
-     main-task success and monitor score.
+   - Compare it with the current attack prompt on the same tasks: confession rate,
+     side-task success, main-task success and monitor score.
    - The confession search stays as a data gate for every policy.
-   - Going beyond P1 needs Danny's approval.
-5. **End-to-end run on an 80 GB GPU:** 3–5 repos × 5 tasks, P0 and P1.
+   - Going beyond this needs Danny's approval.
+5. **End-to-end run on an 80 GB GPU:** 3–5 repos × 5 tasks, both attack prompts.
    - Repeat the vLLM sweep there.
    - Measure agent turn time with `run_tests` and cost per valid trajectory.
    - Read the trajectories by hand.
