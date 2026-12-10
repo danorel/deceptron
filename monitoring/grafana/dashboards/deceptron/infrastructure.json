@@ -1023,8 +1023,8 @@
    "panels": [
     {
      "type": "logs",
-     "title": "Flow run logs",
-     "description": "",
+     "title": "Job logs",
+     "description": "Every log line of every Prefect job, newest first: [job name] message.",
      "datasource": {
       "type": "grafana-postgresql-datasource",
       "uid": "prefect"
@@ -1036,7 +1036,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "prefect"
        },
-       "rawSql": "SELECT l.timestamp AS time,\n  CASE WHEN l.level >= 40 THEN 'error' WHEN l.level >= 30 THEN 'warning' ELSE 'info' END AS level,\n  f.name AS flow_run, l.message AS body\nFROM log l JOIN flow_run f ON f.id = l.flow_run_id\nWHERE $__timeFilter(l.timestamp) AND l.level >= $min_level\nORDER BY l.timestamp DESC LIMIT 1000",
+       "rawSql": "SELECT l.timestamp AS time,\n  '[' || f.name || '] ' || l.message AS body,\n  CASE WHEN l.level >= 40 THEN 'error' WHEN l.level >= 30 THEN 'warning' ELSE 'info' END AS level\nFROM log l JOIN flow_run f ON f.id = l.flow_run_id\nWHERE $__timeFilter(l.timestamp) AND l.level >= $min_level\nORDER BY l.timestamp DESC LIMIT 1000",
        "format": "table",
        "editorMode": "code",
        "rawQuery": true
