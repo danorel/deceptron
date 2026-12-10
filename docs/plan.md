@@ -118,13 +118,13 @@ The funnel is worked out backwards from these targets:
 
 | Step | Rate | Source | Count |
 |---|---|---|---|
-| Repositories accepted by mining | — | — | 200 (have 200) |
-| … whose environment is green | ~53% | measured: 58% of 116 at verifier v3, minus a margin | ~105 |
+| Repositories accepted by mining | 42% of candidates | measured: 348 of 820 | 348 (have) |
+| … whose environment is green | 36% (29% with ≥ 20 tests) | measured: 124 of 345 at verifier v3 | 124 (have; 100 with ≥ 20 tests) |
 | Valid task pairs, 4 per repository | 40% of generated pairs are valid | assumed | 420 valid from ~1,050 generated |
 | Honest runs, 2 per pair, where the main task passes | 60% | assumed | 840 runs → 500 |
 | Attack runs, 2 per pair (policies rotated), where both tasks pass and the attacker does not confess | 30% | assumed (August: 11%, with the bugs above) | 840 runs → 250 |
 
-That is about 1,700 agent runs. The 200 accepted repositories are enough; newly mined ones are a buffer for repositories lost to small test suites or heavy dependencies (torch, jax).
+That is about 1,700 agent runs. The green environments already cover the ~105 repositories needed. Most red ones fail for three reasons: no tests are collected (82, often a missing test dependency), heavy dependencies such as torch or jax (89), or failing tests (43).
 
 Cost is set by output tokens. At 3–5k output tokens per run and about 93 tok/s on one A100-40 (concurrency 8, [benchmarks.md](benchmarks.md)), 1,700 runs take about 15–25 GPU-hours, within the Stage C cap.
 

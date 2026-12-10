@@ -46,6 +46,7 @@ suite passes. All runs in the table were green with no deselects.
 | 2026-12-09 | `dd68ad4` | mac | S3 | env image, first build | 4.1 / 15.8 / 7.0 | build 2.1 / 13.7 / 3.0, tests 1.3 / 1.5 / 2.2 |
 | 2026-12-09 | `dd68ad4` | mac | S3 | env image, already built | 4.2 / 5.6 / 4.6 | Docker layer cache hit |
 | 2026-12-09 | `58f34e6` | mac | `hynek/stamina` @ `67d783eec462` | env image v2 (dependency groups installed) | 6.8 | checkout 0.8, build 3.8, tests 2.2; 440 tests pass (v1 saw 9) |
+| 2026-12-10 | `3e95d58` | mac | 243 repos, overnight bulk (green and red) | env image v3, Prefect, 3 verify workers | median 8.3, mean 45 | 243 repos in ~2 h; mining screened 620 candidates in 41 min with 4 workers |
 
 ## 2. Re-running a repository's tests
 
