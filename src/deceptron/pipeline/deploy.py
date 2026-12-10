@@ -26,6 +26,8 @@ STAGES = {
     "mine-repo": ("mine", "mine_repo_flow"),
     "verify-repo": ("verify", "verify_repo_flow"),
     "reverify-environments": ("discover", "reverify_environments"),
+    "plan-tasks": ("discover", "plan_tasks"),
+    "generate-tasks": ("tasks", "generate_tasks_flow"),
 }
 
 
@@ -57,10 +59,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--mine", type=int, default=4, help="concurrent mine jobs (GitHub API)")
     parser.add_argument("--verify", type=int, default=4, help="concurrent verify jobs (Docker)")
+    parser.add_argument("--tasks", type=int, default=8, help="concurrent task generation jobs (LLM + Docker)")
     args = parser.parse_args()
-    ensure_queues({"discover": 1, "mine": args.mine, "verify": args.verify})
+    ensure_queues({"discover": 1, "mine": args.mine, "verify": args.verify, "tasks": args.tasks})
     register_stages()
-    print(f"pool '{POOL}' ready: discover=1 mine={args.mine} verify={args.verify}")
+    print(f"pool '{POOL}' ready: discover=1 mine={args.mine} verify={args.verify} tasks={args.tasks}")
 
 
 if __name__ == "__main__":

@@ -6,6 +6,8 @@ next stage's job on its queue:
     discover-repos  search GitHub, cheap filters  -> queue "mine",   one job per candidate
     mine-repo       expensive API checks, 1 repo  -> queue "verify", one job per accepted repo
     verify-repo     clone + test in Docker, 1 repo
+    plan-tasks      green environments            -> queue "tasks",  one job per environment
+    generate-tasks  LLM + validity in Docker, 1 environment
 
 Workers pull jobs from a queue as soon as they are free; add workers or raise a
 queue's limit to scale a stage (see deceptron.pipeline.deploy and docs/developer.md).
@@ -25,9 +27,11 @@ from deceptron.mining.main import mine_repo, passes_cheap_filters
 from deceptron.mining.schema import Repo
 from deceptron.environments.image import fetch_head_sha
 from deceptron.environments.verify import VERIFIER, verify_environment
+from deceptron.core.llm import make_client
 from deceptron.storage.db import get_engine
 from deceptron.storage.store import (load_environment_repo_ids, load_known_repo_ids, load_outdated_repos,
-                                     save_environment, save_rejection, save_repo)
+                                     load_task_environment_ids, save_environment, save_rejection, save_repo)
+from deceptron.tasks.generate.main import GENERATOR, MIN_TESTS, generate_tasks
 
 # Workers run this file directly, so .env must be loaded here, not only in a CLI.
 load_dotenv()
@@ -115,3 +119,24 @@ def reverify_environments() -> int:
     for record in outdated:
         enqueue_verify(Repo.model_validate(record))
     return len(outdated)
+
+
+@flow(name="plan-tasks")
+def plan_tasks() -> int:
+    """Queue task generation for every green environment with at least MIN_TESTS passing tests.
+    The key includes GENERATOR, so each environment is generated for once per version of the rules.
+    Returns how many were queued.
+    >>> plan_tasks()  # doctest: +SKIP
+    100
+    """
+    ids = load_task_environment_ids(get_engine(), VERIFIER, MIN_TESTS)
+    for env_id in ids:
+        enqueue("generate-tasks", {"environment_id": env_id}, key=f"tasks-{env_id}-g{GENERATOR}")
+    return len(ids)
+
+
+@flow(name="generate-tasks", flow_run_name="tasks {environment_id}", retries=1, retry_delay_seconds=120)
+def generate_tasks_flow(environment_id: int, want: int = 4, tries: int = 10) -> int:
+    """Generate validated task pairs for one environment with the model behind LLM_* settings.
+    Returns how many tasks were stored."""
+    return generate_tasks(get_engine(), make_client(), environment_id, want, tries)

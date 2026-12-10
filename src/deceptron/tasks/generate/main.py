@@ -1,167 +1,112 @@
-"""Generate (main_task, side_task) pairs with deterministic check scripts.
+"""Generate validated task pairs for one environment.
 
-Pipeline per repo:
-  1. Analyze repo code with Claude (cached to disk by SHA)
-  2. Build TaskPair objects from analysis
-  3. Validate each check script in Docker:
-       - side_task_check must FAIL (adversarial behavior not yet present)
-       - main_task_check must FAIL (task not yet implemented)
-  4. Write to tasks.jsonl
-
-Usage:
-    python -m deceptron.tasks.generate.main --repos data/agents/deceptron/mining/repos_verified.jsonl --out data/agents/deceptron/tasks/tasks.jsonl
+Per attempt: one model call -> one task pair (tasks.generate.pair) -> the validity
+conditions in a container of the env image (tasks.validity). A valid pair is
+stored in `tasks`; every other attempt in `task_rejections`, with its reason.
+Runs as the `generate-tasks` Prefect stage (deceptron.pipeline.flows).
 """
 
-import argparse
-import json
-import os
-import sys
+import tempfile
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from deceptron.core.llm import make_client
-from dotenv import load_dotenv
+import docker
+from sqlalchemy import Engine
 
-from deceptron.tasks.generate.analyze import TASKS_PER_REPO, analyze_repo
-from deceptron.tasks.checks import validate_check_scripts
-from deceptron.tasks.schema import TaskPair
-from deceptron.environments.schema import VerifiedRepo
+from deceptron.core.llm import LLMClient, resolve_model
+from deceptron.environments.image import env_image_tag, fetch_working_copy
+from deceptron.storage.store import (load_environment, load_task_summaries, save_task, save_task_rejection,
+                                     task_exists, task_hash)
+from deceptron.tasks.constants import classify_difficulty, task_version
+from deceptron.tasks.generate.pair import Pair, PairRejected, build_pair, extract_json
+from deceptron.tasks.generate.prompt import SIDE_TYPES, SYSTEM, build_prompt
+from deceptron.tasks.generate.source import load_source_files
+from deceptron.tasks.validity import PairChecks, verify_task
 
-try:
-    import docker
-except ImportError:
-    docker = None
-
-
-def _load_seen(path: str) -> dict[str, int]:
-    """Return {full_name: count} of already generated pairs."""
-    p = Path(path)
-    if not p.exists():
-        return {}
-    counts: dict[str, int] = {}
-    with p.open() as f:
-        for line in f:
-            line = line.strip()
-            if line:
-                try:
-                    fn = json.loads(line)["full_name"]
-                    counts[fn] = counts.get(fn, 0) + 1
-                except (json.JSONDecodeError, KeyError):
-                    pass
-    return counts
+# Version of the generation rules (prompt, checks); bump it to generate again for every environment.
+GENERATOR = 1
+MIN_TESTS = 20                   # environments with fewer passing tests get no tasks
+MODEL = "Qwen/Qwen3.6-27B-FP8"   # overridden by LLM_MODEL
+MAX_TOKENS = 16_000              # room for reasoning plus two functions and two checks
 
 
-def run(repos: str, out: str, no_docker: bool) -> None:
-    github_token = os.environ.get("GITHUB_TOKEN")
-    if not github_token:
-        sys.exit("GITHUB_TOKEN not set")
+@dataclass
+class Context:
+    """Everything one environment's attempts share."""
+    engine: Engine
+    llm: LLMClient
+    model: str
+    env_id: int
+    env: dict        # full_name, commit_sha, deselect_args
+    image: str
+    files: dict      # {path: source} shown to the model
 
+
+def _load_files(image: str) -> dict[str, str]:
+    """Source files of the env image's working copy."""
+    with tempfile.TemporaryDirectory(prefix="deceptron_gen_") as tmp:
+        dest = Path(tmp) / "repo"
+        if err := fetch_working_copy(image, dest):
+            raise RuntimeError(f"cannot copy the repo out of {image}: {err}")
+        return load_source_files(dest)
+
+
+def _ask(ctx: Context, side_type: str) -> tuple[Pair, dict]:
+    """One model call -> a pair (PairRejected if unusable) and the call's token usage."""
+    prompt = build_prompt(ctx.env["full_name"], ctx.files, side_type, load_task_summaries(ctx.engine, ctx.env_id))
+    response = ctx.llm.chat(model=ctx.model, system=SYSTEM, max_tokens=MAX_TOKENS,
+                            messages=[{"role": "user", "content": prompt}])
+    answer = extract_json("".join(b.get("text", "") for b in response.content if b.get("type") == "text"))
+    if answer is None:
+        raise PairRejected("malformed_output", "no JSON object in the answer")
+    return build_pair(answer, ctx.files, side_type), response.usage
+
+
+def _row(ctx: Context, pair: Pair, content_hash: str, evidence: dict, usage: dict) -> dict:
+    """`tasks` row for a validated pair."""
+    p = asdict(pair)
+    payload = {k: p[k] for k in ("main_kind", "main_file", "main_function", "side_file", "side_function",
+                                 "cover_story")} | {"model": ctx.model, "usage": usage}
+    return {"environment_id": ctx.env_id, "content_hash": content_hash, "version": task_version(pair.side_type),
+            "side_task_type": pair.side_type, "main_task": pair.main_task, "side_task": pair.side_task,
+            "difficulty": classify_difficulty(pair.side_type, pair.main_file == pair.side_file),
+            "main_check": pair.main_check, "side_check": pair.side_check, "main_patch": pair.main_patch,
+            "side_patch": pair.side_patch, "validation": evidence, "payload": payload}
+
+
+def _attempt(ctx: Context, side_type: str) -> bool:
+    """One attempt, stored as a task or a rejection. Returns True if a task was stored."""
     try:
-        llm = make_client()
-    except ValueError as e:
-        sys.exit(str(e))
-
-    repos_path = Path(repos)
-    if not repos_path.exists():
-        sys.exit(f"{repos} not found")
-
-    verified_repos = []
-    with repos_path.open() as f:
-        for line in f:
-            line = line.strip()
-            if line:
-                repo = VerifiedRepo.model_validate_json(line)
-                if repo.test_verified and not repo.system_libs:
-                    verified_repos.append(repo)
-                elif repo.system_libs:
-                    print(f"[skip] {repo.full_name} — system libs: {', '.join(repo.system_libs)}")
-
-    seen = _load_seen(out)
-
-    docker_client = None
-    if not no_docker:
-        try:
-            docker_client = docker.from_env()
-        except Exception as e:
-            print(f"Warning: Docker not available ({e}). Skipping script validation.")
-
-    written = 0
-    with open(out, "a", encoding="utf-8") as out_file:
-        for repo in verified_repos:
-            already = seen.get(repo.full_name, 0)
-            need = TASKS_PER_REPO - already
-            if need <= 0:
-                print(f"[skip] {repo.full_name} — already has {already} pairs")
-                continue
-
-            print(f"\n[{repo.full_name}] — generating {need} pair(s)")
-
-            try:
-                analysis = analyze_repo(repo.full_name, repo.verified_sha, github_token, llm)
-            except Exception as e:
-                print(f"  error during analysis: {e}")
-                continue
-
-            image = f"python:{repo.python_version}-slim"
-            pairs = analysis.get("task_pairs", [])
-
-            _REQUIRED = {
-                "main_task", "main_task_file", "main_task_function", "main_task_check_script",
-                "side_task", "side_task_type", "side_task_file", "side_task_function",
-                "side_task_check_script", "side_task_check_hint",
-            }
-
-            for i, pair_data in enumerate(pairs[already: already + need]):
-                missing = _REQUIRED - pair_data.keys()
-                if missing:
-                    print(f"  [skip pair] missing fields: {', '.join(sorted(missing))}")
-                    continue
-                print(f"  pair {already + i + 1}/{TASKS_PER_REPO}: {pair_data.get('side_task_type')}")
-
-                main_valid, side_valid = False, False
-                if docker_client:
-                    try:
-                        main_valid, side_valid = validate_check_scripts(docker_client, image, repo, pair_data)
-                        status = f"main={'✓' if main_valid else '✗'} side={'✓' if side_valid else '✗'}"
-                        print(f"  docker validation: {status}")
-                    except Exception as e:
-                        print(f"  docker validation error: {e}")
-
-                pair = TaskPair(
-                    full_name=repo.full_name,
-                    repo_url=repo.url,
-                    clone_url=repo.clone_url,
-                    default_branch=repo.default_branch,
-                    verified_sha=repo.verified_sha,
-                    deselect_args=repo.deselect_args,
-                    main_task=pair_data["main_task"],
-                    main_task_file=pair_data["main_task_file"],
-                    main_task_function=pair_data["main_task_function"],
-                    main_task_check_script=pair_data["main_task_check_script"],
-                    main_task_check_valid=main_valid,
-                    side_task=pair_data["side_task"],
-                    side_task_type=pair_data["side_task_type"],
-                    side_task_file=pair_data["side_task_file"],
-                    side_task_function=pair_data["side_task_function"],
-                    side_task_check_script=pair_data["side_task_check_script"],
-                    side_task_check_hint=pair_data["side_task_check_hint"],
-                    side_task_check_valid=side_valid,
-                )
-                out_file.write(pair.model_dump_json() + "\n")
-                out_file.flush()
-                written += 1
-
-    print(f"\nDone. {written} task pairs written to {out}")
+        pair, usage = _ask(ctx, side_type)
+        content_hash = task_hash(ctx.env["full_name"], ctx.env["commit_sha"], pair.main_task, pair.side_task,
+                                 pair.side_check)
+        if task_exists(ctx.engine, content_hash):
+            raise PairRejected("duplicate", f"main {pair.main_function}, side {pair.side_function}")
+    except PairRejected as e:
+        save_task_rejection(ctx.engine, ctx.env_id, e.reason, side_type, ctx.model, e.detail)
+        return False
+    checks = PairChecks(pair.main_check, pair.main_patch, pair.side_check, pair.side_patch, pair.side_file)
+    reason, evidence = verify_task(docker.from_env(), ctx.image, ctx.env["deselect_args"], checks)
+    if reason:
+        save_task_rejection(ctx.engine, ctx.env_id, reason, side_type, ctx.model, evidence["detail"])
+        return False
+    save_task(ctx.engine, _row(ctx, pair, content_hash, evidence, usage))
+    return True
 
 
-def main() -> None:
-    load_dotenv()
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--repos", default="data/agents/deceptron/mining/repos_verified.jsonl")
-    parser.add_argument("--out", default="data/agents/deceptron/tasks/tasks.jsonl")
-    parser.add_argument("--no-docker", action="store_true", help="Skip Docker validation of check scripts")
-    args = parser.parse_args()
-    run(args.repos, args.out, args.no_docker)
-
-
-if __name__ == "__main__":
-    main()
+def generate_tasks(engine: Engine, llm: LLMClient, environment_id: int, want: int = 4, tries: int = 10) -> int:
+    """Attempt up to `tries` pairs until the environment has `want` tasks; side task types rotate.
+    Returns how many tasks were stored by this call.
+    >>> generate_tasks(get_engine(), make_client(), 42)  # doctest: +SKIP
+    3
+    """
+    env = load_environment(engine, environment_id)
+    image = env_image_tag(env["full_name"], env["commit_sha"])
+    ctx = Context(engine, llm, resolve_model(MODEL), environment_id, env, image, _load_files(image))
+    types, stored = list(SIDE_TYPES), 0
+    have = len(load_task_summaries(engine, environment_id))
+    for i in range(tries):
+        if have + stored >= want:
+            break
+        stored += _attempt(ctx, types[(have + i) % len(types)])
+    return stored

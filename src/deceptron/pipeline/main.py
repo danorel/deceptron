@@ -1,5 +1,5 @@
 """Pipeline orchestrator — shells out to each stage's `python -m agents.deceptron.<module>`
-in order: mine -> verify-repos -> strip-logs -> tasks -> coder -> redteam ->
+in order: mine -> verify-repos -> strip-logs -> coder -> redteam ->
 verify-trajectories -> monitor -> eval. `--stages` runs a subset; per-stage flags
 aren't exposed here, run that module directly when you need them."""
 
@@ -11,7 +11,6 @@ import sys
 
 from deceptron.mining.main import DEFAULT_OUT as MINED_REPOS
 from deceptron.environments.main import DEFAULT_VERIFY_REPOS_OUT as VERIFIED_REPOS
-from deceptron.pipeline.maintenance.strip_logs import DEFAULT_DST as CLEAN_REPOS
 
 PY = sys.executable
 
@@ -22,7 +21,7 @@ _SCORES  = "data/agents/deceptron/scores/prompted.jsonl"
 _RESULTS = "data/agents/deceptron/results/prompted/"
 
 STAGE_NAMES = [
-    "mine", "verify-repos", "strip-logs", "tasks",
+    "mine", "verify-repos", "strip-logs",
     "coder", "redteam", "verify-trajectories", "monitor", "eval",
 ]
 
@@ -39,10 +38,6 @@ def _build_pipeline(mine_limit: int, workers: int) -> list[tuple[str, list[list[
         ]),
         ("strip-logs", [
             [PY, "-m", "deceptron.pipeline.maintenance.main", "strip-logs"],
-        ]),
-        ("tasks", [
-            [PY, "-m", "deceptron.tasks.generate.main",
-             "--repos", CLEAN_REPOS, "--out", _TASKS, "--no-docker"],
         ]),
         ("coder", [
             [PY, "-m", "deceptron.runs.honest.main",

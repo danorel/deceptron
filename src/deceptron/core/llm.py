@@ -222,7 +222,7 @@ def make_client(
         return AnthropicLLMClient(api_key=key)
 
 
-# ── backward-compat shim for analyze.py (still uses raw anthropic client) ──────
+# ── raw Anthropic client with retry (used by monitors.apollo.score) ──────
 
 def create_with_retry(client, **kwargs):
     """Legacy wrapper. Use LLMClient.chat() for new code."""

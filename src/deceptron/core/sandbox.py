@@ -131,21 +131,6 @@ def build_deps_script() -> str:
     )
 
 
-def build_install_script(clone_url: str, branch: str) -> str:
-    """Bash fragment: clone repo and install dependencies into /repo."""
-    return (
-        GIT_INSTALL
-        + UV_INSTALL
-        + f"git clone --depth=1 --branch {branch} {clone_url} /repo 2>&1 "
-        + "|| { echo 'CLONE_FAILED'; exit 1; }\n"
-        + "cd /repo\n"
-        + "echo \"VERIFIED_SHA=$(git rev-parse HEAD)\"\n"
-        + "echo '=== INSTALL START ==='\n"
-        + build_deps_script()
-        + "echo '=== INSTALL END ==='\n"
-    )
-
-
 def build_pytest_script(deselect_args: list[str] = (), timeout_s: int = TEST_TIMEOUT) -> str:
     """Bash fragment: run pytest from /repo with a hard time limit.
 

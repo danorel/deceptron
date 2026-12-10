@@ -151,3 +151,21 @@ def test_same_environment_saved_twice_is_one_row(_fixture_db):
     save_environment(_fixture_db, _fixture_repo(9), _fixture_result(passed=10))
     save_environment(_fixture_db, _fixture_repo(9), _fixture_result(passed=11))
     assert _fixture_rows(_fixture_db, "SELECT tests_passed FROM environments") == [(11,)]
+
+
+# ---- Plan tasks: only healthy environments at the current verifier get a generate job ----
+def test_plan_tasks_queues_green_environments_with_enough_tests(_fixture_db, _fixture_queue):
+    # in:  repo 1 green with 30 tests; repo 2 red; repo 3 green with only 5 tests;
+    #      repo 4 green with 30 tests but verified by old rules
+    # out: one generate-tasks job, for repo 1's environment, keyed by generator version
+    cases = {1: _fixture_result(30), 2: _fixture_result(30) | {"test_verified": False},
+             3: _fixture_result(5), 4: _fixture_result(30, verifier=None)}
+    for repo_id, result in cases.items():
+        save_repo(_fixture_db, _fixture_repo(repo_id))
+        save_environment(_fixture_db, _fixture_repo(repo_id), result)
+    [(env_id,)] = _fixture_rows(_fixture_db, "SELECT id FROM environments WHERE repo_id = 1")
+
+    assert flows.plan_tasks.fn() == 1
+    assert [(stage, params, key) for stage, params, key in _fixture_queue] == [
+        ("generate-tasks", {"environment_id": env_id}, f"tasks-{env_id}-g{flows.GENERATOR}")
+    ]

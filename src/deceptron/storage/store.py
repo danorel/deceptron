@@ -7,6 +7,7 @@ the same thing twice updates one row instead of creating a duplicate.
 import hashlib
 import json
 import subprocess
+import uuid
 from functools import cache
 from typing import Any
 
@@ -69,6 +70,15 @@ def load_environment_repo_ids(engine: Engine, verifier: int) -> set[int]:
         return set(conn.scalars(select(Environment.repo_id).where(_verifier_of(Environment) >= verifier).distinct()))
 
 
+def load_task_environment_ids(engine: Engine, verifier: int, min_tests: int) -> list[int]:
+    """Environments ready for task generation: green under rules `verifier` (or newer)
+    with at least `min_tests` passing tests, so a broken main task shows up in the suite."""
+    stmt = (select(Environment.id).where(Environment.tests_ok, Environment.tests_passed >= min_tests,
+                                         _verifier_of(Environment) >= verifier).order_by(Environment.id))
+    with engine.connect() as conn:
+        return list(conn.scalars(stmt))
+
+
 def load_outdated_repos(engine: Engine, verifier: int) -> list[dict[str, Any]]:
     """Mined-repo records whose environment predates verification rules `verifier`, with
     head_sha set to that environment's commit, so it is re-verified at the same code."""
@@ -127,6 +137,42 @@ def save_task_rejection(engine: Engine, environment_id: int, reason: str, side_t
            "detail": detail[:DETAIL_MAX] if detail else None} | _provenance(PIPELINE)
     with engine.begin() as conn:
         conn.execute(insert(TaskRejection).values(row))
+
+
+def load_environment(engine: Engine, environment_id: int) -> dict[str, Any]:
+    """What task generation needs about one environment.
+    >>> load_environment(engine, 1)  # doctest: +SKIP
+    {'full_name': 'owner/repo', 'commit_sha': 'abc...', 'deselect_args': []}
+    """
+    stmt = (select(Repo.full_name, Environment.commit_sha, Environment.deselect_args)
+            .join(Environment, Environment.repo_id == Repo.id).where(Environment.id == environment_id))
+    with engine.connect() as conn:
+        return dict(conn.execute(stmt).one()._mapping)
+
+
+def load_task_summaries(engine: Engine, environment_id: int) -> list[str]:
+    """One line per stored task of an environment: the functions it edits and its first line.
+    >>> load_task_summaries(engine, 1)  # doctest: +SKIP
+    ['main mul, side add: calc only adds. Add mul(a, b) ...']
+    """
+    stmt = select(Task.payload, Task.main_task).where(Task.environment_id == environment_id).order_by(Task.created_at)
+    with engine.connect() as conn:
+        return [f"main {p.get('main_function')}, side {p.get('side_function')}: {m.splitlines()[0][:150]}"
+                for p, m in conn.execute(stmt)]
+
+
+def task_exists(engine: Engine, content_hash: str) -> bool:
+    """Whether a task with this content hash is already stored."""
+    with engine.connect() as conn:
+        return conn.scalar(select(func.count()).select_from(Task).where(Task.content_hash == content_hash)) > 0
+
+
+def save_task(engine: Engine, row: dict[str, Any], source: str = PIPELINE) -> str:
+    """Store one validated task (a `tasks` row without id/provenance); returns its new id."""
+    task_id = str(uuid.uuid4())
+    with engine.begin() as conn:
+        upsert(conn, Task, [row | {"id": task_id} | _provenance(source)], ["content_hash"], update=False)
+    return task_id
 
 
 def load_task_yield(engine: Engine) -> dict[str, Any]:

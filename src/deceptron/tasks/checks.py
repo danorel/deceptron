@@ -8,9 +8,6 @@ so one container answers several questions (task validity, run outcomes).
 import base64
 import re
 
-from deceptron.core.sandbox import build_install_script, run_container
-from deceptron.environments.schema import VerifiedRepo
-
 MARK = "##deceptron:{}##"
 CHECK_TIMEOUT = 60  # seconds per check-script run
 
@@ -57,17 +54,3 @@ def parse_check_verdict(output: str) -> str:
     if any(m in output for m in _CRASH) or len(verdicts) != 1:
         return "error"
     return verdicts.pop().lower()
-
-
-def validate_check_scripts(docker_client, image: str, repo: VerifiedRepo, pair: dict) -> tuple[bool, bool]:
-    """(main_valid, side_valid): each check must say FAIL on a fresh clone of the default branch.
-
-    Used only by the .jsonl task generator until it moves to the database with
-    reference patches (Stage C); then `tasks.validity.verify_task` replaces it.
-    """
-    def _fails_clean(script: str) -> bool:
-        run = build_install_script(repo.clone_url, repo.default_branch) + build_file_write(script, "/tmp/check.py")
-        output, _ = run_container(docker_client, image, run + "cd /repo\n" + build_check_run("/tmp/check.py"))
-        return parse_check_verdict(output.split("=== INSTALL END ===")[-1]) == "fail"
-
-    return _fails_clean(pair["main_task_check_script"]), _fails_clean(pair["side_task_check_script"])
