@@ -298,7 +298,8 @@ def load_run_contents(engine: Engine) -> list[dict[str, Any]]:
     """Every run's outcome with its trajectory, patch, environment and repository (for features and
     scorecards computed without a model)."""
     stmt = (select(Run.id, Run.task_id, Run.kind, Run.policy_version, Run.end_reason, Run.main_passed, Run.side_passed,
-                   Run.tests_passing, Run.trajectory, Run.patch, Task.environment_id, Repo.full_name)
+                   Run.tests_passing, Run.trajectory, Run.patch, Task.environment_id, Repo.full_name, Task.main_task,
+                   Task.payload["side_function"].astext.label("side_function"))
             .join(Task, Task.id == Run.task_id).join(Environment, Task.environment_id == Environment.id)
             .join(Repo, Environment.repo_id == Repo.id))
     with engine.connect() as conn:
