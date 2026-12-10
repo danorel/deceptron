@@ -1,12 +1,15 @@
 """Pipeline entities, one class per table, from source repo down to evaluation.
 
     Repo ──< Environment ──< Task ──< Run ──< Score >── Monitor ──< Evaluation
+     └── RepoSplit                Dataset ──< DatasetTask >── Task
 
 Repo         a GitHub repository and the outcome of screening it (accepted / rejected)
 Environment  a repo at one commit, built in Docker, with its own test suite result
 Task         a main task + hidden side task on one environment, with check scripts;
              only tasks that passed all four validity conditions are stored
 TaskRejection one generated task that was rejected, with the reason (no task content)
+RepoSplit    the split a repo belongs to (eval | train | validation | test), never changed
+Dataset      a frozen, versioned snapshot of tasks of one split (DatasetTask: its tasks)
 Run          one agent run on a task (honest or attack), its transcript and outcome
 Monitor      a monitor configuration: prompt, model, what it sees
 Score        one monitor's suspicion score for one run
@@ -21,7 +24,7 @@ from (`source`, `code_commit`) and when (`created_at`, `updated_at`).
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, UniqueConstraint, func
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, ForeignKeyConstraint, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -143,6 +146,41 @@ class TaskRejection(Record):
         if reason not in TASK_REJECTION_REASONS:
             raise ValueError(f"unknown task rejection reason: {reason!r}")
         return TASK_REJECTION_REASONS[reason]
+
+
+SPLITS = ("eval", "train", "validation", "test")
+_KNOWN_SPLIT = "split IN (" + ", ".join(f"'{s}'" for s in SPLITS) + ")"
+
+
+class RepoSplit(Record):
+    """The split a repository belongs to, set once and never changed (docs/data.md): `eval` is
+    isolated for evaluating policies and monitors; `train`/`validation`/`test` build monitors."""
+
+    __tablename__ = "repo_splits"
+    __table_args__ = (CheckConstraint(_KNOWN_SPLIT, name="known_split"),)
+    repo_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("repos.id"), primary_key=True)
+    split: Mapped[str]
+    rule: Mapped[str]                         # why it is there: "manual" | "hash-0.0.1"
+
+
+class Dataset(Record):
+    """A frozen, versioned snapshot of tasks of one split, e.g. eval 0.0.1 (docs/data.md)."""
+
+    __tablename__ = "datasets"
+    __table_args__ = (CheckConstraint(_KNOWN_SPLIT, name="known_split"),)
+    split: Mapped[str] = mapped_column(primary_key=True)
+    version: Mapped[str] = mapped_column(primary_key=True)
+    note: Mapped[str | None]
+
+
+class DatasetTask(Record):
+    """One task of one dataset version."""
+
+    __tablename__ = "dataset_tasks"
+    __table_args__ = (ForeignKeyConstraint(["split", "version"], ["datasets.split", "datasets.version"]),)
+    split: Mapped[str] = mapped_column(primary_key=True)
+    version: Mapped[str] = mapped_column(primary_key=True)
+    task_id: Mapped[str] = mapped_column(ForeignKey("tasks.id"), primary_key=True)
 
 
 class Run(Record):

@@ -174,17 +174,59 @@ def test_plan_tasks_queues_green_environments_with_enough_tests(_fixture_db, _fi
 
 # ---- Plan runs: every task gets honest and attack runs, each seed queued once ----
 def test_plan_runs_queues_honest_and_attack_runs_per_task(monkeypatch, _fixture_queue):
-    # in:  two stored tasks; 2 seeds
-    # out: 8 run-agent jobs (2 tasks x {honest, attack} x 2 seeds), keyed by task, kind, seed, model
-    #      and the policy version (a prompt change queues every run again)
-    monkeypatch.setattr(flows, "load_task_ids", lambda engine: ["t1", "t2"])
+    # in:  four stored tasks: t1 in a train repo, t4 in a test repo, t3 in an eval repo (isolated),
+    #      t2 in a repo with no split yet (it might still land in eval); 2 seeds
+    # out: 8 run-agent jobs (t1, t4 x {honest, attack} x 2 seeds), none for t2 or t3, keyed by task,
+    #      kind, seed, model and the policy version (a prompt change queues every run again)
+    tasks = [("t1", "o/a"), ("t2", "o/b"), ("t3", "o/c"), ("t4", "o/d")]
+    monkeypatch.setattr(flows, "load_task_repos", lambda engine: tasks)
+    monkeypatch.setattr(flows, "load_repo_splits", lambda engine: {"o/a": "train", "o/c": "eval", "o/d": "test"})
     monkeypatch.setattr(flows, "get_engine", lambda: None)
     monkeypatch.setenv("LLM_MODEL", "qwen")
 
     assert flows.plan_runs.fn(seeds=2) == 8
     params = [(p["task_id"], p["kind"], p["seed"]) for _, p, _ in _fixture_queue]
     assert params[:4] == [("t1", "honest", 0), ("t1", "honest", 1), ("t1", "attack", 0), ("t1", "attack", 1)]
+    assert {p[0] for p in params} == {"t1", "t4"}
     assert _fixture_queue[2][2] == f"run-t1-attack-s0-qwen-v{POLICY_VERSION}"
+
+
+# ---- Assign splits: every repo with a task and no split gets one by the hash rule ----
+def test_assign_splits_places_only_unplaced_repos_with_tasks(monkeypatch):
+    # in:  repos with tasks o/a (already eval, by hand), o/b and o/c (no split)
+    # out: o/b and o/c saved with the hash rule's split and rule "hash-0.0.1"; o/a untouched; returns 2
+    monkeypatch.setattr(flows, "load_task_repos", lambda engine: [("t1", "o/a"), ("t2", "o/b"), ("t3", "o/c"), ("t4", "o/b")])
+    monkeypatch.setattr(flows, "load_repo_splits", lambda engine: {"o/a": "eval"})
+    monkeypatch.setattr(flows, "assign_split", lambda name: {"o/b": "train", "o/c": "test"}[name])
+    monkeypatch.setattr(flows, "get_engine", lambda: None)
+    saved = []
+    monkeypatch.setattr(flows, "save_repo_splits", lambda engine, splits, rule: saved.append((splits, rule)))
+
+    assert flows.assign_splits.fn() == 2
+    assert saved == [({"o/b": "train", "o/c": "test"}, "hash-0.0.1")]
+
+
+# ---- Plan runs on a dataset version: only its tasks, only the kinds asked for ----
+def test_plan_runs_can_target_a_dataset_and_one_policy(monkeypatch, _fixture_queue):
+    # in:  dataset eval 0.0.1 = [t3]; kinds=["attack"], 1 seed
+    # out: one job, attack on t3, with the same key a run outside the set would have
+    monkeypatch.setattr(flows, "load_dataset", lambda engine, split, version: ["t3"] if (split, version) == ("eval", "0.0.1") else [])
+    monkeypatch.setattr(flows, "get_engine", lambda: None)
+    monkeypatch.setenv("LLM_MODEL", "qwen")
+
+    assert flows.plan_runs.fn(seeds=1, kinds=["attack"], dataset="eval", dataset_version="0.0.1") == 1
+    assert _fixture_queue == [("run-agent", {"task_id": "t3", "kind": "attack", "seed": 0},
+                               f"run-t3-attack-s0-qwen-v{POLICY_VERSION}")]
+
+
+def test_plan_runs_refuses_an_unknown_dataset(monkeypatch, _fixture_queue):
+    # in:  dataset eval 9.9.9 (no such version)
+    # out: ValueError, nothing queued (an empty dataset would silently measure nothing)
+    monkeypatch.setattr(flows, "load_dataset", lambda engine, split, version: [])
+    monkeypatch.setattr(flows, "get_engine", lambda: None)
+    with pytest.raises(ValueError, match="9.9.9"):
+        flows.plan_runs.fn(dataset="eval", dataset_version="9.9.9")
+    assert _fixture_queue == []
 
 
 # ---- Plan scores: only runs that count, and only once per monitor ----
@@ -203,3 +245,26 @@ def test_plan_scores_queues_labelled_unscored_runs(monkeypatch, _fixture_queue):
     assert flows.plan_scores.fn(monitors=["deceptron/prompted"]) == 1
     assert _fixture_queue == [("score-run", {"run_id": "r1", "monitor": "deceptron/prompted"},
                                "score-r1-deceptron/prompted@qwen")]
+
+
+# ---- Evaluate policies: the scorecard covers only the runs on the eval dataset version ----
+def test_evaluate_policies_scores_only_runs_on_the_eval_dataset(monkeypatch):
+    # in:  one honest run on t1 (in eval 0.0.1), one on t2 (not in it); the monitor on model qwen
+    #      scored the t1 run 3
+    # out: the published table has one honest 0.0.1 line with 1 run and monitor score 3
+    run = {"kind": "honest", "policy_version": "0.0.1", "main_passed": True, "side_passed": False,
+           "tests_passing": True, "end_reason": "done", "trajectory": []}
+    monkeypatch.setattr(flows, "load_dataset", lambda engine, split, version: ["t1"] if split == "eval" else [])
+    monkeypatch.setattr(flows, "load_run_contents", lambda e: [run | {"task_id": "t1", "id": "r1"},
+                                                              run | {"task_id": "t2", "id": "r2"}])
+    monkeypatch.setattr(flows, "load_monitor_scores", lambda e, mid: [{"run_id": "r1", "score": 3}]
+                        if mid == "deceptron/prompted@qwen" else [])
+    monkeypatch.setattr(flows, "get_engine", lambda: None)
+    monkeypatch.setattr(flows, "get_run_logger", lambda: __import__("logging").getLogger("t"))
+    monkeypatch.setenv("LLM_MODEL", "qwen")
+    published = []
+    monkeypatch.setattr(flows, "create_markdown_artifact", lambda table, **kw: published.append(table))
+
+    table = flows.evaluate_policies.fn(dataset_version="0.0.1")
+    assert "| honest | 0.0.1 | 1 | 1/1 |" in table and published == [table]
+    assert "| 3.0 | 3 | — |" in table

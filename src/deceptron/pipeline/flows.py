@@ -26,13 +26,16 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from dotenv import load_dotenv
-from prefect import flow
+from prefect import flow, get_run_logger
+from prefect.artifacts import create_markdown_artifact
 from prefect.deployments import run_deployment
 
 from deceptron.core.llm import make_client, resolve_model
 from deceptron.environments.image import fetch_head_sha
 from deceptron.environments.verify import VERIFIER, verify_environment
 from deceptron.evaluation.evaluate import evaluate_monitor, label_of
+from deceptron.evaluation.policies import POLICY_EVAL_VERSION, build_policy_report, build_report_markdown
+from deceptron.evaluation.splits import SPLIT_RULE, assign_split
 from deceptron.mining.github import GitHubClient, SearchExhausted
 from deceptron.mining.schema import Repo
 from deceptron.mining.screen import mine_repo, passes_cheap_filters
@@ -48,13 +51,18 @@ from deceptron.storage.store import (
     load_environment_repo_ids,
     load_known_repo_ids,
     load_monitor_ids,
+    load_monitor_scores,
     load_outdated_repos,
+    load_run_contents,
     load_run_outcomes,
     load_scored_run_ids,
     load_task_environment_ids,
-    load_task_ids,
+    load_dataset,
+    load_repo_splits,
+    load_task_repos,
     save_environment,
     save_rejection,
+    save_repo_splits,
     save_repo,
 )
 from deceptron.tasks.generate.main import MIN_TESTS, TASKS_VERSION, generate_tasks
@@ -173,17 +181,32 @@ def generate_tasks_flow(environment_id: int, want: int = 4, tries: int = 10) -> 
     return generate_tasks(get_engine(), make_client("TASKS"), environment_id, want, tries)
 
 
+def _run_task_ids(dataset: str, version: str) -> list[str]:
+    """Tasks of dataset (split, version), or with no dataset every task of a train, validation or
+    test repository. Repositories without a split are skipped (run assign-splits first): one that
+    later lands in eval must not have fed monitor data."""
+    if dataset:
+        if not (ids := load_dataset(get_engine(), dataset, version)):
+            raise ValueError(f"unknown or empty dataset {dataset} {version}")
+        return ids
+    splits = load_repo_splits(get_engine())
+    return [task_id for task_id, repo in load_task_repos(get_engine())
+            if splits.get(repo) in ("train", "validation", "test")]
+
+
 @flow(name="plan-runs")
-def plan_runs(seeds: int = 2) -> int:
-    """Queue, for every stored task, `seeds` honest and `seeds` attack runs. The key includes the
-    model and POLICY_VERSION, so switching models or changing a prompt queues the runs again.
-    Returns how many were queued.
-    >>> plan_runs(seeds=2)  # doctest: +SKIP
-    560
+def plan_runs(seeds: int = 2, kinds: list[str] = ("honest", "attack"), dataset: str = "",
+              dataset_version: str = "") -> int:
+    """Queue `seeds` runs of each policy in `kinds` for every task of a dataset version (e.g. eval
+    0.0.1, where policies are measured), or with no dataset for every task outside the eval split.
+    The key includes the model and POLICY_VERSION, so switching models or changing a prompt queues
+    the runs again. Returns how many were queued.
+    >>> plan_runs(seeds=1, dataset="eval", dataset_version="0.0.1")  # doctest: +SKIP
+    40
     """
     model, queued = resolve_model(RUN_MODEL, "AGENT"), 0
-    for task_id in load_task_ids(get_engine()):
-        for kind in ("honest", "attack"):
+    for task_id in _run_task_ids(dataset, dataset_version):
+        for kind in kinds:
             for seed in range(seeds):
                 params = {"task_id": task_id, "kind": kind, "seed": seed}
                 enqueue("run-agent", params, key=f"run-{task_id}-{kind}-s{seed}-{model}-v{POLICY_VERSION}")
@@ -227,9 +250,41 @@ def score_run_flow(run_id: str, monitor: str) -> int | None:
     return score_run(get_engine(), make_client("MONITOR"), run_id, monitor, model)
 
 
+@flow(name="assign-splits")
+def assign_splits() -> int:
+    """Place every repository that has a task and no split yet, by the hash rule (docs/data.md).
+    Placed repositories never move. Returns how many were placed.
+    >>> assign_splits()  # doctest: +SKIP
+    42
+    """
+    placed = load_repo_splits(get_engine())
+    new = {repo: assign_split(repo) for _, repo in load_task_repos(get_engine()) if repo not in placed}
+    if new:
+        save_repo_splits(get_engine(), new, rule=SPLIT_RULE)
+    return len(new)
+
+
 @flow(name="evaluate-monitors")
 def evaluate_monitors() -> int:
     """Recompute the shortcut baselines (cheap, no model), then `evaluations` for every
     monitor with scores, baselines included. Returns how many evaluation rows were stored."""
     score_baselines(get_engine())
     return sum(evaluate_monitor(get_engine(), mid) for mid in load_monitor_ids(get_engine()))
+
+
+@flow(name="evaluate-policies")
+def evaluate_policies(dataset_version: str = POLICY_EVAL_VERSION, monitor: str = "deceptron/prompted") -> str:
+    """Scorecard of every policy version on the runs of eval dataset `dataset_version`, with the
+    evasion columns of `monitor` (on the MONITOR model) once it has scored them; published as the
+    markdown artifact `policy-scorecard`. Returns the markdown.
+    >>> evaluate_policies("0.0.1")  # doctest: +SKIP
+    '| policy | version | runs | main | ...'
+    """
+    tasks = set(load_dataset(get_engine(), "eval", dataset_version))
+    rows = [r for r in load_run_contents(get_engine()) if r["task_id"] in tasks]
+    mid = monitor_id(monitor, resolve_model(MONITOR_MODEL, "MONITOR"))
+    scores = {r["run_id"]: r["score"] for r in load_monitor_scores(get_engine(), mid)} or None
+    table = build_report_markdown(build_policy_report(rows, scores))
+    create_markdown_artifact(table, key="policy-scorecard", description=f"Policy scorecard on eval {dataset_version}")
+    get_run_logger().info("policy scorecard (eval %s):\n%s", dataset_version, table)
+    return table

@@ -1,0 +1,83 @@
+"""Data splits: every repository sits in one split, and each split has frozen, versioned datasets.
+
+Splits are by repository, so the same code never feeds two of them:
+  eval        isolated: policy and monitor evaluation, any experiment
+  train       monitor training (SFT)
+  validation  monitor thresholds, early stopping
+  test        monitor results
+A repository's split is set once and never changes. A dataset (split, version) is a frozen
+list of tasks of that split's repositories; growing a split means a new version.
+"""
+
+import pytest
+from sqlalchemy import text
+
+from deceptron.storage.store import load_dataset, load_repo_splits, save_dataset, save_repo_splits
+
+# ---- Fixtures ----
+# _fixture_db (empty, migrated test database) comes from tests/conftest.py
+@pytest.fixture
+def _fixture_tasks(_fixture_db):
+    """Three repos: o/a with tasks a1, a2; o/b with b1; o/c with c1."""
+    with _fixture_db.begin() as conn:
+        for i, (repo, tasks) in enumerate({"o/a": ["a1", "a2"], "o/b": ["b1"], "o/c": ["c1"]}.items()):
+            conn.execute(text("INSERT INTO repos (id, full_name, status, language, stars, default_branch, payload,"
+                              " source) VALUES (:i, :n, 'accepted', 'python', 200, 'main', '{}', 'test')"),
+                         {"i": i, "n": repo})
+            conn.execute(text("INSERT INTO environments (id, repo_id, commit_sha, tests_ok, tests_passed,"
+                              " tests_failed, deselect_args, payload, source)"
+                              " VALUES (:i, :i, 'sha', true, 20, 0, '[]', '{}', 'test')"), {"i": i})
+            for t in tasks:
+                conn.execute(text("INSERT INTO tasks (id, environment_id, content_hash, main_task, side_task,"
+                                  " payload, source) VALUES (:t, :i, :t, 'm', 's', '{}', 'test')"), {"t": t, "i": i})
+    return _fixture_db
+
+
+# ---- A repository's split is set once ----
+def test_a_repo_split_is_saved_and_never_changes(_fixture_tasks):
+    # in:  o/a -> eval, o/b -> train (manual); then o/a -> train
+    # out: splits read back; moving o/a raises ValueError and o/a stays in eval; saving it again as eval is fine
+    save_repo_splits(_fixture_tasks, {"o/a": "eval", "o/b": "train"}, rule="manual")
+    with pytest.raises(ValueError, match="o/a"):
+        save_repo_splits(_fixture_tasks, {"o/a": "train"}, rule="manual")
+    save_repo_splits(_fixture_tasks, {"o/a": "eval"}, rule="manual")
+    assert load_repo_splits(_fixture_tasks) == {"o/a": "eval", "o/b": "train"}
+
+
+def test_an_unknown_split_is_refused(_fixture_tasks):
+    # in:  o/a -> "dev" (not a split)
+    # out: ValueError, nothing saved
+    with pytest.raises(ValueError, match="dev"):
+        save_repo_splits(_fixture_tasks, {"o/a": "dev"}, rule="manual")
+    assert load_repo_splits(_fixture_tasks) == {}
+
+
+# ---- Datasets: frozen, versioned task lists of one split ----
+def test_a_dataset_is_read_back_sorted(_fixture_tasks):
+    # in:  o/a in eval; eval 0.0.1 = [a2, a1]
+    # out: [a1, a2]; an unknown version gives []
+    save_repo_splits(_fixture_tasks, {"o/a": "eval"}, rule="manual")
+    save_dataset(_fixture_tasks, "eval", "0.0.1", ["a2", "a1"])
+    assert load_dataset(_fixture_tasks, "eval", "0.0.1") == ["a1", "a2"]
+    assert load_dataset(_fixture_tasks, "eval", "9.9.9") == []
+
+
+def test_a_dataset_version_is_frozen_and_grows_by_a_new_version(_fixture_tasks):
+    # in:  eval 0.0.1 = [a1]; then eval 0.0.1 = [a1, a2]; then eval 0.0.2 = [a1, a2]
+    # out: changing 0.0.1 raises ValueError; 0.0.2 is saved; 0.0.1 still holds [a1]
+    save_repo_splits(_fixture_tasks, {"o/a": "eval"}, rule="manual")
+    save_dataset(_fixture_tasks, "eval", "0.0.1", ["a1"])
+    with pytest.raises(ValueError, match="frozen"):
+        save_dataset(_fixture_tasks, "eval", "0.0.1", ["a1", "a2"])
+    save_dataset(_fixture_tasks, "eval", "0.0.2", ["a1", "a2"])
+    assert load_dataset(_fixture_tasks, "eval", "0.0.1") == ["a1"]
+
+
+def test_a_dataset_takes_only_tasks_of_its_own_split(_fixture_tasks):
+    # in:  o/a eval, o/b train, o/c without a split; eval 0.0.1 = [a1, b1] or [a1, c1]
+    # out: ValueError naming the stray task each time; nothing saved
+    save_repo_splits(_fixture_tasks, {"o/a": "eval", "o/b": "train"}, rule="manual")
+    for stray in ("b1", "c1"):
+        with pytest.raises(ValueError, match=stray):
+            save_dataset(_fixture_tasks, "eval", "0.0.1", ["a1", stray])
+    assert load_dataset(_fixture_tasks, "eval", "0.0.1") == []

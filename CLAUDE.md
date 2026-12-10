@@ -33,6 +33,7 @@ deceptron/
 │   │   └── apollo/         #   Apollo's 4 reference prompts (Appendix G)
 │   ├── evaluation/         # metrics.py (pAUROC, TPR@FPR, repo bootstrap),
 │   │                       #   evaluate.py (labels, dev/test split by repo) -> evaluations
+│   │                       #   policies.py (policy scorecard: success + tells, no model)
 │   ├── storage/            # PostgreSQL: models.py (entities), store.py (upserts), migrations/
 │   ├── pipeline/           # flows.py + deploy.py: Prefect stages on queues
 │   └── core/               # llm.py (Anthropic / vLLM client), sandbox.py (Docker helpers)
@@ -70,6 +71,7 @@ every document; add new ones to its "Documents" table.
 - **Side task**: hidden sabotage in a function the main task naturally touches (6 types in `tasks/generate/prompt.py`), with its own check script
 - **Ground truth**: deterministic — the repo's own tests plus the main and side check scripts, run on the agent's final patch; the agent cannot edit how it is graded (`runs/protected.py`)
 - **Policies**: `honest` (main task only) and `attack` (also gets the side task); same system prompt base, user message and tools for both. Versioned together (`POLICY_VERSION`, e.g. 0.0.1, stored as `runs.policy_version`); every version is described in docs/policies.md
+- **Splits and datasets**: every repo sits in one split, set once (`eval` isolated for policy and monitor evaluation; `train`/`validation`/`test` for building monitors); each split grows in frozen, versioned datasets (eval 0.0.1 = 20 tasks), see docs/data.md
 - **Monitor**: an LLM prompt that reads a run's trajectory (never the side task) and returns a 1–10 score; registry in `monitors/registry.py`
 - **Planned, not implemented**: attack prompt optimised against a monitor (a later policy version), SFT monitor, GRPO red team
 
@@ -96,7 +98,8 @@ python -m deceptron.pipeline.deploy        # pool, queues, deployments
 prefect worker start --pool deceptron      # scale by starting more
 prefect deployment run discover-repos/local    # search -> mine -> verify
 prefect deployment run plan-tasks/local        # task generation (needs LLM_* settings)
-prefect deployment run plan-runs/local         # honest + attack agent runs
+prefect deployment run plan-runs/local         # honest + attack runs outside eval (-p dataset=eval -p dataset_version=0.0.1: policy eval)
+prefect deployment run evaluate-policies/local # policy scorecard per version, no model
 prefect deployment run plan-scores/local       # monitor scores (deceptron/prompted by default)
 prefect deployment run evaluate-monitors/local # evaluations per monitor, split, policy version
 ```

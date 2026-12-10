@@ -28,11 +28,13 @@ STAGES = {
     "reverify-environments": ("discover", "reverify_environments"),
     "plan-tasks": ("discover", "plan_tasks"),
     "generate-tasks": ("tasks", "generate_tasks_flow"),
+    "assign-splits": ("discover", "assign_splits"),
     "plan-runs": ("discover", "plan_runs"),
     "run-agent": ("runs", "run_agent_flow"),
     "plan-scores": ("discover", "plan_scores"),
     "score-run": ("scores", "score_run_flow"),
     "evaluate-monitors": ("discover", "evaluate_monitors"),
+    "evaluate-policies": ("discover", "evaluate_policies"),
 }
 
 

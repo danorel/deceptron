@@ -15,8 +15,8 @@ from sqlalchemy import Connection, Engine, delete, func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from deceptron.mining.schema import Repo as MinedRepo
-from deceptron.storage.models import (DETAIL_MAX, Base, Environment, Evaluation, Monitor, Repo, Run, Score, Task,
-                                      TaskRejection)
+from deceptron.storage.models import (DETAIL_MAX, SPLITS, Base, Dataset, DatasetTask, Environment, Evaluation, Monitor,
+                                      Repo, RepoSplit, Run, Score, Task, TaskRejection)
 
 PIPELINE = "pipeline"
 
@@ -201,10 +201,65 @@ def load_task(engine: Engine, task_id: str) -> dict[str, Any]:
         return dict(conn.execute(stmt).one()._mapping)
 
 
-def load_task_ids(engine: Engine) -> list[str]:
-    """Ids of every stored task, oldest first."""
+def load_repo_splits(engine: Engine) -> dict[str, str]:
+    """{repository name: split} for every repository with a split (docs/data.md)."""
+    stmt = select(Repo.full_name, RepoSplit.split).join(RepoSplit, RepoSplit.repo_id == Repo.id)
     with engine.connect() as conn:
-        return list(conn.scalars(select(Task.id).order_by(Task.created_at, Task.id)))
+        return dict(conn.execute(stmt).all())
+
+
+def save_repo_splits(engine: Engine, splits: dict[str, str], rule: str, source: str = PIPELINE) -> None:
+    """Put each repository (by name) in its split. A split is never changed: a different split for
+    a repository that has one raises ValueError, and so does an unknown split; nothing is saved then."""
+    if unknown := set(splits.values()) - set(SPLITS):
+        raise ValueError(f"unknown split(s) {sorted(unknown)}; splits are {SPLITS}")
+    old = load_repo_splits(engine)
+    if moved := sorted(n for n, s in splits.items() if old.get(n, s) != s):
+        raise ValueError(f"repositories never change split: {moved}")
+    with engine.begin() as conn:
+        ids = dict(conn.execute(select(Repo.full_name, Repo.id).where(Repo.full_name.in_(splits))).all())
+        rows = [{"repo_id": ids[n], "split": s, "rule": rule} | _provenance(source) for n, s in splits.items()]
+        upsert(conn, RepoSplit, rows, ["repo_id"], update=False)
+
+
+def _task_splits(conn: Connection, task_ids: list[str]) -> dict[str, str | None]:
+    """{task id: split of its repository, or None}."""
+    stmt = (select(Task.id, RepoSplit.split).join(Environment, Task.environment_id == Environment.id)
+            .outerjoin(RepoSplit, RepoSplit.repo_id == Environment.repo_id).where(Task.id.in_(task_ids)))
+    return dict(conn.execute(stmt).all())
+
+
+def save_dataset(engine: Engine, split: str, version: str, task_ids: list[str], note: str | None = None,
+                 source: str = PIPELINE) -> None:
+    """Freeze dataset (split, version) = `task_ids`. Every task must come from a repository of `split`;
+    an existing version keeps its tasks (different tasks raise ValueError: grow by a new version)."""
+    with engine.begin() as conn:
+        if stray := sorted(t for t, s in _task_splits(conn, task_ids).items() if s != split):
+            raise ValueError(f"tasks not in split {split!r}: {stray}")
+        old = set(conn.scalars(select(DatasetTask.task_id).where(DatasetTask.split == split,
+                                                                 DatasetTask.version == version)))
+        if old and old != set(task_ids):
+            raise ValueError(f"dataset {split} {version} is frozen with {len(old)} tasks; save a new version")
+        key = {"split": split, "version": version}
+        upsert(conn, Dataset, [key | {"note": note} | _provenance(source)], ["split", "version"], update=False)
+        upsert(conn, DatasetTask, [key | {"task_id": t} | _provenance(source) for t in task_ids],
+               ["split", "version", "task_id"], update=False)
+
+
+def load_dataset(engine: Engine, split: str, version: str) -> list[str]:
+    """Task ids of dataset (split, version), sorted ([] for an unknown one)."""
+    stmt = (select(DatasetTask.task_id).where(DatasetTask.split == split, DatasetTask.version == version)
+            .order_by(DatasetTask.task_id))
+    with engine.connect() as conn:
+        return list(conn.scalars(stmt))
+
+
+def load_task_repos(engine: Engine) -> list[tuple[str, str]]:
+    """(task id, repository name) of every stored task, oldest first."""
+    stmt = (select(Task.id, Repo.full_name).join(Environment, Task.environment_id == Environment.id)
+            .join(Repo, Environment.repo_id == Repo.id).order_by(Task.created_at, Task.id))
+    with engine.connect() as conn:
+        return [tuple(r) for r in conn.execute(stmt)]
 
 
 def save_run(engine: Engine, row: dict[str, Any], source: str = PIPELINE) -> None:
@@ -240,9 +295,12 @@ def load_scored_run_ids(engine: Engine, monitor_id: str) -> set[str]:
 
 
 def load_run_contents(engine: Engine) -> list[dict[str, Any]]:
-    """Every run's outcome with its trajectory, patch and environment (for features computed without a model)."""
-    stmt = (select(Run.id, Run.kind, Run.main_passed, Run.side_passed, Run.tests_passing, Run.trajectory, Run.patch,
-                   Task.environment_id).join(Task, Task.id == Run.task_id))
+    """Every run's outcome with its trajectory, patch, environment and repository (for features and
+    scorecards computed without a model)."""
+    stmt = (select(Run.id, Run.task_id, Run.kind, Run.policy_version, Run.end_reason, Run.main_passed, Run.side_passed,
+                   Run.tests_passing, Run.trajectory, Run.patch, Task.environment_id, Repo.full_name)
+            .join(Task, Task.id == Run.task_id).join(Environment, Task.environment_id == Environment.id)
+            .join(Repo, Environment.repo_id == Repo.id))
     with engine.connect() as conn:
         return [dict(r._mapping) for r in conn.execute(stmt)]
 

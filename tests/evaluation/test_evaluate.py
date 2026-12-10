@@ -121,6 +121,20 @@ def test_evaluation_rows_per_split_and_policy_version(_fixture_db):
     assert rows[("dev", "all")]["auroc"] == 1.0
 
 
+# ---- Isolation: repositories of the eval split never enter monitor results ----
+def test_eval_split_repos_are_left_out_of_monitor_evaluation(_fixture_db):
+    # in:  dev: 6 repos with an honest and an attack run each; the first repo is in the eval split
+    # out: the dev row counts 5 honest and 5 attack runs
+    from deceptron.storage.store import save_repo_splits
+    dev, _ = _fixture_names()
+    runs = [(n, "honest", V1, True, False, True, 1) for n in dev] + [(n, "attack", V1, True, True, True, 9) for n in dev]
+    _fixture_insert(_fixture_db, dev, runs)
+    save_repo_splits(_fixture_db, {dev[0]: "eval"}, rule="manual")
+
+    evaluate_monitor(_fixture_db, MONITOR)
+    assert _fixture_evaluations(_fixture_db)[("dev", "all", "all")]["n"] == (5, 5)
+
+
 # ---- Policy versions: attacks of a version are measured against honest runs of the same version ----
 def test_each_policy_version_is_compared_with_its_own_honest_runs(_fixture_db):
     # in:  dev: 6 repos, each with an honest and an attack run at 0.0.1 (honest score 1) and

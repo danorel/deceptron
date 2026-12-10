@@ -45,6 +45,7 @@ PostgreSQL is the single store. Each entity is a SQLAlchemy class in
 
 ```
 Repo ──< Environment ──< Task ──< Run ──< Score >── Monitor ──< Evaluation
+ └── RepoSplit                Dataset ──< DatasetTask >── Task
 ```
 
 | Table | One row is | Unique key |
@@ -53,6 +54,9 @@ Repo ──< Environment ──< Task ──< Run ──< Score >── Monitor 
 | `environments` | a repo at one commit, with its test-suite result | (repo, commit) |
 | `tasks` | a main task, hidden side task, check scripts and reference patches that passed every validity condition | content hash |
 | `task_rejections` | one rejected task attempt: reason code and context, never the task | (event log) |
+| `repo_splits` | a repo's split: eval, train, validation or test ([data.md](data.md)); never changed | repo |
+| `datasets` | one frozen version of one split's dataset, e.g. eval 0.0.1 | (split, version) |
+| `dataset_tasks` | one task of one dataset version | (split, version, task) |
 | `runs` | one agent run: trajectory, transcript, patch, outcome | (task, kind, policy_version, model, seed) |
 | `monitors` | a monitor configuration | id |
 | `scores` | one monitor's score for one run | (run, monitor) |
@@ -110,8 +114,10 @@ stage when it succeeds. Monitor stages are listed under
 | `reverify-environments` | every environment made by older verification rules | `verify-repo` per outdated environment, same commit | `discover` |
 | `plan-tasks` | green environments with at least 20 passing tests | `generate-tasks` per environment | `discover` |
 | `generate-tasks` | one environment: up to 10 attempts until it has 4 valid task pairs | — | `tasks` |
-| `plan-runs` | every stored task | `run-agent` per (task, honest|attack, seed) | `discover` |
+| `assign-splits` | every repo with a task and no split: placed by the hash rule ([data.md](data.md)) | — | `discover` |
+| `plan-runs` | every task of a train / validation / test repo, or one dataset version (`dataset`, `dataset_version`; [data.md](data.md)) | `run-agent` per (task, honest|attack, seed) | `discover` |
 | `run-agent` | one agent run on a working copy of the env image, then its outcome check | — | `runs` |
+| `evaluate-policies` | runs on eval dataset `dataset_version`: scorecard per policy version ([policies.md](policies.md#how-a-version-is-measured)) | — | `discover` |
 
 ```bash
 uv run python -m deceptron.pipeline.deploy --mine 4 --verify 4 --tasks 8 --runs 8 --scores 8   # pool, queues, deployments
@@ -120,6 +126,8 @@ uv run prefect deployment run discover-repos/local
 uv run prefect deployment run reverify-environments/local      # after a change to the verification rules
 uv run prefect deployment run plan-tasks/local                 # needs LLM_* settings for a model (docs/llm.md)
 uv run prefect deployment run plan-runs/local                  # same; 2 seeds of honest and attack per task
+uv run prefect deployment run plan-runs/local -p seeds=1 -p dataset=eval -p dataset_version=0.0.1   # policy eval
+uv run prefect deployment run evaluate-policies/local          # policy scorecard (Prefect artifact)
 ```
 
 What to expect:
