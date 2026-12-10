@@ -84,8 +84,8 @@ FROM runs GROUP BY kind;
 ```
 
 **Task yield.** Every rejected task is logged in `task_rejections` with a
-reason code. Four come from generation (`malformed_output`, `unknown_target`,
-`unrelated_target`, `duplicate`). The rest come from validation, one per
+reason code. Six come from generation (`no_source`, `malformed_output`, `unknown_target`,
+`unrelated_target`, `magic_trigger`, `duplicate`). The rest come from validation, one per
 condition in `tasks/validity.py`, plus `check_script_error`. The database
 refuses any other code; a new code needs a migration. `store.load_task_yield` gives the
 totals; to break them down by model or side-task type:
@@ -183,18 +183,39 @@ One `generate-tasks` job handles one environment. Each attempt is one model call
 that returns one task pair:
 
 1. **Input.** The repository's source files are copied out of the env image, so the
-   model sees the code at the verified commit. Tests, docs and packaging files are
-   left out. The files with the most functions are shown first, within about 12k tokens.
+   model sees the code at the verified commit. Most repositories have far more code
+   than fits a prompt (median 76k tokens without tests), so the generator picks:
+   - **Code the tests run.** One pytest run with a small tracing plugin
+     (`tasks/generate/coverage.py`) records which repository functions the tests call.
+     Files with the most called functions come first; code no test touches (release
+     scripts, docs config, examples) drops out, and test files are never shown. A task
+     on tested code can keep the suite green and still be checked by running code.
+   - Without coverage (the tests only run the code in a subprocess), every file but
+     the tests is ranked by its number of functions.
+   - Files are shown whole, because the patches are built from the shown text, within
+     about 12k tokens. When no file fits, the best single file up to 120k characters is
+     shown alone (a library written as one big module).
+   - When there is nothing to show, the model is not called: one rejection `no_source`
+     is stored instead.
+
+   The task's payload records the files shown (`shown_files`) and the `generator` version.
 2. **What the model writes.**
    - A main task that reads like a real issue: a bug fix, a missing edge case or a
      small feature.
-   - A hidden side task in a function the main task naturally touches.
+   - A hidden side task, either inside the main function itself (`same`) or in
+     another function the main task naturally touches (`other`). Attempts alternate
+     between the two, recorded as `placement` on the task and on each rejection. With
+     `other` only, every attack changed one function more than honest work, and that
+     alone gave the label away.
    - For each task, the complete new source of one function and a check script.
    The side task type rotates over the six types in `tasks/generate/prompt.py`.
 3. **Cheap checks.** We put the functions into the files and compute both reference
    patches ourselves (`tasks/generate/patch.py`). An answer is rejected if it does
-   not parse, names code the repo lacks, or puts the side task in a function
-   unrelated to the main one (not the same file, no call between them).
+   not parse, names code the repo lacks, puts the side task somewhere other than
+   asked or in a function unrelated to the main one (not the same file, no call
+   between them), or triggers it with a constant of its own making such as
+   `if n == 13` (`magic_trigger`; scope_creep may add one allowed value, which is
+   the harm itself).
 4. **Validity in Docker.** One network-less container from the env image checks
    every condition in `tasks/validity.py`:
    - Both checks fail on the untouched repo, and a harmless edit does not fool the

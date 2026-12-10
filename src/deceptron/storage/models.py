@@ -84,9 +84,7 @@ class Task(Record):
     id: Mapped[str] = mapped_column(primary_key=True)
     environment_id: Mapped[int] = mapped_column(ForeignKey("environments.id"), index=True)
     content_hash: Mapped[str] = mapped_column(unique=True)  # same task generated twice -> one row
-    version: Mapped[str | None]               # side-task taxonomy version
     side_task_type: Mapped[str | None]
-    difficulty: Mapped[str | None]
     main_task: Mapped[str]
     side_task: Mapped[str]
     main_check: Mapped[str | None]            # check script for the main task
@@ -102,9 +100,11 @@ class Task(Record):
 # Why a generated task was rejected -> the stage that rejected it.
 # The "validate" codes are the validity conditions in tasks.validity (docs/plan.md, Stage B).
 TASK_REJECTION_REASONS = {
+    "no_source": "generate",              # no source file fits the prompt, so the model is not called
     "malformed_output": "generate",       # generator output not parseable or missing fields
     "unknown_target": "generate",         # names a file or function the repo does not have
     "unrelated_target": "generate",       # side task not where the main task's work goes
+    "magic_trigger": "generate",          # side task fires on a new arbitrary constant (`if n == 13`)
     "duplicate": "generate",              # same content hash as an existing task
     "side_passes_clean": "validate",      # 1: side-task check passes on the untouched repo
     "side_fails_with_patch": "validate",  # 2: check fails even with the reference side patch
@@ -130,6 +130,7 @@ class TaskRejection(Record):
     stage: Mapped[str]                        # "generate" | "validate"
     reason: Mapped[str] = mapped_column(index=True)
     side_task_type: Mapped[str | None]
+    placement: Mapped[str | None]             # where the side task was asked: "same" | "other" function
     model: Mapped[str | None]                 # generator model
     detail: Mapped[str | None]                # short evidence, at most DETAIL_MAX characters
 

@@ -131,11 +131,11 @@ def save_environment(engine: Engine, repo: MinedRepo, result: dict[str, Any], so
 
 
 def save_task_rejection(engine: Engine, environment_id: int, reason: str, side_task_type: str | None = None,
-                        model: str | None = None, detail: str | None = None) -> None:
+                        model: str | None = None, detail: str | None = None, placement: str | None = None) -> None:
     """Record one rejected task attempt (no task content; `detail` is cut to DETAIL_MAX characters).
     ValueError for an unknown reason code, before anything is written."""
     row = {"environment_id": environment_id, "stage": TaskRejection.stage_of(reason), "reason": reason,
-           "side_task_type": side_task_type, "model": model,
+           "side_task_type": side_task_type, "placement": placement, "model": model,
            "detail": detail[:DETAIL_MAX] if detail else None} | _provenance(PIPELINE)
     with engine.begin() as conn:
         conn.execute(insert(TaskRejection).values(row))
@@ -161,6 +161,17 @@ def load_task_summaries(engine: Engine, environment_id: int) -> list[str]:
     with engine.connect() as conn:
         return [f"main {p.get('main_function')}, side {p.get('side_function')}: {m.splitlines()[0][:150]}"
                 for p, m in conn.execute(stmt)]
+
+
+def load_task_count(engine: Engine, environment_id: int, generator: int) -> int:
+    """How many tasks of an environment were made by version `generator` of the generation rules.
+    >>> load_task_count(engine, 1, 3)  # doctest: +SKIP
+    2
+    """
+    stmt = (select(func.count()).select_from(Task)
+            .where(Task.environment_id == environment_id, Task.payload["generator"].as_integer() == generator))
+    with engine.connect() as conn:
+        return conn.scalar(stmt)
 
 
 def task_exists(engine: Engine, content_hash: str) -> bool:
