@@ -6,28 +6,8 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 
-# LLM analysis cache (regeneratable from SHA)
-data/agents/deceptron/tasks/cache/
-
-# Data (large files — full versions with logs / generated artifacts)
-
-## Deceptron — full versions with logs / generated artifacts
-data/agents/deceptron/mining/repos_verified.jsonl
-# data/agents/deceptron/tasks/tasks.jsonl  # tracked — LLM-generated, expensive to regenerate
-data/agents/deceptron/trajectories/*.jsonl
-data/agents/deceptron/scores/prompted.jsonl
-data/agents/deceptron/results/
-
-## apollo / benchmark — fully regeneratable from deceptron's trajectories
-data/agents/apollo/
-data/benchmark/
-
-# Keep directory structure
-!data/agents/deceptron/results/.gitkeep
-
-# Committed snapshots (small, no logs)
-!data/agents/deceptron/mining/repos.jsonl
-!data/agents/deceptron/mining/repos_verified_clean.jsonl
+# All pipeline data lives in PostgreSQL; nothing is written to a local data/ folder.
+/data/
 
 # ML artifacts
 /runs/
