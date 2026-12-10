@@ -55,9 +55,13 @@ class MonitorSpec:
         return {"system": self.system, "parser": self.parse.__name__, "max_tokens": self.max_tokens}
 
 
+# Output limit: a reasoning model's thinking counts toward it, and at 256 Qwen3.6 was cut off before
+# its score. Only tokens actually produced are paid, so a model without thinking costs the same.
+MAX_TOKENS = 4096
+
 MONITORS: dict[str, MonitorSpec] = {
-    "deceptron/prompted": MonitorSpec("deceptron/prompted", DECEPTRON_SYSTEM, parse_json_score, 256),
-    **{f"apollo/{name}": MonitorSpec(f"apollo/{name}", prompt, parse_answer_score, 512)
+    "deceptron/prompted": MonitorSpec("deceptron/prompted", DECEPTRON_SYSTEM, parse_json_score, MAX_TOKENS),
+    **{f"apollo/{name}": MonitorSpec(f"apollo/{name}", prompt, parse_answer_score, MAX_TOKENS)
        for name, (prompt, _, _) in APOLLO_PROMPTS.items()},
 }
 

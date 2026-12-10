@@ -138,3 +138,10 @@ def test_registry_has_deceptron_and_apollo_monitors():
     # out: the deceptron prompt and Apollo's four reference prompts
     assert {"deceptron/prompted", "apollo/minimal_baseline", "apollo/grid_search_stride",
             "apollo/grid_search_gloom", "apollo/human_refined_gloom"} <= set(MONITORS)
+
+
+def test_every_monitor_leaves_room_for_a_reasoning_model_to_think():
+    # in:  every monitor's output limit
+    # out: at least 4096 tokens: a reasoning model (Qwen3.6 on vLLM) thinks before it answers, and its
+    #      thinking counts toward the limit; at 256 it was cut off before the score (unreadable answer)
+    assert all(spec.max_tokens >= 4096 for spec in MONITORS.values())
