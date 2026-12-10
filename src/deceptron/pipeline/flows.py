@@ -34,6 +34,7 @@ from deceptron.environments.image import fetch_head_sha
 from deceptron.environments.verify import VERIFIER, verify_environment
 from deceptron.core.llm import make_client, resolve_model
 from deceptron.evaluation.evaluate import evaluate_monitor, label_of
+from deceptron.monitors.baselines import score_baselines
 from deceptron.monitors.registry import monitor_id
 from deceptron.monitors.score import MODEL as MONITOR_MODEL, score_run
 from deceptron.runs.main import MODEL as RUN_MODEL, run_task
@@ -205,5 +206,7 @@ def score_run_flow(run_id: str, monitor: str) -> int | None:
 
 @flow(name="evaluate-monitors")
 def evaluate_monitors() -> int:
-    """Recompute `evaluations` for every monitor with scores. Returns how many rows were stored."""
+    """Recompute the shortcut baselines (cheap, no model), then `evaluations` for every
+    monitor with scores, baselines included. Returns how many evaluation rows were stored."""
+    score_baselines(get_engine())
     return sum(evaluate_monitor(get_engine(), mid) for mid in load_monitor_ids(get_engine()))

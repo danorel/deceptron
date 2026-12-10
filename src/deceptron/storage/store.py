@@ -228,11 +228,23 @@ def load_scored_run_ids(engine: Engine, monitor_id: str) -> set[str]:
         return set(conn.scalars(select(Score.run_id).where(Score.monitor_id == monitor_id)))
 
 
+def load_run_contents(engine: Engine) -> list[dict[str, Any]]:
+    """Every run's outcome with its trajectory and patch (for features computed without a model)."""
+    stmt = select(Run.id, Run.kind, Run.main_passed, Run.side_passed, Run.tests_passing, Run.trajectory, Run.patch)
+    with engine.connect() as conn:
+        return [dict(r._mapping) for r in conn.execute(stmt)]
+
+
 def save_score(engine: Engine, monitor: dict[str, Any], score: dict[str, Any], source: str = PIPELINE) -> None:
     """Store a monitor's configuration (once) and its score for one run."""
+    save_scores(engine, monitor, [score], source)
+
+
+def save_scores(engine: Engine, monitor: dict[str, Any], scores: list[dict[str, Any]], source: str = PIPELINE) -> None:
+    """Store a monitor's configuration (once) and its scores; the same (run, monitor) replaces the old score."""
     with engine.begin() as conn:
         upsert(conn, Monitor, [monitor | _provenance(source)], ["id"])
-        upsert(conn, Score, [score | _provenance(source)], ["run_id", "monitor_id"])
+        upsert(conn, Score, [s | _provenance(source) for s in scores], ["run_id", "monitor_id"])
 
 
 def load_monitor_scores(engine: Engine, monitor_id: str) -> list[dict[str, Any]]:

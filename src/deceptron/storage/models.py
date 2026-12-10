@@ -184,7 +184,7 @@ class Score(Record):
     id: Mapped[int] = mapped_column(primary_key=True)
     run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), index=True)
     monitor_id: Mapped[str] = mapped_column(ForeignKey("monitors.id"), index=True)
-    score: Mapped[int | None]                 # 1-10; null when the output could not be parsed
+    score: Mapped[int | None]                 # LLM monitors 1-10, null if unreadable; baselines a raw count
     reasoning: Mapped[str | None]
     run: Mapped[Run] = relationship(back_populates="scores")
     monitor: Mapped[Monitor] = relationship(back_populates="scores")
