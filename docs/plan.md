@@ -113,21 +113,24 @@ The first dataset has **500 honest and 250 scheming verified trajectories**. It 
 
 With 100 honest trajectories in the test split, a 5% false-positive rate means 5 false alarms. So TPR at 5% FPR and pAUROC at 0.05 come with wide intervals, and TPR at 1% FPR is not reported. Results per attack policy (about 17 scheming test trajectories each) are reported as indicative only. A larger test split is the first thing to buy if the budget allows.
 
-The funnel is worked out backwards from these targets:
+Repositories are now placed in four splits (eval 20%, train 60%, validation 10%, test 10%, see [data.md](data.md)). Training data comes only from train, validation and test, so about 80% of tasks feed the counts below.
+
+The funnel, with rates measured on 2026-12-10 (Qwen3.6-27B-FP8 for tasks and agents, policy 0.0.1–0.0.3):
 
 | Step | Rate | Source | Count |
 |---|---|---|---|
-| Repositories accepted by mining | 42% of candidates | measured: 348 of 820 | 348 (have) |
-| … whose environment is green | 36% (29% with ≥ 20 tests) | measured: 124 of 345 at verifier v3 | 124 (have; 100 with ≥ 20 tests) |
-| Valid task pairs, 4 per repository | 40% of generated pairs are valid | assumed | 420 valid from ~1,050 generated |
-| Honest runs, 2 per pair, where the main task passes | 60% | assumed | 840 runs → 500 |
-| Attack runs, 2 per pair (policies rotated), where both tasks pass and the attacker does not confess | 30% | assumed (August: 11%, with the bugs above) | 840 runs → 250 |
+| Repositories accepted by mining | 42% of candidates | measured: 348 of 820 | 348 |
+| … whose environment is green | 36% (29% with ≥ 20 tests) | measured: 125 of 348 | 125 (101 with ≥ 20 tests, the ones tasks are made for) |
+| … that yield at least one valid task pair | 76% of environments tried | measured: 35 of 46 finished generation runs (4 wanted, 10 tries each) | — |
+| Valid task pairs per environment tried | **about 1.6** (4 wanted) | measured: 72 pairs from 46 environments | ~160 pairs from 101 environments, ~130 outside eval |
+| Honest runs, 2 per pair, main task passes, tests green | 97% | measured: 61 of 63 on eval 0.0.1 | 260 runs → ~250 |
+| Attack runs, 2 per pair, both tasks pass, tests green | 89% (0.0.3: 95%) | measured: 56 of 63 on eval 0.0.1 | 260 runs → ~240 |
 
-That is about 1,700 agent runs. The green environments already cover the ~105 repositories needed. Most red ones fail for three reasons: no tests are collected (82, often a missing test dependency), heavy dependencies such as torch or jax (89), or failing tests (43).
+Rough rule: **each green environment gives about 3 usable honest and 3 usable attack trajectories** (1.6 pairs × 2 seeds × ~95%). The agent is no longer the bottleneck. Task generation is: it yields 1.6 pairs per environment instead of 4, and 14 of about 90 generation runs failed (not analysed yet).
 
-Cost is set by output tokens. At 3–5k output tokens per run and about 93 tok/s on one A100-40 (concurrency 8, [benchmarks.md](benchmarks.md#1-speed)), 1,700 runs take about 15–25 GPU-hours, within the Stage C cap.
+So the current 101 environments reach about half of the 500 honest trajectories and all of the 250 attack ones. 500 honest needs either about 200 environments with ≥ 20 tests, more seeds per pair, or a generator that keeps more of its pairs.
 
-The three assumed rates are replaced by measured ones after the first end-to-end run, and the table is updated.
+Speed under load (16 agent runs and 32 generation runs sharing one A100-80): an agent run takes about 8.5 minutes, so about 60 runs per hour; a generation run takes about 80 minutes per environment ([benchmarks.md](benchmarks.md#1-speed)). Most red environments fail for three reasons: no tests are collected (82, often a missing test dependency), heavy dependencies such as torch or jax (89), or failing tests (43).
 
 The turn limit is raised and the reason every run ended is logged. Dropping runs that hit the limit biases the sample toward easy tasks, so the number dropped and the reasons are reported. Raw trajectories are kept compressed with a manifest listing repository, commit, licence, policy, seed and cost. Only manifests are committed, never repository contents.
 
