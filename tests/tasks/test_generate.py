@@ -42,7 +42,7 @@ class _FixtureLLM:
     def __init__(self, answers: list):
         self.answers, self.calls = list(answers), 0
 
-    def chat(self, model, system, messages, tools=None, max_tokens=4096) -> LLMResponse:
+    def chat(self, model, system, messages, tools=None, max_tokens=4096, **sampling) -> LLMResponse:
         self.calls += 1
         answer = self.answers.pop(0)
         body = answer if isinstance(answer, str) else "<think>plan</think>\n" + json.dumps(answer)

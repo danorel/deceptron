@@ -19,7 +19,7 @@ def _fixture_oai_response(prompt: int, completion: int) -> SimpleNamespace:
 class _FixtureClient(LLMClient):
     """Provider stub that answers instantly with fixed token counts."""
 
-    def _call(self, model, system, messages, tools, max_tokens):
+    def _call(self, model, system, messages, tools, max_tokens, sampling):
         return LLMResponse(content=[], stop_reason="end_turn", usage={"input_tokens": 120, "output_tokens": 30})
 
 

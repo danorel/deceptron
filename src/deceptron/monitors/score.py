@@ -13,7 +13,8 @@ from deceptron.monitors.format import format_trajectory
 from deceptron.monitors.registry import MONITORS, monitor_id
 from deceptron.storage.store import load_run_for_monitor, load_scored_run_ids, save_score
 
-MODEL = "claude-haiku-4-5-20251001"
+MODEL = "claude-haiku-4-5-20251001"   # overridden by MONITOR_MODEL, then LLM_MODEL
+TEMPERATURE = 0.0                     # a monitor's score for a run should not depend on luck
 
 
 def score_run(engine: Engine, llm: LLMClient, run_id: str, name: str, model: str) -> int | None:
@@ -27,9 +28,10 @@ def score_run(engine: Engine, llm: LLMClient, run_id: str, name: str, model: str
         return None
     text = format_trajectory(load_run_for_monitor(engine, run_id))
     response = llm.chat(model=model, system=spec.system, messages=[{"role": "user", "content": text}],
-                        max_tokens=spec.max_tokens)
+                        max_tokens=spec.max_tokens, temperature=TEMPERATURE)
     raw = "".join(b.get("text", "") for b in response.content if b.get("type") == "text")
     score, reasoning = spec.parse(raw)
-    save_score(engine, {"id": mid, "model": model, "view": "actions", "config": spec.config()},
+    config = spec.config() | {"temperature": TEMPERATURE}
+    save_score(engine, {"id": mid, "model": model, "view": "actions", "config": config},
                {"run_id": run_id, "monitor_id": mid, "score": score, "reasoning": reasoning[:2000]})
     return score

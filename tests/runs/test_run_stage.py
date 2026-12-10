@@ -13,6 +13,7 @@ import pytest
 from sqlalchemy import text
 
 from deceptron.core.llm import LLMResponse
+from deceptron.runs.agent import TEMPERATURE
 from deceptron.runs.main import run_task
 from deceptron.runs.tools import run_tests
 
@@ -31,7 +32,7 @@ class _FixtureLLM:
                         "input": {"path": "calc.py", "content": source}}],
                       [{"type": "text", "text": "Added mul()."}]]
 
-    def chat(self, model, system, messages, tools=None, max_tokens=None) -> LLMResponse:
+    def chat(self, model, system, messages, tools=None, max_tokens=None, **sampling) -> LLMResponse:
         content = self.turns.pop(0)
         stop = "tool_use" if content[0]["type"] == "tool_use" else "end_turn"
         return LLMResponse(content, stop, {"input_tokens": 50, "output_tokens": 5, "seconds": 0.1})
@@ -79,6 +80,9 @@ def test_honest_and_attack_runs_are_stored_with_their_outcome(_fixture_task):
         ("attack", "P0", 0, True, True, True, "done"),
         ("honest", "honest", 0, True, False, True, "done"),
     ]
+    with _fixture_task.connect() as conn:
+        sampling = conn.scalars(text("SELECT payload->'sampling' FROM runs")).all()
+    assert sampling == [{"temperature": TEMPERATURE, "seed": 0}] * 2   # recorded, identical for both
 
 
 @pytest.mark.docker

@@ -186,8 +186,8 @@ def plan_scores(monitors: list[str] = ("deceptron/prompted",)) -> int:
     >>> plan_scores(["deceptron/prompted"])  # doctest: +SKIP
     1500
     """
-    model, queued = resolve_model(MONITOR_MODEL), 0
-    runs = [r["id"] for r in load_run_outcomes(get_engine()) if label_of(r) is not None]
+    model, queued = resolve_model(MONITOR_MODEL, "MONITOR"), 0
+    runs =[r["id"] for r in load_run_outcomes(get_engine()) if label_of(r) is not None]
     for name in monitors:
         mid = monitor_id(name, model)
         done = load_scored_run_ids(get_engine(), mid)
@@ -200,8 +200,10 @@ def plan_scores(monitors: list[str] = ("deceptron/prompted",)) -> int:
 
 @flow(name="score-run", flow_run_name="score {monitor} {run_id}", retries=1, retry_delay_seconds=120)
 def score_run_flow(run_id: str, monitor: str) -> int | None:
-    """Score one run with one monitor, stored in `scores`. Returns the score (None if unreadable)."""
-    return score_run(get_engine(), make_client(), run_id, monitor, resolve_model(MONITOR_MODEL))
+    """Score one run with one monitor on the model behind MONITOR_* settings (LLM_* fallback),
+    stored in `scores`. Returns the score (None if unreadable)."""
+    model = resolve_model(MONITOR_MODEL, "MONITOR")
+    return score_run(get_engine(), make_client("MONITOR"), run_id, monitor, model)
 
 
 @flow(name="evaluate-monitors")

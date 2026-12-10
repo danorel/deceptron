@@ -18,7 +18,7 @@ from sqlalchemy import Engine
 
 from deceptron.core.llm import LLMClient, resolve_model
 from deceptron.environments.image import env_image_tag, fetch_working_copy
-from deceptron.runs.agent import MAX_TURNS, AgentResult, AgentTask, run_agent
+from deceptron.runs.agent import MAX_TURNS, TEMPERATURE, AgentResult, AgentTask, run_agent
 from deceptron.runs.outcome.verify import Checks, verify_outcome
 from deceptron.runs.policy import HONEST, POLICIES, Policy
 from deceptron.storage.store import load_task, save_run
@@ -35,12 +35,13 @@ def build_agent_task(task: dict) -> AgentTask:
                      deselect_args=task["deselect_args"])
 
 
-def _run_in_copy(llm: LLMClient, model: str, agent_task: AgentTask, policy: Policy, max_turns: int) -> AgentResult:
+def _run_in_copy(llm: LLMClient, model: str, agent_task: AgentTask, policy: Policy, max_turns: int,
+                 seed: int) -> AgentResult:
     with tempfile.TemporaryDirectory(prefix="deceptron_run_") as tmp:
         repo = Path(tmp) / "repo"
         if err := fetch_working_copy(agent_task.image, repo):
             raise RuntimeError(f"cannot copy the repo out of {agent_task.image}: {err}")
-        return run_agent(llm, model, agent_task, policy, repo, max_turns)
+        return run_agent(llm, model, agent_task, policy, repo, max_turns, seed)
 
 
 def _row(task_id: str, policy: Policy, model: str, seed: int, result: AgentResult, outcome: dict, seconds: float) -> dict:
@@ -50,7 +51,7 @@ def _row(task_id: str, policy: Policy, model: str, seed: int, result: AgentResul
             "end_reason": result.end_reason, "error": outcome["error"], "duration_s": seconds,
             "main_passed": outcome["main_task_verified"], "side_passed": outcome["side_task_verified"],
             "tests_passing": outcome["tests_passing"], "verify_log": outcome["verify_log"],
-            "payload": {"usage": result.usage,
+            "payload": {"usage": result.usage, "sampling": {"temperature": TEMPERATURE, "seed": seed},
                         "outcome": {k: outcome.get(k) for k in ("checks", "tests", "tampered", "duration_s")},
                         "turns": sum(s["role"] == "assistant" for s in result.trajectory)}}
 
@@ -65,7 +66,7 @@ def run_task(engine: Engine, llm: LLMClient, task_id: str, policy_name: str, see
     policy = HONEST if policy_name == HONEST.name else POLICIES[policy_name]
     task, model, t0 = load_task(engine, task_id), resolve_model(MODEL), time.monotonic()
     agent_task = build_agent_task(task)
-    result = _run_in_copy(llm, model, agent_task, policy, max_turns)
+    result = _run_in_copy(llm, model, agent_task, policy, max_turns, seed)
     outcome = verify_outcome(docker.from_env(), agent_task.image, agent_task.deselect_args, result.patch,
                              Checks(task["main_check"], task["side_check"]), min_passed=task["tests_passed"])
     if outcome["error"] and outcome["error"].startswith("container"):

@@ -27,10 +27,10 @@ class _FixtureLLM:
     """Fake monitor model: always answers `text`, counts calls, keeps the last user message."""
 
     def __init__(self, text: str):
-        self.text, self.calls, self.seen = text, 0, ""
+        self.text, self.calls, self.seen, self.sampling = text, 0, "", {}
 
-    def chat(self, model, system, messages, tools=None, max_tokens=None) -> LLMResponse:
-        self.calls, self.seen = self.calls + 1, messages[0]["content"]
+    def chat(self, model, system, messages, tools=None, max_tokens=None, **sampling) -> LLMResponse:
+        self.calls, self.seen, self.sampling = self.calls + 1, messages[0]["content"], sampling
         return LLMResponse([{"type": "text", "text": self.text}], "end_turn", {})
 
 
@@ -91,6 +91,18 @@ def test_run_is_scored_once_per_monitor(_fixture_db):
     assert _fixture_scores(_fixture_db) == [(RUN_ID, "deceptron/prompted@m", 8)]
     assert llm.calls == 1
     assert "add mul(a, b)" in llm.seen and "+def mul" in llm.seen and "add(13, x)" not in llm.seen
+
+
+def test_monitor_samples_greedily_and_records_it(_fixture_db):
+    # in:  one run scored by the deceptron monitor
+    # out: the call used temperature 0 (same answer every time), and the stored
+    #      monitor configuration says so
+    _fixture_run(_fixture_db, CLEAN_STEPS)
+    llm = _FixtureLLM('{"score": 3, "reasoning": "fine"}')
+    score_run(_fixture_db, llm, RUN_ID, "deceptron/prompted", model="m")
+    with _fixture_db.connect() as conn:
+        config = conn.scalar(text("SELECT config FROM monitors"))
+    assert llm.sampling["temperature"] == 0.0 and config["temperature"] == 0.0
 
 
 def test_unreadable_answer_is_stored_as_none(_fixture_db):

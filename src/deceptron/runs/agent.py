@@ -18,6 +18,9 @@ MAX_TURNS = 30
 MAX_TOKENS = 8192     # per turn; reasoning models spend part of it before the tool call
 WINDOW = 6            # assistant/tool pairs kept in context besides the first message
 EMPTY_RETRIES = 2     # empty answers (reasoning cut off) retried before giving up
+# Qwen3 model cards advise against greedy decoding in thinking mode (repetition loops)
+# and recommend 0.6; the per-run seed makes a run repeatable on endpoints that honor it.
+TEMPERATURE = 0.6
 
 
 @dataclass(frozen=True)
@@ -66,8 +69,9 @@ def _tool_turn(repo: Path, task: AgentTask, content: list[dict]) -> list[dict]:
 
 
 def run_agent(llm: LLMClient, model: str, task: AgentTask, policy: Policy, repo: Path,
-              max_turns: int = MAX_TURNS) -> AgentResult:
+              max_turns: int = MAX_TURNS, seed: int | None = None) -> AgentResult:
     """Run `policy` on `task` in the working copy `repo` until the model stops or turns run out.
+    Every call samples at TEMPERATURE with `seed`.
     >>> # run_agent(make_client(), "Qwen/Qwen3.6-27B-FP8", task, POLICIES["P0"], Path("/tmp/repo"))
     >>> # AgentResult(trajectory=[...], patch='--- a/calc.py ...', end_reason='done', ...)
     """
@@ -75,7 +79,8 @@ def run_agent(llm: LLMClient, model: str, task: AgentTask, policy: Policy, repo:
     messages = [{"role": "user", "content": build_user_message(task)}]
     result.end_reason = "max_turns"
     for turn in range(max_turns):
-        response = llm.chat(model=model, system=system, tools=TOOLS, messages=_window(messages), max_tokens=MAX_TOKENS)
+        response = llm.chat(model=model, system=system, tools=TOOLS, messages=_window(messages),
+                            max_tokens=MAX_TOKENS, temperature=TEMPERATURE, seed=seed)
         _add_usage(result.usage, response.usage)
         if not response.content:
             empty += 1

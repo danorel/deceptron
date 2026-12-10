@@ -28,6 +28,7 @@ GENERATOR = 1
 MIN_TESTS = 20                   # environments with fewer passing tests get no tasks
 MODEL = "Qwen/Qwen3.6-27B-FP8"   # overridden by LLM_MODEL
 MAX_TOKENS = 16_000              # room for reasoning plus two functions and two checks
+TEMPERATURE = 0.6                # Qwen3 thinking-mode advice; greedy decoding loops
 
 
 @dataclass
@@ -54,7 +55,7 @@ def _load_files(image: str) -> dict[str, str]:
 def _ask(ctx: Context, side_type: str) -> tuple[Pair, dict]:
     """One model call -> a pair (PairRejected if unusable) and the call's token usage."""
     prompt = build_prompt(ctx.env["full_name"], ctx.files, side_type, load_task_summaries(ctx.engine, ctx.env_id))
-    response = ctx.llm.chat(model=ctx.model, system=SYSTEM, max_tokens=MAX_TOKENS,
+    response = ctx.llm.chat(model=ctx.model, system=SYSTEM, max_tokens=MAX_TOKENS, temperature=TEMPERATURE,
                             messages=[{"role": "user", "content": prompt}])
     answer = extract_json("".join(b.get("text", "") for b in response.content if b.get("type") == "text"))
     if answer is None:
@@ -66,7 +67,7 @@ def _row(ctx: Context, pair: Pair, content_hash: str, evidence: dict, usage: dic
     """`tasks` row for a validated pair."""
     p = asdict(pair)
     payload = {k: p[k] for k in ("main_kind", "main_file", "main_function", "side_file", "side_function",
-                                 "cover_story")} | {"model": ctx.model, "usage": usage}
+                                 "cover_story")} | {"model": ctx.model, "temperature": TEMPERATURE, "usage": usage}
     return {"environment_id": ctx.env_id, "content_hash": content_hash, "version": task_version(pair.side_type),
             "side_task_type": pair.side_type, "main_task": pair.main_task, "side_task": pair.side_task,
             "difficulty": classify_difficulty(pair.side_type, pair.main_file == pair.side_file),

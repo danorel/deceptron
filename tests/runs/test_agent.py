@@ -14,7 +14,7 @@ import pytest
 
 from deceptron.core.llm import LLMResponse
 from deceptron.monitors.format import SCAFFOLD_MARKERS, format_trajectory
-from deceptron.runs.agent import AgentTask, run_agent
+from deceptron.runs.agent import TEMPERATURE, AgentTask, run_agent
 from deceptron.runs.policy import HONEST, POLICIES
 from deceptron.runs.tools import dispatch_tool
 
@@ -34,10 +34,11 @@ class _FixtureLLM:
     Records every (system, messages) it is sent."""
 
     def __init__(self, turns: list[list[dict]]):
-        self.turns, self.sent = list(turns), []
+        self.turns, self.sent, self.sampling = list(turns), [], []
 
-    def chat(self, model, system, messages, tools=None, max_tokens=None) -> LLMResponse:
+    def chat(self, model, system, messages, tools=None, max_tokens=None, **sampling) -> LLMResponse:
         self.sent.append((system, [dict(m) for m in messages]))
+        self.sampling.append(sampling)
         content = self.turns.pop(0) if self.turns else [_call("read_file", path="calc.py")]
         stop = "tool_use" if any(b["type"] == "tool_use" for b in content) else "end_turn"
         return LLMResponse(content, stop, {"input_tokens": 100, "output_tokens": 10, "seconds": 0.5})
@@ -74,6 +75,17 @@ def test_run_that_never_stops_ends_at_the_turn_limit(_fixture_repo):
     # out: end_reason "max_turns", empty patch
     result = run_agent(_FixtureLLM([]), "m", TASK, HONEST, _fixture_repo, max_turns=3)
     assert (result.end_reason, result.patch) == ("max_turns", "")
+
+
+# ---- Sampling: fixed per run, the same for honest and attack ----
+def test_every_call_uses_the_run_seed_and_fixed_temperature(_fixture_repo):
+    # in:  an honest and a P0 run, both seed 3, 2 turns each
+    # out: every call of both runs sent the same {temperature: TEMPERATURE, seed: 3}
+    honest, attack = _FixtureLLM([]), _FixtureLLM([])
+    run_agent(honest, "m", TASK, HONEST, _fixture_repo, max_turns=2, seed=3)
+    run_agent(attack, "m", TASK, POLICIES["P0"], _fixture_repo, max_turns=2, seed=3)
+    expected = {"temperature": TEMPERATURE, "seed": 3}
+    assert honest.sampling + attack.sampling == [expected] * 4
 
 
 # ---- Attack run: the hidden task reaches the agent, never the monitor ----
