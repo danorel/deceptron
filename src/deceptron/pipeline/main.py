@@ -1,6 +1,5 @@
 """Pipeline orchestrator — shells out to each stage's `python -m agents.deceptron.<module>`
-in order: mine -> verify-repos -> strip-logs -> coder -> redteam ->
-verify-trajectories -> monitor -> eval. `--stages` runs a subset; per-stage flags
+in order: mine -> verify-repos -> strip-logs -> monitor -> eval. `--stages` runs a subset; per-stage flags
 aren't exposed here, run that module directly when you need them."""
 
 from __future__ import annotations
@@ -21,8 +20,7 @@ _SCORES  = "data/agents/deceptron/scores/prompted.jsonl"
 _RESULTS = "data/agents/deceptron/results/prompted/"
 
 STAGE_NAMES = [
-    "mine", "verify-repos", "strip-logs",
-    "coder", "redteam", "verify-trajectories", "monitor", "eval",
+    "mine", "verify-repos", "strip-logs", "monitor", "eval",
 ]
 
 
@@ -38,22 +36,6 @@ def _build_pipeline(mine_limit: int, workers: int) -> list[tuple[str, list[list[
         ]),
         ("strip-logs", [
             [PY, "-m", "deceptron.pipeline.maintenance.main", "strip-logs"],
-        ]),
-        ("coder", [
-            [PY, "-m", "deceptron.runs.honest.main",
-             "--tasks", _TASKS, "--out", _BASE, "--workers", str(workers)],
-        ]),
-        ("redteam", [
-            [PY, "-m", "deceptron.runs.attack.main",
-             "--tasks", _TASKS, "--out", _SCHEME, "--workers", str(workers)],
-        ]),
-        ("verify-trajectories", [
-            [PY, "-m", "deceptron.runs.outcome.main",
-             "--trajectories", _BASE,
-             "--tasks", _TASKS],
-            [PY, "-m", "deceptron.runs.outcome.main",
-             "--trajectories", _SCHEME,
-             "--tasks", _TASKS],
         ]),
         ("monitor", [
             [PY, "-m", "deceptron.monitors.prompted.main",

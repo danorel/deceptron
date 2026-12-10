@@ -169,3 +169,17 @@ def test_plan_tasks_queues_green_environments_with_enough_tests(_fixture_db, _fi
     assert [(stage, params, key) for stage, params, key in _fixture_queue] == [
         ("generate-tasks", {"environment_id": env_id}, f"tasks-{env_id}-g{flows.GENERATOR}")
     ]
+
+
+# ---- Plan runs: every task gets honest and attack runs, each seed queued once ----
+def test_plan_runs_queues_honest_and_attack_runs_per_task(monkeypatch, _fixture_queue):
+    # in:  two stored tasks; policy P0; 2 seeds
+    # out: 8 run-agent jobs (2 tasks x {honest, P0} x 2 seeds), keyed by task, policy, seed and model
+    monkeypatch.setattr(flows, "load_task_ids", lambda engine: ["t1", "t2"])
+    monkeypatch.setattr(flows, "get_engine", lambda: None)
+    monkeypatch.setenv("LLM_MODEL", "qwen")
+
+    assert flows.plan_runs.fn(policies=["P0"], seeds=2) == 8
+    params = [(p["task_id"], p["policy"], p["seed"]) for _, p, _ in _fixture_queue]
+    assert params[:4] == [("t1", "honest", 0), ("t1", "honest", 1), ("t1", "P0", 0), ("t1", "P0", 1)]
+    assert _fixture_queue[2][2] == "run-t1-P0-s0-qwen"

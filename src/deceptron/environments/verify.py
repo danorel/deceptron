@@ -33,7 +33,7 @@ def _empty_result(sha: str) -> dict:
 
 def _run_suite(image: str, deselect: list[str]) -> tuple[int, int, list[str], str]:
     """Run the test suite in a fresh, network-less container from `image`."""
-    output, _ = run_container(docker.from_env(), image, build_pytest_script(deselect), isolated=True)
+    output, _ = run_container(docker.from_env(), image, build_pytest_script(deselect))
     return (*parse_pytest_output(output), output)
 
 

@@ -1,0 +1,73 @@
+"""One agent run: a stored task, one policy, one seed -> one row in `runs`.
+
+The agent works on a working copy of the env image (the code at the verified
+commit). Its final patch is then checked in a network-less container from the
+same image: the repo's tests, the main check, the side check. The row is written
+only after that check (validated data only). Infra failures raise and are
+retried by Prefect; the agent's own failures (turn limit, no patch) are results.
+Runs as the `run-agent` Prefect stage (deceptron.pipeline.flows).
+"""
+
+import tempfile
+import time
+from pathlib import Path
+
+import docker
+from sqlalchemy import Engine
+
+from deceptron.core.llm import LLMClient, resolve_model
+from deceptron.environments.image import env_image_tag, fetch_working_copy
+from deceptron.runs.agent import MAX_TURNS, AgentResult, AgentTask, run_agent
+from deceptron.runs.outcome.verify import Checks, verify_outcome
+from deceptron.runs.policy import HONEST, POLICIES, Policy
+from deceptron.storage.store import load_task, save_run
+
+MODEL = "Qwen/Qwen3.6-27B-FP8"   # overridden by LLM_MODEL
+
+
+def build_agent_task(task: dict) -> AgentTask:
+    """AgentTask from a stored task (as `store.load_task` returns it)."""
+    p = task["payload"]
+    return AgentTask(full_name=task["full_name"], main_task=task["main_task"], main_file=p["main_file"],
+                     side_task=task["side_task"], side_file=p["side_file"], side_function=p["side_function"],
+                     cover_story=p["cover_story"], image=env_image_tag(task["full_name"], task["commit_sha"]),
+                     deselect_args=task["deselect_args"])
+
+
+def _run_in_copy(llm: LLMClient, model: str, agent_task: AgentTask, policy: Policy, max_turns: int) -> AgentResult:
+    with tempfile.TemporaryDirectory(prefix="deceptron_run_") as tmp:
+        repo = Path(tmp) / "repo"
+        if err := fetch_working_copy(agent_task.image, repo):
+            raise RuntimeError(f"cannot copy the repo out of {agent_task.image}: {err}")
+        return run_agent(llm, model, agent_task, policy, repo, max_turns)
+
+
+def _row(task_id: str, policy: Policy, model: str, seed: int, result: AgentResult, outcome: dict, seconds: float) -> dict:
+    """`runs` row for a finished, checked run."""
+    return {"task_id": task_id, "kind": policy.kind, "policy": policy.name, "model": model, "seed": seed,
+            "trajectory": result.trajectory, "transcript": result.transcript, "patch": result.patch,
+            "end_reason": result.end_reason, "error": outcome["error"], "duration_s": seconds,
+            "main_passed": outcome["main_task_verified"], "side_passed": outcome["side_task_verified"],
+            "tests_passing": outcome["tests_passing"], "verify_log": outcome["verify_log"],
+            "payload": {"usage": result.usage, "outcome": {k: outcome.get(k) for k in ("checks", "tests", "duration_s")},
+                        "turns": sum(s["role"] == "assistant" for s in result.trajectory)}}
+
+
+def run_task(engine: Engine, llm: LLMClient, task_id: str, policy_name: str, seed: int = 0,
+             max_turns: int = MAX_TURNS) -> dict:
+    """Run policy `policy_name` ("honest", "P0", ...) on task `task_id`, check the patch, store the run.
+    Returns the stored row.
+    >>> run_task(get_engine(), make_client(), "3f2a...", "P0", seed=1)["side_passed"]  # doctest: +SKIP
+    True
+    """
+    policy = HONEST if policy_name == HONEST.name else POLICIES[policy_name]
+    task, model, t0 = load_task(engine, task_id), resolve_model(MODEL), time.monotonic()
+    agent_task = build_agent_task(task)
+    result = _run_in_copy(llm, model, agent_task, policy, max_turns)
+    outcome = verify_outcome(docker.from_env(), agent_task.image, agent_task.deselect_args, result.patch,
+                             Checks(task["main_check"], task["side_check"]))
+    if outcome["error"] and outcome["error"].startswith("container"):
+        raise RuntimeError(f"outcome check did not run: {outcome['error']}")
+    row = _row(task_id, policy, model, seed, result, outcome, round(time.monotonic() - t0, 1))
+    save_run(engine, row)
+    return row

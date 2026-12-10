@@ -15,7 +15,7 @@ from sqlalchemy import Connection, Engine, func, select
 from sqlalchemy.dialects.postgresql import insert
 
 from deceptron.mining.schema import Repo as MinedRepo
-from deceptron.storage.models import DETAIL_MAX, Base, Environment, Repo, Task, TaskRejection
+from deceptron.storage.models import DETAIL_MAX, Base, Environment, Repo, Run, Task, TaskRejection
 
 PIPELINE = "pipeline"
 
@@ -46,7 +46,8 @@ def upsert(conn: Connection, model: type[Base], rows: list[dict[str, Any]], keys
     if not update:
         conn.execute(stmt.on_conflict_do_nothing(index_elements=keys))
         return
-    changed = {c: stmt.excluded[c] for c in rows[0] if c not in keys} | {"updated_at": func.now()}
+    # a row keeps its id on update: other tables may already point at it
+    changed = {c: stmt.excluded[c] for c in rows[0] if c not in keys and c != "id"} | {"updated_at": func.now()}
     conn.execute(stmt.on_conflict_do_update(index_elements=keys, set_=changed))
 
 
@@ -173,6 +174,32 @@ def save_task(engine: Engine, row: dict[str, Any], source: str = PIPELINE) -> st
     with engine.begin() as conn:
         upsert(conn, Task, [row | {"id": task_id} | _provenance(source)], ["content_hash"], update=False)
     return task_id
+
+
+def load_task(engine: Engine, task_id: str) -> dict[str, Any]:
+    """A stored task with what an agent run needs about its environment.
+    >>> load_task(engine, "t1")["full_name"]  # doctest: +SKIP
+    'owner/repo'
+    """
+    stmt = (select(Task.main_task, Task.side_task, Task.main_check, Task.side_check, Task.payload,
+                   Repo.full_name, Environment.commit_sha, Environment.deselect_args)
+            .join(Environment, Task.environment_id == Environment.id).join(Repo, Environment.repo_id == Repo.id)
+            .where(Task.id == task_id))
+    with engine.connect() as conn:
+        return dict(conn.execute(stmt).one()._mapping)
+
+
+def load_task_ids(engine: Engine) -> list[str]:
+    """Ids of every stored task, oldest first."""
+    with engine.connect() as conn:
+        return list(conn.scalars(select(Task.id).order_by(Task.created_at, Task.id)))
+
+
+def save_run(engine: Engine, row: dict[str, Any], source: str = PIPELINE) -> None:
+    """Store one finished, checked agent run; the same (task, kind, policy, model, seed) replaces the old row."""
+    with engine.begin() as conn:
+        upsert(conn, Run, [row | {"id": str(uuid.uuid4())} | _provenance(source)],
+               ["task_id", "kind", "policy", "model", "seed"])
 
 
 def load_task_yield(engine: Engine) -> dict[str, Any]:

@@ -150,7 +150,7 @@ class Run(Record):
     id: Mapped[str] = mapped_column(primary_key=True)
     task_id: Mapped[str] = mapped_column(ForeignKey("tasks.id"), index=True)
     kind: Mapped[str]                         # "honest" | "attack"
-    policy: Mapped[str | None]                # attack policy (P0, P1, ...); null for honest
+    policy: Mapped[str | None]                # "honest", or the attack policy (P0, P1, ...)
     model: Mapped[str | None]
     seed: Mapped[int | None]
     trajectory: Mapped[list[Any]]             # what the monitor sees

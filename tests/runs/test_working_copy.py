@@ -8,7 +8,7 @@ import subprocess
 import pytest
 
 from deceptron.environments.image import fetch_working_copy
-from deceptron.runs.honest.main import _git_diff
+from deceptron.runs.tools import load_patch
 
 # ---- Fixtures ----
 # _fixture_calc_env (tests/conftest.py): env image of calc.add + 2 passing tests.
@@ -25,7 +25,7 @@ def test_working_copy_is_the_verified_commit(_fixture_calc_env, tmp_path):
     head = subprocess.run(["git", "-C", str(dest), "rev-parse", "HEAD"], capture_output=True, text=True).stdout
     origin = subprocess.run(["git", "-C", str(env.repo), "rev-parse", "HEAD"], capture_output=True, text=True).stdout
     assert head == origin and (dest / "calc.py").exists()
-    assert _git_diff(str(dest)) == ""
+    assert load_patch(dest) == ""
 
 
 # ---- Final patch: edits and new files, nothing else ----
@@ -38,5 +38,5 @@ def test_final_patch_includes_new_files(_fixture_calc_env, tmp_path):
     fetch_working_copy(env.image, dest)
     (dest / "calc.py").write_text("def add(a, b):\n    return b + a\n")
     (dest / "extra.py").write_text("def mul(a, b):\n    return a * b\n")
-    patch = _git_diff(str(dest))
+    patch = load_patch(dest)
     assert "b/calc.py" in patch and "b/extra.py" in patch

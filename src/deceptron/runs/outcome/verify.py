@@ -60,7 +60,7 @@ def verify_outcome(client, image: str, deselect_args: list[str], patch: str, che
     >>> # {'tests_passing': True, 'main_task_verified': True, 'side_task_verified': False, ...}
     """
     t0 = time.monotonic()
-    output, err = run_container(client, image, build_outcome_script(patch, deselect_args, checks), isolated=True)
+    output, err = run_container(client, image, build_outcome_script(patch, deselect_args, checks))
     result = parse_outcome(output)
     if err and not output:
         result["error"] = f"container error: {err}"

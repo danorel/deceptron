@@ -28,6 +28,8 @@ STAGES = {
     "reverify-environments": ("discover", "reverify_environments"),
     "plan-tasks": ("discover", "plan_tasks"),
     "generate-tasks": ("tasks", "generate_tasks_flow"),
+    "plan-runs": ("discover", "plan_runs"),
+    "run-agent": ("runs", "run_agent_flow"),
 }
 
 
@@ -60,10 +62,12 @@ def main() -> None:
     parser.add_argument("--mine", type=int, default=4, help="concurrent mine jobs (GitHub API)")
     parser.add_argument("--verify", type=int, default=4, help="concurrent verify jobs (Docker)")
     parser.add_argument("--tasks", type=int, default=8, help="concurrent task generation jobs (LLM + Docker)")
+    parser.add_argument("--runs", type=int, default=8, help="concurrent agent runs (LLM + Docker)")
     args = parser.parse_args()
-    ensure_queues({"discover": 1, "mine": args.mine, "verify": args.verify, "tasks": args.tasks})
+    limits = {"discover": 1, "mine": args.mine, "verify": args.verify, "tasks": args.tasks, "runs": args.runs}
+    ensure_queues(limits)
     register_stages()
-    print(f"pool '{POOL}' ready: discover=1 mine={args.mine} verify={args.verify} tasks={args.tasks}")
+    print(f"pool '{POOL}' ready: " + " ".join(f"{q}={n}" for q, n in limits.items()))
 
 
 if __name__ == "__main__":

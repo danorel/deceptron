@@ -113,6 +113,6 @@ def verify_task(client, image: str, deselect_args: list[str], pair: PairChecks) 
     >>> # (None, {'main_clean': 'error', 'side_clean': 'fail', ..., 'seconds': 4.2})
     """
     t0 = time.monotonic()
-    output, err = run_container(client, image, build_validity_script(pair, deselect_args), isolated=True)
+    output, err = run_container(client, image, build_validity_script(pair, deselect_args))
     reason, evidence = parse_validity(output if output or not err else f"container error: {err}")
     return reason, evidence | {"seconds": round(time.monotonic() - t0, 1)}
