@@ -6,4 +6,4 @@ providers:
     allowUiUpdates: true   # edit freely in the UI; export the JSON back here to keep a change
     options:
       path: /var/lib/grafana/dashboards
-      foldersFromFilesStructure: true   # deceptron/ and infrastructure/ become Grafana folders
+      foldersFromFilesStructure: true   # each directory (deceptron/) becomes a Grafana folder

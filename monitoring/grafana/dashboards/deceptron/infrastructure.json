@@ -1,0 +1,1079 @@
+{
+ "uid": "deceptron-infrastructure",
+ "title": "Infrastructure",
+ "tags": [
+  "deceptron",
+  "deceptron-details"
+ ],
+ "description": "The machines: GPU, database, logs; the model server and job logs are in the collapsed rows.",
+ "timezone": "browser",
+ "editable": true,
+ "schemaVersion": 39,
+ "time": {
+  "from": "now-3h",
+  "to": "now"
+ },
+ "refresh": "30s",
+ "templating": {
+  "list": [
+   {
+    "type": "query",
+    "name": "host",
+    "datasource": {
+     "type": "loki",
+     "uid": "loki"
+    },
+    "includeAll": true,
+    "multi": true,
+    "query": {
+     "type": 1,
+     "label": "host",
+     "stream": ""
+    },
+    "definition": "label_values(host)",
+    "refresh": 2,
+    "current": {
+     "text": "All",
+     "value": "$__all"
+    }
+   },
+   {
+    "type": "query",
+    "name": "container",
+    "datasource": {
+     "type": "loki",
+     "uid": "loki"
+    },
+    "includeAll": true,
+    "multi": true,
+    "query": {
+     "type": 1,
+     "label": "container",
+     "stream": ""
+    },
+    "definition": "label_values(container)",
+    "refresh": 2,
+    "current": {
+     "text": "All",
+     "value": "$__all"
+    }
+   },
+   {
+    "type": "textbox",
+    "name": "search",
+    "label": "Contains",
+    "query": ""
+   },
+   {
+    "type": "custom",
+    "name": "min_level",
+    "label": "Min log level",
+    "query": "info : 20,warning : 30,error : 40",
+    "current": {
+     "text": "info",
+     "value": "20"
+    },
+    "options": []
+   }
+  ]
+ },
+ "panels": [
+  {
+   "type": "row",
+   "title": "GPU",
+   "collapsed": false,
+   "id": 325,
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "type": "timeseries",
+   "title": "GPU utilisation",
+   "description": "Share of time a kernel ran on the GPU.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "DCGM_FI_DEV_GPU_UTIL",
+     "legendFormat": "GPU {{gpu}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percent",
+     "min": 0,
+     "max": 100
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 1,
+    "w": 12,
+    "h": 8
+   },
+   "id": 300
+  },
+  {
+   "type": "timeseries",
+   "title": "GPU memory used",
+   "description": "vLLM reserves most of it up front (weights + KV cache), so this stays flat.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "DCGM_FI_DEV_FB_USED * 1024 * 1024",
+     "legendFormat": "used {{gpu}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    },
+    {
+     "refId": "B",
+     "expr": "(DCGM_FI_DEV_FB_USED + DCGM_FI_DEV_FB_FREE) * 1024 * 1024",
+     "legendFormat": "total {{gpu}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bytes",
+     "min": 0
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 1,
+    "w": 12,
+    "h": 8
+   },
+   "id": 301
+  },
+  {
+   "type": "timeseries",
+   "title": "Power",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "DCGM_FI_DEV_POWER_USAGE",
+     "legendFormat": "GPU {{gpu}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "watt",
+     "min": 0
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 9,
+    "w": 8,
+    "h": 7
+   },
+   "id": 302
+  },
+  {
+   "type": "timeseries",
+   "title": "Temperature",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "DCGM_FI_DEV_GPU_TEMP",
+     "legendFormat": "GPU {{gpu}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "celsius"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 8,
+    "y": 9,
+    "w": 8,
+    "h": 7
+   },
+   "id": 303
+  },
+  {
+   "type": "stat",
+   "title": "Exporter up",
+   "description": "0 = Prometheus cannot reach it: is monitoring/tunnel.sh running?",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "up{job=\"dcgm\"}",
+     "legendFormat": "dcgm",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    },
+    {
+     "refId": "B",
+     "expr": "up{job=\"vllm\"}",
+     "legendFormat": "vllm",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 9,
+    "w": 8,
+    "h": 7
+   },
+   "id": 304
+  },
+  {
+   "type": "row",
+   "title": "Database (PostgreSQL)",
+   "collapsed": false,
+   "id": 326,
+   "gridPos": {
+    "x": 0,
+    "y": 16,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "type": "timeseries",
+   "title": "Connections",
+   "description": "Every worker job opens its own pool; idle connections pile up with concurrency.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (datname, state) (pg_stat_activity_count{datname=~\"deceptron|prefect\"})",
+     "legendFormat": "{{datname}} {{state}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 17,
+    "w": 12,
+    "h": 8
+   },
+   "id": 305
+  },
+  {
+   "type": "timeseries",
+   "title": "Transactions per second",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (datname) (rate(pg_stat_database_xact_commit{datname=~\"deceptron|prefect\"}[1m]))",
+     "legendFormat": "{{datname}} commit",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    },
+    {
+     "refId": "B",
+     "expr": "sum by (datname) (rate(pg_stat_database_xact_rollback{datname=~\"deceptron|prefect\"}[1m]))",
+     "legendFormat": "{{datname}} rollback",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 17,
+    "w": 12,
+    "h": 8
+   },
+   "id": 306
+  },
+  {
+   "type": "timeseries",
+   "title": "Rows written per second",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (datname) (rate(pg_stat_database_tup_inserted{datname=~\"deceptron|prefect\"}[1m]) + rate(pg_stat_database_tup_updated{datname=~\"deceptron|prefect\"}[1m]))",
+     "legendFormat": "{{datname}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 25,
+    "w": 8,
+    "h": 8
+   },
+   "id": 307
+  },
+  {
+   "type": "timeseries",
+   "title": "Cache hit rate",
+   "description": "Below ~0.95 the database reads from disk a lot.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (datname) (rate(pg_stat_database_blks_hit{datname=~\"deceptron|prefect\"}[5m])) / (sum by (datname) (rate(pg_stat_database_blks_hit{datname=~\"deceptron|prefect\"}[5m])) + sum by (datname) (rate(pg_stat_database_blks_read{datname=~\"deceptron|prefect\"}[5m])))",
+     "legendFormat": "{{datname}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "min": 0,
+     "max": 1
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 8,
+    "y": 25,
+    "w": 8,
+    "h": 8
+   },
+   "id": 308
+  },
+  {
+   "type": "timeseries",
+   "title": "Database size",
+   "description": "Trajectories and transcripts (JSONB) make `deceptron` grow with every run.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "pg_database_size_bytes{datname=~\"deceptron|prefect\"}",
+     "legendFormat": "{{datname}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bytes"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 25,
+    "w": 8,
+    "h": 8
+   },
+   "id": 309
+  },
+  {
+   "type": "timeseries",
+   "title": "Longest running transaction",
+   "description": "Should stay at seconds; a long one blocks vacuum and can hold locks.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max by (datname) (pg_stat_activity_max_tx_duration{datname=~\"deceptron|prefect\"})",
+     "legendFormat": "{{datname}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 33,
+    "w": 8,
+    "h": 8
+   },
+   "id": 310
+  },
+  {
+   "type": "timeseries",
+   "title": "Locks",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (datname, mode) (pg_locks_count{datname=~\"deceptron|prefect\"})",
+     "legendFormat": "{{datname}} {{mode}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 8,
+    "y": 33,
+    "w": 8,
+    "h": 8
+   },
+   "id": 311
+  },
+  {
+   "type": "timeseries",
+   "title": "Deadlocks and conflicts",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (datname) (increase(pg_stat_database_deadlocks{datname=~\"deceptron|prefect\"}[5m]))",
+     "legendFormat": "{{datname}} deadlocks",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    },
+    {
+     "refId": "B",
+     "expr": "pg_up",
+     "legendFormat": "exporter up",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short"
+    },
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 16,
+    "y": 33,
+    "w": 8,
+    "h": 8
+   },
+   "id": 312
+  },
+  {
+   "type": "row",
+   "title": "Container logs (vLLM, Prefect server, PostgreSQL)",
+   "collapsed": false,
+   "id": 327,
+   "gridPos": {
+    "x": 0,
+    "y": 41,
+    "w": 24,
+    "h": 1
+   },
+   "panels": []
+  },
+  {
+   "type": "timeseries",
+   "title": "Log lines per minute",
+   "datasource": {
+    "type": "loki",
+    "uid": "loki"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "loki",
+      "uid": "loki"
+     },
+     "legendFormat": "{{host}}/{{container}}",
+     "expr": "sum by (host, container) (count_over_time({host=~\"$host\", container=~\"$container\"} |= \"$search\" [1m]))"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": []
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 42,
+    "w": 24,
+    "h": 6
+   },
+   "id": 313
+  },
+  {
+   "type": "logs",
+   "title": "Container logs",
+   "datasource": {
+    "type": "loki",
+    "uid": "loki"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "datasource": {
+      "type": "loki",
+      "uid": "loki"
+     },
+     "expr": "{host=~\"$host\", container=~\"$container\"} |= \"$search\""
+    }
+   ],
+   "options": {
+    "showTime": true,
+    "showLabels": true,
+    "wrapLogMessage": true,
+    "sortOrder": "Descending"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 48,
+    "w": 24,
+    "h": 18
+   },
+   "id": 314
+  },
+  {
+   "type": "row",
+   "title": "Model server (vLLM): queue, cache, speed",
+   "collapsed": true,
+   "id": 328,
+   "gridPos": {
+    "x": 0,
+    "y": 66,
+    "w": 24,
+    "h": 1
+   },
+   "panels": [
+    {
+     "type": "timeseries",
+     "title": "Requests",
+     "description": "Waiting > 0 for long: more concurrent agents than the server can batch.",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "expr": "vllm:num_requests_running",
+       "legendFormat": "running",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       }
+      },
+      {
+       "refId": "B",
+       "expr": "vllm:num_requests_waiting",
+       "legendFormat": "waiting",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       }
+      }
+     ],
+     "fieldConfig": {
+      "defaults": {
+       "unit": "short"
+      },
+      "overrides": []
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 67,
+      "w": 8,
+      "h": 8
+     },
+     "id": 315
+    },
+    {
+     "type": "timeseries",
+     "title": "KV cache usage",
+     "description": "Back off concurrency when this stays near 90%.",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "expr": "vllm:kv_cache_usage_perc * 100",
+       "legendFormat": "used",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       }
+      }
+     ],
+     "fieldConfig": {
+      "defaults": {
+       "unit": "percent",
+       "min": 0,
+       "max": 100
+      },
+      "overrides": []
+     },
+     "gridPos": {
+      "x": 8,
+      "y": 67,
+      "w": 8,
+      "h": 8
+     },
+     "id": 316
+    },
+    {
+     "type": "timeseries",
+     "title": "Tokens per second",
+     "description": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "expr": "sum(rate(vllm:generation_tokens_total[1m]))",
+       "legendFormat": "output",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       }
+      },
+      {
+       "refId": "B",
+       "expr": "sum(rate(vllm:prompt_tokens_total[1m]))",
+       "legendFormat": "prompt",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       }
+      }
+     ],
+     "fieldConfig": {
+      "defaults": {
+       "unit": "short"
+      },
+      "overrides": []
+     },
+     "gridPos": {
+      "x": 16,
+      "y": 67,
+      "w": 8,
+      "h": 8
+     },
+     "id": 317
+    },
+    {
+     "type": "timeseries",
+     "title": "Time to first token",
+     "description": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "expr": "histogram_quantile(0.5, sum by (le) (rate(vllm:time_to_first_token_seconds_bucket[5m])))",
+       "legendFormat": "p50",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       }
+      },
+      {
+       "refId": "B",
+       "expr": "histogram_quantile(0.95, sum by (le) (rate(vllm:time_to_first_token_seconds_bucket[5m])))",
+       "legendFormat": "p95",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       }
+      }
+     ],
+     "fieldConfig": {
+      "defaults": {
+       "unit": "s"
+      },
+      "overrides": []
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 75,
+      "w": 8,
+      "h": 8
+     },
+     "id": 318
+    },
+    {
+     "type": "timeseries",
+     "title": "Request latency (end to end)",
+     "description": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "expr": "histogram_quantile(0.5, sum by (le) (rate(vllm:e2e_request_latency_seconds_bucket[5m])))",
+       "legendFormat": "p50",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       }
+      },
+      {
+       "refId": "B",
+       "expr": "histogram_quantile(0.95, sum by (le) (rate(vllm:e2e_request_latency_seconds_bucket[5m])))",
+       "legendFormat": "p95",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       }
+      }
+     ],
+     "fieldConfig": {
+      "defaults": {
+       "unit": "s"
+      },
+      "overrides": []
+     },
+     "gridPos": {
+      "x": 8,
+      "y": 75,
+      "w": 8,
+      "h": 8
+     },
+     "id": 319
+    },
+    {
+     "type": "timeseries",
+     "title": "Time per output token",
+     "description": "",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "expr": "histogram_quantile(0.5, sum by (le) (rate(vllm:request_time_per_output_token_seconds_bucket[5m])))",
+       "legendFormat": "p50",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       }
+      },
+      {
+       "refId": "B",
+       "expr": "histogram_quantile(0.95, sum by (le) (rate(vllm:request_time_per_output_token_seconds_bucket[5m])))",
+       "legendFormat": "p95",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       }
+      }
+     ],
+     "fieldConfig": {
+      "defaults": {
+       "unit": "s"
+      },
+      "overrides": []
+     },
+     "gridPos": {
+      "x": 16,
+      "y": 75,
+      "w": 8,
+      "h": 8
+     },
+     "id": 320
+    },
+    {
+     "type": "timeseries",
+     "title": "Finished requests per minute",
+     "description": "finished_reason=length means the answer hit max_tokens (often cut-off reasoning).",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "expr": "sum by (finished_reason) (rate(vllm:request_success_total[5m])) * 60",
+       "legendFormat": "{{finished_reason}}",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       }
+      }
+     ],
+     "fieldConfig": {
+      "defaults": {
+       "unit": "short"
+      },
+      "overrides": []
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 83,
+      "w": 8,
+      "h": 8
+     },
+     "id": 321
+    },
+    {
+     "type": "timeseries",
+     "title": "Prefix cache hit rate",
+     "description": "Agent turns resend their history, so this should be high.",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "expr": "sum(rate(vllm:prefix_cache_hits_total[5m])) / sum(rate(vllm:prefix_cache_queries_total[5m]))",
+       "legendFormat": "hits",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       }
+      }
+     ],
+     "fieldConfig": {
+      "defaults": {
+       "unit": "percentunit",
+       "min": 0,
+       "max": 1
+      },
+      "overrides": []
+     },
+     "gridPos": {
+      "x": 8,
+      "y": 83,
+      "w": 8,
+      "h": 8
+     },
+     "id": 322
+    },
+    {
+     "type": "timeseries",
+     "title": "Preemptions per minute",
+     "description": "Requests evicted for lack of KV cache: a sign of too much concurrency.",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "expr": "sum(rate(vllm:num_preemptions_total[5m])) * 60",
+       "legendFormat": "preempted",
+       "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+       }
+      }
+     ],
+     "fieldConfig": {
+      "defaults": {
+       "unit": "short"
+      },
+      "overrides": []
+     },
+     "gridPos": {
+      "x": 16,
+      "y": 83,
+      "w": 8,
+      "h": 8
+     },
+     "id": 323
+    }
+   ]
+  },
+  {
+   "type": "row",
+   "title": "Job logs (Prefect)",
+   "collapsed": true,
+   "id": 329,
+   "gridPos": {
+    "x": 0,
+    "y": 67,
+    "w": 24,
+    "h": 1
+   },
+   "panels": [
+    {
+     "type": "logs",
+     "title": "Flow run logs",
+     "description": "",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "prefect"
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "prefect"
+       },
+       "rawSql": "SELECT l.timestamp AS time,\n  CASE WHEN l.level >= 40 THEN 'error' WHEN l.level >= 30 THEN 'warning' ELSE 'info' END AS level,\n  f.name AS flow_run, l.message AS body\nFROM log l JOIN flow_run f ON f.id = l.flow_run_id\nWHERE $__timeFilter(l.timestamp) AND l.level >= $min_level\nORDER BY l.timestamp DESC LIMIT 1000",
+       "format": "table",
+       "editorMode": "code",
+       "rawQuery": true
+      }
+     ],
+     "fieldConfig": {
+      "defaults": {
+       "unit": "short"
+      },
+      "overrides": []
+     },
+     "options": {
+      "showTime": true,
+      "wrapLogMessage": true,
+      "sortOrder": "Descending"
+     },
+     "gridPos": {
+      "x": 0,
+      "y": 68,
+      "w": 24,
+      "h": 12
+     },
+     "id": 324
+    }
+   ]
+  }
+ ],
+ "links": [
+  {
+   "title": "Overview",
+   "type": "link",
+   "url": "/d/deceptron-overview"
+  },
+  {
+   "title": "Stages",
+   "type": "link",
+   "url": "/d/deceptron-stages"
+  }
+ ]
+}

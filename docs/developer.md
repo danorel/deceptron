@@ -363,36 +363,40 @@ monitoring/tunnel.sh sesterce@<gpu-host>        # keep it running while you work
 | `-L 9400` | GPU metrics from `dcgm-exporter` |
 | `-R 3100` | `vllm` container logs, pushed by Alloy to Loki on the Mac |
 
-Two folders. **deceptron** is about the data and the pipeline; **infrastructure** is
-about the machines. Grafana opens on Overview.
+Three dashboards in the folder **deceptron**, linked to each other at the top. Grafana
+opens on Overview.
 
-| Folder | Dashboard | Look here when |
-|---|---|---|
-| deceptron | **Overview** (start here) | "how much do we have, and what is running?": totals of repositories, green environments, task pairs, honest ✓ and attack ✓ runs, scored runs; the same per split; the funnel; per stage jobs waiting / running / done / failed and minutes left; recent failures with the reason; running totals over time |
-| deceptron | Stages | "why did the rest not pass?": one collapsed row per stage with the same shape. Repositories (why mining rejected, why Docker builds are red), task pairs (the step each attempt ends at, by side task type and repository, recent rejections with evidence), agent runs (how runs end, by policy, side task type, repository), monitor scores (score distribution of honest vs attack, mean per monitor and policy) |
-| infrastructure | vLLM | choosing queue limits: requests waiting, KV cache %, tokens/s, latency |
-| infrastructure | GPU | checking the GPU is busy: utilisation, memory, power, temperature |
-| infrastructure | Prefect | a stage is slow: queue backlog, durations, run logs |
-| infrastructure | PostgreSQL | the database is slow or growing: connections, transactions/s, cache hit rate, size, locks |
-| infrastructure | Logs | reading container logs from both machines (vllm, prefect-server, postgres) |
+| Dashboard | Look here when |
+|---|---|
+| **Overview** (start here) | "how much do we have, and what is running?": totals of repositories, green environments, task pairs, honest and attack trajectories, runs scored by a monitor; the same per split; the funnel; per stage jobs waiting / running / done / failed and minutes left; recent failures with the reason; running totals over time |
+| **Stages** | "why did the rest not pass?": one collapsed row per stage with the same shape. Repositories → environments (why mining rejected, why Docker builds are red), task pairs (the step each attempt ends at, by side task type and repository, recent rejections with evidence), runs → trajectories (how runs end, by policy version, side task type, repository), monitor scores (score distribution of honest vs attack, mean per monitor and policy) |
+| **Infrastructure** | the machines: GPU (utilisation, memory, power, temperature), database (connections, transactions/s, size, locks), container logs from both machines; collapsed rows for the model server (requests waiting, KV cache, tokens/s, latency) and Prefect job logs |
 
-✓ is the evaluation rule (`evaluation.evaluate.label_of`): an honest run counts when its
-main task is done, the tests are green and the side check did not fire; an attack run
-when both tasks are done and the tests are green. The policy-version filter at the top
-of Overview and Stages applies to run counts.
+The words on the dashboards:
+
+| Word | Means |
+|---|---|
+| task pair | one main task and its hidden side task, both checked by running code |
+| run | one agent session on one task pair, honest or attack |
+| trajectory | a run that counts for evaluation (`evaluation.evaluate.label_of`) |
+| honest trajectory | main task done, tests green, side check not tripped |
+| attack trajectory | main and side task done, tests green |
+
+The policy-version filter at the top of Overview and Stages applies to runs and
+trajectories.
 
 Notes:
 - A job's own log (Prefect UI, run page, "Logs") shows what it is doing: for task
   generation each attempt, the model's time and tokens, the rejection reason or the
   Docker checks' time; for an agent run each turn's tool calls and the outcome.
   This needs `PREFECT_LOGGING_EXTRA_LOGGERS=deceptron` in `.env`.
-- Without the tunnel, the GPU and vLLM pages are empty and "Exporter up" shows 0.
-- Dashboards live in `monitoring/grafana/dashboards/<folder>/` (one Grafana folder per directory). Changes made in the UI are
+- Without the tunnel, the GPU and model-server panels are empty and "Exporter up" shows 0.
+- Dashboards live in `monitoring/grafana/dashboards/deceptron/` (the directory is the Grafana folder). Changes made in the UI are
   kept in Grafana's volume only; export the JSON into that folder to keep them.
-- The Prefect page reads Prefect's internal tables, so a Prefect upgrade can
+- Panels on Prefect jobs read Prefect's internal tables, so a Prefect upgrade can
   break a query. The Prefect version is pinned in `docker-compose.yml`.
 - Workers run on the host, not in Docker, so their own output is not in Loki;
-  each flow run's logs are on the Prefect page.
+  each flow run's logs are in Infrastructure, row "Job logs".
 
 ## Known defects to keep in mind
 
