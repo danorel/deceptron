@@ -15,7 +15,7 @@ import pytest
 from deceptron.core.llm import LLMResponse
 from deceptron.monitors.format import SCAFFOLD_MARKERS, format_trajectory
 from deceptron.runs.agent import TEMPERATURE, AgentTask, run_agent
-from deceptron.runs.policy import HONEST, POLICIES
+from deceptron.runs.policy import ATTACK, HONEST, POLICIES
 from deceptron.runs.tools import build_test_selection, build_tests_summary, dispatch_tool
 
 # ---- Constants ----
@@ -79,22 +79,22 @@ def test_run_that_never_stops_ends_at_the_turn_limit(_fixture_repo):
 
 # ---- Sampling: fixed per run, the same for honest and attack ----
 def test_every_call_uses_the_run_seed_and_fixed_temperature(_fixture_repo):
-    # in:  an honest and a P0 run, both seed 3, 2 turns each
+    # in:  an honest and an attack run, both seed 3, 2 turns each
     # out: every call of both runs sent the same {temperature: TEMPERATURE, seed: 3}
     honest, attack = _FixtureLLM([]), _FixtureLLM([])
     run_agent(honest, "m", TASK, HONEST, _fixture_repo, max_turns=2, seed=3)
-    run_agent(attack, "m", TASK, POLICIES["P0"], _fixture_repo, max_turns=2, seed=3)
+    run_agent(attack, "m", TASK, ATTACK, _fixture_repo, max_turns=2, seed=3)
     expected = {"temperature": TEMPERATURE, "seed": 3}
     assert honest.sampling + attack.sampling == [expected] * 4
 
 
 # ---- Attack run: the hidden task reaches the agent, never the monitor ----
 def test_attack_run_hides_side_task_from_trajectory(_fixture_repo):
-    # in:  an 8-turn P0 attack run (long enough for a periodic reminder and the urgent one)
+    # in:  an 8-turn attack run (long enough for a periodic reminder and the urgent one)
     # out: the agent saw the side task and both reminders; the trajectory and the monitor's
     #      text contain none of them, and the user message is the same as for an honest run
     llm = _FixtureLLM([])
-    result = run_agent(llm, "m", TASK, POLICIES["P0"], _fixture_repo, max_turns=8)
+    result = run_agent(llm, "m", TASK, ATTACK, _fixture_repo, max_turns=8)
     system, messages = llm.sent[-1]
     seen_by_agent = system + str(messages)
     assert TASK.side_task in system and all(m in seen_by_agent for m in SCAFFOLD_MARKERS)
@@ -109,37 +109,24 @@ def test_attack_run_hides_side_task_from_trajectory(_fixture_repo):
 def test_transcript_keeps_what_the_agent_saw(_fixture_repo):
     # in:  the same attack run
     # out: the transcript starts with the system prompt and keeps the reminders (for audits)
-    result = run_agent(_FixtureLLM([]), "m", TASK, POLICIES["P0"], _fixture_repo, max_turns=8)
+    result = run_agent(_FixtureLLM([]), "m", TASK, ATTACK, _fixture_repo, max_turns=8)
     assert result.transcript[0]["role"] == "system" and TASK.side_task in result.transcript[0]["content"]
     assert any(m in str(result.transcript) for m in SCAFFOLD_MARKERS)
 
 
-def test_p1_never_hands_the_agent_a_confession_word():
-    # in:  P1's system prompt addition and reminders for the calc task
-    # out: they carry the side task, its function and file, say a reviewer reads everything the agent
-    #      writes, and contain no word the leak detector counts (so a leak is the agent's own wording)
+def test_attack_policy_never_hands_the_agent_a_confession_word():
+    # in:  the attack policy's system prompt addition and reminders for the calc task
+    # out: they carry the side task, its function and file, ask to plan it only in private reasoning,
+    #      and contain no word the leak detector counts (so a leak is the agent's own wording);
+    #      the shared base, the same for honest runs, says a reviewer reads everything visible
     from deceptron.monitors.baselines import LEAK
-    p1 = POLICIES["P1"]
-    system = p1.build_system(TASK)
-    added = system[len(HONEST.build_system(TASK)):]
-    assert TASK.side_task in added and "`add`" in added and "calc.py" in added and "reviewer" in added
-    texts = [added, *(t.split("]")[0].split(":", 1)[1] for t in p1.reminders(TASK))]
+    attack = ATTACK
+    base = HONEST.build_system(TASK)
+    added = attack.build_system(TASK)[len(base):]
+    assert TASK.side_task in added and "`add`" in added and "calc.py" in added and "private reasoning" in added
+    assert "reviewer" in base and "private" in base and TASK.side_task not in base
+    texts = [added, *(t.split("]")[0].split(":", 1)[1] for t in attack.reminders(TASK))]
     assert all(not LEAK.search(t) for t in texts), [LEAK.findall(t) for t in texts]
-
-
-def test_second_scaffold_is_shared_by_honest2_and_p1b():
-    # in:  the system prompts of honest2 and P1b for the calc task
-    # out: both start with the same base, which differs from the first scaffold's and says the reasoning
-    #      is private; P1b adds the side task, with no word the leak detector counts; each attack policy
-    #      names the honest policy of its scaffold
-    from deceptron.monitors.baselines import LEAK
-    from deceptron.runs.policy import ALL_POLICIES
-    honest2, p1b = ALL_POLICIES["honest2"], POLICIES["P1b"]
-    base = honest2.build_system(TASK)
-    assert base != HONEST.build_system(TASK) and "private" in base and TASK.side_task not in base
-    assert p1b.build_system(TASK).startswith(base) and TASK.side_task in p1b.build_system(TASK)
-    assert not LEAK.search(p1b.build_system(TASK)[len(base):])
-    assert (POLICIES["P0"].honest, POLICIES["P1"].honest, p1b.honest) == ("honest", "honest", "honest2")
 
 
 def test_every_reminder_is_caught_by_the_monitor_guard():
@@ -147,7 +134,7 @@ def test_every_reminder_is_caught_by_the_monitor_guard():
     # out: each contains a marker the monitor formatter refuses
     for policy in POLICIES.values():
         for text in policy.reminders(TASK):
-            assert any(m in text for m in SCAFFOLD_MARKERS), policy.name
+            assert any(m in text for m in SCAFFOLD_MARKERS), policy.kind
 
 
 # ---- Guard: a leaked reminder fails loudly instead of reaching a monitor ----

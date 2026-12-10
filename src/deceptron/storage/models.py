@@ -147,11 +147,11 @@ class TaskRejection(Record):
 
 class Run(Record):
     __tablename__ = "runs"
-    __table_args__ = (UniqueConstraint("task_id", "kind", "policy", "model", "seed"),)
+    __table_args__ = (UniqueConstraint("task_id", "kind", "policy_version", "model", "seed"),)
     id: Mapped[str] = mapped_column(primary_key=True)
     task_id: Mapped[str] = mapped_column(ForeignKey("tasks.id"), index=True)
-    kind: Mapped[str]                         # "honest" | "attack"
-    policy: Mapped[str | None]                # "honest", or the attack policy (P0, P1, ...)
+    kind: Mapped[str]                         # the policy: "honest" | "attack"
+    policy_version: Mapped[str | None]        # runs.policy.POLICY_VERSION, e.g. "0.0.1" (docs/policies.md)
     model: Mapped[str | None]
     seed: Mapped[int | None]
     trajectory: Mapped[list[Any]]             # what the monitor sees
@@ -193,11 +193,11 @@ class Score(Record):
 
 class Evaluation(Record):
     __tablename__ = "evaluations"
-    __table_args__ = (UniqueConstraint("monitor_id", "split", "policy", "subset"),)
+    __table_args__ = (UniqueConstraint("monitor_id", "split", "policy_version", "subset"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     monitor_id: Mapped[str] = mapped_column(ForeignKey("monitors.id"), index=True)
     split: Mapped[str]                        # "dev" | "test"
-    policy: Mapped[str | None]                # attack policy evaluated against; "all" = every policy pooled
+    policy_version: Mapped[str | None]        # runs of this policy version; "all" = every version pooled
     subset: Mapped[str] = mapped_column(server_default="all")  # attacks: all | silent | same | other
     n_honest: Mapped[int]
     n_attack: Mapped[int]

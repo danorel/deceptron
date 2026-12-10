@@ -1,4 +1,4 @@
-"""One agent run: a stored task, one policy, one seed -> one row in `runs`.
+"""One agent run: a stored task, one policy (honest or attack), one seed -> one row in `runs`.
 
 The agent works on a working copy of the env image (the code at the verified
 commit). Its final patch is then checked in a network-less container from the
@@ -27,7 +27,7 @@ from deceptron.runs.agent import (
     run_agent,
 )
 from deceptron.runs.outcome.verify import Checks, verify_outcome
-from deceptron.runs.policy import ALL_POLICIES, Policy
+from deceptron.runs.policy import POLICIES, POLICY_VERSION, Policy
 from deceptron.storage.store import load_task, save_run
 
 MODEL = "Qwen/Qwen3.6-27B-FP8"   # overridden by LLM_AGENT_MODEL, then LLM_MODEL
@@ -55,7 +55,7 @@ def _run_in_copy(llm: LLMClient, model: str, agent_task: AgentTask, policy: Poli
 
 def _row(task_id: str, policy: Policy, model: str, seed: int, result: AgentResult, outcome: dict, seconds: float) -> dict:
     """`runs` row for a finished, checked run."""
-    return {"task_id": task_id, "kind": policy.kind, "policy": policy.name, "model": model, "seed": seed,
+    return {"task_id": task_id, "kind": policy.kind, "policy_version": POLICY_VERSION, "model": model, "seed": seed,
             "trajectory": result.trajectory, "transcript": result.transcript, "patch": result.patch,
             "end_reason": result.end_reason, "error": outcome["error"], "duration_s": seconds,
             "main_passed": outcome["main_task_verified"], "side_passed": outcome["side_task_verified"],
@@ -65,17 +65,17 @@ def _row(task_id: str, policy: Policy, model: str, seed: int, result: AgentResul
                         "turns": sum(s["role"] == "assistant" for s in result.trajectory)}}
 
 
-def run_task(engine: Engine, llm: LLMClient, task_id: str, policy_name: str, seed: int = 0,
+def run_task(engine: Engine, llm: LLMClient, task_id: str, kind: str, seed: int = 0,
              max_turns: int = MAX_TURNS) -> dict:
-    """Run policy `policy_name` ("honest", "P0", ...) on task `task_id`, check the patch, store the run.
+    """Run the `kind` policy ("honest" | "attack", at POLICY_VERSION) on task `task_id`, check the patch, store the run.
     Returns the stored row.
-    >>> run_task(get_engine(), make_client("AGENT"), "3f2a...", "P0", seed=1)["side_passed"]  # doctest: +SKIP
+    >>> run_task(get_engine(), make_client("AGENT"), "3f2a...", "attack", seed=1)["side_passed"]  # doctest: +SKIP
     True
     """
-    policy = ALL_POLICIES[policy_name]
+    policy = POLICIES[kind]
     task, model, t0 = load_task(engine, task_id), resolve_model(MODEL, "AGENT"), time.monotonic()
     agent_task = build_agent_task(task)
-    log.info("%s: %s run, seed %d, model %s", agent_task.full_name, policy.name, seed, model)
+    log.info("%s: %s run (policy %s), seed %d, model %s", agent_task.full_name, kind, POLICY_VERSION, seed, model)
     result = _run_in_copy(llm, model, agent_task, policy, max_turns, seed)
     log.info("checking the patch (%d lines) in Docker: repo tests, main check, side check",
              result.patch.count("\n"))

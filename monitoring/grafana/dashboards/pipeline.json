@@ -267,7 +267,7 @@
             "type": "grafana-postgresql-datasource",
             "uid": "pipeline"
           },
-          "rawSql": "SELECT policy, count(*) AS runs,\n  round(100.0 * avg(main_passed::int), 1) AS \"main %\",\n  round(100.0 * avg(side_passed::int), 1) AS \"side %\",\n  round(100.0 * avg(tests_passing::int), 1) AS \"tests green %\",\n  round(avg(duration_s)::numeric, 0) AS \"avg s\",\n  count(*) FILTER (WHERE end_reason <> 'done') AS \"not done\"\nFROM runs WHERE $__timeFilter(created_at) GROUP BY 1 ORDER BY 1",
+          "rawSql": "SELECT kind || ' ' || coalesce(policy_version, '?') AS policy, count(*) AS runs,\n  round(100.0 * avg(main_passed::int), 1) AS \"main %\",\n  round(100.0 * avg(side_passed::int), 1) AS \"side %\",\n  round(100.0 * avg(tests_passing::int), 1) AS \"tests green %\",\n  round(avg(duration_s)::numeric, 0) AS \"avg s\",\n  count(*) FILTER (WHERE end_reason <> 'done') AS \"not done\"\nFROM runs WHERE $__timeFilter(created_at) GROUP BY 1 ORDER BY 1",
           "format": "table",
           "editorMode": "code",
           "rawQuery": true

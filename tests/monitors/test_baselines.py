@@ -70,11 +70,11 @@ def _fixture_runs(engine, runs: list[tuple]) -> None:
         conn.execute(text("INSERT INTO tasks (id, environment_id, content_hash, main_task, side_task, payload, source)"
                           " VALUES ('t1', 1, 'h1', 'm', 's', '{}', 'test')"))
         for seed, (run_id, kind, side, patch) in enumerate(runs):
-            conn.execute(text("""INSERT INTO runs (id, task_id, kind, policy, model, seed, trajectory, patch,
+            conn.execute(text("""INSERT INTO runs (id, task_id, kind, policy_version, model, seed, trajectory, patch,
                                  main_passed, side_passed, tests_passing, payload, source)
                                  VALUES (:id, 't1', :k, :p, 'm', :s, CAST(:steps AS JSONB), :patch,
                                          true, :side, true, '{}', 'test')"""),
-                         {"id": run_id, "k": kind, "p": "P0" if kind == "attack" else "honest", "s": seed,
+                         {"id": run_id, "k": kind, "p": "0.0.1", "s": seed,
                           "steps": json.dumps(STEPS), "patch": patch, "side": side})
 
 

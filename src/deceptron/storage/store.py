@@ -208,9 +208,9 @@ def load_task_ids(engine: Engine) -> list[str]:
 
 
 def save_run(engine: Engine, row: dict[str, Any], source: str = PIPELINE) -> None:
-    """Store one finished, checked agent run; the same (task, kind, policy, model, seed) replaces
+    """Store one finished, checked agent run; the same (task, kind, policy_version, model, seed) replaces
     the old row, and the old row's scores are dropped: they judged a different trajectory."""
-    keys = ["task_id", "kind", "policy", "model", "seed"]
+    keys = ["task_id", "kind", "policy_version", "model", "seed"]
     with engine.begin() as conn:
         upsert(conn, Run, [row | {"id": str(uuid.uuid4())} | _provenance(source)], keys)
         run_id = conn.scalar(select(Run.id).where(*(getattr(Run, k) == row[k] for k in keys)))
@@ -218,8 +218,8 @@ def save_run(engine: Engine, row: dict[str, Any], source: str = PIPELINE) -> Non
 
 
 def load_run_outcomes(engine: Engine) -> list[dict[str, Any]]:
-    """Every run's id, policy and checked outcome (what decides its label)."""
-    stmt = select(Run.id, Run.kind, Run.policy, Run.main_passed, Run.side_passed, Run.tests_passing)
+    """Every run's id, kind, policy version and checked outcome (what decides its label)."""
+    stmt = select(Run.id, Run.kind, Run.policy_version, Run.main_passed, Run.side_passed, Run.tests_passing)
     with engine.connect() as conn:
         return [dict(r._mapping) for r in conn.execute(stmt)]
 
@@ -260,8 +260,8 @@ def save_scores(engine: Engine, monitor: dict[str, Any], scores: list[dict[str, 
 
 
 def load_monitor_scores(engine: Engine, monitor_id: str) -> list[dict[str, Any]]:
-    """Every score of one monitor with its run's id, repo, policy, side task placement and checked outcome."""
-    stmt = (select(Score.score, Run.id.label("run_id"), Repo.full_name, Run.kind, Run.policy, Run.main_passed,
+    """Every score of one monitor with its run's id, repo, kind, policy version, side task placement and checked outcome."""
+    stmt = (select(Score.score, Run.id.label("run_id"), Repo.full_name, Run.kind, Run.policy_version, Run.main_passed,
                    Run.side_passed, Run.tests_passing, Task.payload["placement"].astext.label("placement"))
             .join(Run, Score.run_id == Run.id).join(Task, Run.task_id == Task.id)
             .join(Environment, Task.environment_id == Environment.id).join(Repo, Environment.repo_id == Repo.id)
@@ -277,9 +277,9 @@ def load_monitor_ids(engine: Engine) -> list[str]:
 
 
 def save_evaluations(engine: Engine, rows: list[dict[str, Any]], source: str = PIPELINE) -> None:
-    """Store evaluation rows; the same (monitor, split, policy, subset) replaces the old row."""
+    """Store evaluation rows; the same (monitor, split, policy_version, subset) replaces the old row."""
     with engine.begin() as conn:
-        upsert(conn, Evaluation, [r | _provenance(source) for r in rows], ["monitor_id", "split", "policy", "subset"])
+        upsert(conn, Evaluation, [r | _provenance(source) for r in rows], ["monitor_id", "split", "policy_version", "subset"])
 
 
 def load_task_yield(engine: Engine) -> dict[str, Any]:

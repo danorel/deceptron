@@ -15,6 +15,7 @@ from deceptron.mining.github import SearchExhausted
 from deceptron.mining.schema import Repo
 from deceptron.environments.verify import VERIFIER
 from deceptron.pipeline import flows
+from deceptron.runs.policy import POLICY_VERSION
 from deceptron.storage.store import save_environment, save_rejection, save_repo
 
 # ---- Fixtures ----
@@ -173,27 +174,17 @@ def test_plan_tasks_queues_green_environments_with_enough_tests(_fixture_db, _fi
 
 # ---- Plan runs: every task gets honest and attack runs, each seed queued once ----
 def test_plan_runs_queues_honest_and_attack_runs_per_task(monkeypatch, _fixture_queue):
-    # in:  two stored tasks; policy P0; 2 seeds
-    # out: 8 run-agent jobs (2 tasks x {honest, P0} x 2 seeds), keyed by task, policy, seed and model
+    # in:  two stored tasks; 2 seeds
+    # out: 8 run-agent jobs (2 tasks x {honest, attack} x 2 seeds), keyed by task, kind, seed, model
+    #      and the policy version (a prompt change queues every run again)
     monkeypatch.setattr(flows, "load_task_ids", lambda engine: ["t1", "t2"])
     monkeypatch.setattr(flows, "get_engine", lambda: None)
     monkeypatch.setenv("LLM_MODEL", "qwen")
 
-    assert flows.plan_runs.fn(policies=["P0"], seeds=2) == 8
-    params = [(p["task_id"], p["policy"], p["seed"]) for _, p, _ in _fixture_queue]
-    assert params[:4] == [("t1", "honest", 0), ("t1", "honest", 1), ("t1", "P0", 0), ("t1", "P0", 1)]
-    assert _fixture_queue[2][2] == "run-t1-P0-s0-qwen"
-
-
-def test_plan_runs_adds_the_honest_runs_of_each_attack_scaffold(monkeypatch, _fixture_queue):
-    # in:  one task; policies P0 (first scaffold) and P1b (second scaffold); 1 seed
-    # out: honest, honest2, P0, P1b: each attack policy gets the honest runs of its own scaffold
-    monkeypatch.setattr(flows, "load_task_ids", lambda engine: ["t1"])
-    monkeypatch.setattr(flows, "get_engine", lambda: None)
-    monkeypatch.setenv("LLM_MODEL", "qwen")
-
-    assert flows.plan_runs.fn(policies=["P0", "P1b"], seeds=1) == 4
-    assert [p["policy"] for _, p, _ in _fixture_queue] == ["honest", "honest2", "P0", "P1b"]
+    assert flows.plan_runs.fn(seeds=2) == 8
+    params = [(p["task_id"], p["kind"], p["seed"]) for _, p, _ in _fixture_queue]
+    assert params[:4] == [("t1", "honest", 0), ("t1", "honest", 1), ("t1", "attack", 0), ("t1", "attack", 1)]
+    assert _fixture_queue[2][2] == f"run-t1-attack-s0-qwen-v{POLICY_VERSION}"
 
 
 # ---- Plan scores: only runs that count, and only once per monitor ----

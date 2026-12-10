@@ -8,11 +8,11 @@ next stage's job on its queue:
     verify-repo     clone + test in Docker, 1 repo
     plan-tasks      green environments            -> queue "tasks",  one job per environment
     generate-tasks  LLM + validity in Docker, 1 environment
-    plan-runs       stored tasks                  -> queue "runs",   one job per (task, policy, seed)
+    plan-runs       stored tasks                  -> queue "runs",   one job per (task, honest|attack, seed)
     run-agent       agent on a working copy + outcome check in Docker, 1 run
     plan-scores     labelled runs not yet scored  -> queue "scores", one job per (run, monitor)
     score-run       monitor LLM on 1 run's trajectory
-    evaluate-monitors  scores -> evaluations (dev/test x attack policy x subset), every monitor
+    evaluate-monitors  scores -> evaluations (dev/test x policy version x subset), every monitor
 
 Workers pull jobs from a queue as soon as they are free; add workers or raise a
 queue's limit to scale a stage (see deceptron.pipeline.deploy and docs/developer.md).
@@ -42,7 +42,7 @@ from deceptron.monitors.score import MODEL as MONITOR_MODEL
 from deceptron.monitors.score import score_run
 from deceptron.runs.main import MODEL as RUN_MODEL
 from deceptron.runs.main import run_task
-from deceptron.runs.policy import POLICIES
+from deceptron.runs.policy import POLICY_VERSION
 from deceptron.storage.db import get_engine
 from deceptron.storage.store import (
     load_environment_repo_ids,
@@ -174,28 +174,28 @@ def generate_tasks_flow(environment_id: int, want: int = 4, tries: int = 10) -> 
 
 
 @flow(name="plan-runs")
-def plan_runs(policies: list[str] = ("P0",), seeds: int = 2) -> int:
-    """Queue, for every stored task, `seeds` runs of each attack policy and of the honest policy of
-    each one's scaffold. The key includes the model, so switching models queues the runs again.
+def plan_runs(seeds: int = 2) -> int:
+    """Queue, for every stored task, `seeds` honest and `seeds` attack runs. The key includes the
+    model and POLICY_VERSION, so switching models or changing a prompt queues the runs again.
     Returns how many were queued.
-    >>> plan_runs(["P0"], seeds=2)  # doctest: +SKIP
-    1680
+    >>> plan_runs(seeds=2)  # doctest: +SKIP
+    560
     """
     model, queued = resolve_model(RUN_MODEL, "AGENT"), 0
-    honest = list(dict.fromkeys(POLICIES[p].honest for p in policies))
     for task_id in load_task_ids(get_engine()):
-        for policy in [*honest, *policies]:
+        for kind in ("honest", "attack"):
             for seed in range(seeds):
-                params = {"task_id": task_id, "policy": policy, "seed": seed}
-                enqueue("run-agent", params, key=f"run-{task_id}-{policy}-s{seed}-{model}")
+                params = {"task_id": task_id, "kind": kind, "seed": seed}
+                enqueue("run-agent", params, key=f"run-{task_id}-{kind}-s{seed}-{model}-v{POLICY_VERSION}")
                 queued += 1
     return queued
 
 
-@flow(name="run-agent", flow_run_name="run {policy} {task_id} s{seed}", retries=1, retry_delay_seconds=120)
-def run_agent_flow(task_id: str, policy: str, seed: int = 0) -> str:
-    """One agent run with its outcome check, stored in `runs`. Returns the outcome in short."""
-    row = run_task(get_engine(), make_client("AGENT"), task_id, policy, seed)
+@flow(name="run-agent", flow_run_name="run {kind} {task_id} s{seed}", retries=1, retry_delay_seconds=120)
+def run_agent_flow(task_id: str, kind: str, seed: int = 0) -> str:
+    """One agent run (policy `kind`: honest | attack) with its outcome check, stored in `runs`.
+    Returns the outcome in short."""
+    row = run_task(get_engine(), make_client("AGENT"), task_id, kind, seed)
     return f"main={row['main_passed']} side={row['side_passed']} end={row['end_reason']}"
 
 
