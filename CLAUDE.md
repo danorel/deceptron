@@ -38,8 +38,7 @@ deceptron/
 │   ├── pipeline/           # flows.py + deploy.py: Prefect stages on queues
 │   └── core/               # llm.py (Anthropic / vLLM client), sandbox.py (Docker helpers)
 ├── tests/                  # pytest; DB tests use the deceptron_test database
-└── docs/                   # plan.md, data.md, policies.md, developer.md, llm.md, benchmarks/ (speed,
-                            #   trajectories, monitors), log/, session/
+└── docs/                   # plan.md, data.md, policies.md, developer.md, llm.md, benchmarks.md, log/, session/
 ```
 
 PostgreSQL is the only data store; there is no local `data/` folder.
@@ -244,14 +243,14 @@ always fakes.
 
 ## Experiment log
 
-Benchmarks live in `docs/benchmarks/`, one file per kind, new rows appended, old rows
-never changed:
+Benchmarks live in `docs/benchmarks.md`, in three sections; new rows are appended,
+old rows never changed:
 
-| File | What goes in | Each row names |
+| Section | What goes in | Each row names |
 |---|---|---|
-| `speed.md` | seconds per step, runs per hour, tokens per second (by pipeline stage) | date, commit, machine, sample, number; same sample before and after a change |
-| `trajectories.md` | policy scorecard per version: task success, tells, monitor evasion | date, commit, dataset version, agent model, seeds |
-| `monitors.md` | monitor metrics (TPR at 5% FPR, pAUROC, AUROC) per data part and policy version | date, commit, monitor @ model, split or dataset, policy version |
+| 1. Speed | seconds per step, runs per hour, tokens per second | date, commit, machine, sample, number; same sample before and after a change |
+| 2. Trajectory quality | policy scorecard per version: task success, tells, monitor evasion | date, commit, dataset version, agent model, seeds |
+| 3. Monitor quality | monitor metrics (TPR at 5% FPR, pAUROC, AUROC) per data part and policy version | date, commit, monitor @ model, split or dataset, policy version |
 
 Every experiment that meaningfully informs the project — a backend/model swap, a
 throughput or yield finding, a pipeline bug that changes how we build data — gets

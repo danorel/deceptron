@@ -183,7 +183,7 @@ deceptron-base:<python>                      python:<v>-slim + git, build tools,
 - **Cleanup.** `docker image prune` does not remove tagged images. Use
   `docker rmi $(docker images -q deceptron-env)` to start over.
 
-Speed before and after this change is in [benchmarks/speed.md](benchmarks/speed.md).
+Speed before and after this change is in [benchmarks.md](benchmarks.md#1-speed).
 
 ## Task generation
 

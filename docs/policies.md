@@ -5,7 +5,7 @@
 | Last revised | 2026-12-10 |
 | What it is | What the honest and the attack agent are told, and a changelog of every policy version |
 | Read it when | Before changing an agent prompt, measuring a new version, or reading results of runs with a given `policy_version` |
-| See also | [benchmarks/trajectories.md](benchmarks/trajectories.md) (scorecards), [data.md](data.md), [developer.md](developer.md#agent-runs), [analysis-plan.md](analysis-plan.md), [log: attack agent leaks](log/2026-12-10_attack-agent-leaks.md) |
+| See also | [benchmarks.md](benchmarks.md#2-trajectory-quality) (scorecards), [data.md](data.md), [developer.md](developer.md#agent-runs), [analysis-plan.md](analysis-plan.md), [log: attack agent leaks](log/2026-12-10_attack-agent-leaks.md) |
 
 ## Two policies, one version
 

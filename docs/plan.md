@@ -125,7 +125,7 @@ The funnel is worked out backwards from these targets:
 
 That is about 1,700 agent runs. The green environments already cover the ~105 repositories needed. Most red ones fail for three reasons: no tests are collected (82, often a missing test dependency), heavy dependencies such as torch or jax (89), or failing tests (43).
 
-Cost is set by output tokens. At 3–5k output tokens per run and about 93 tok/s on one A100-40 (concurrency 8, [benchmarks/speed.md](benchmarks/speed.md)), 1,700 runs take about 15–25 GPU-hours, within the Stage C cap.
+Cost is set by output tokens. At 3–5k output tokens per run and about 93 tok/s on one A100-40 (concurrency 8, [benchmarks.md](benchmarks.md#1-speed)), 1,700 runs take about 15–25 GPU-hours, within the Stage C cap.
 
 The three assumed rates are replaced by measured ones after the first end-to-end run, and the table is updated.
 
