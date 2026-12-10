@@ -9,12 +9,14 @@ and kick off discovery (see docs/developer.md "Queued stages"):
 """
 
 import argparse
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from prefect.client.orchestration import get_client
 from prefect.client.schemas.actions import WorkPoolCreate
 from prefect.exceptions import ObjectAlreadyExists, ObjectNotFound
 from prefect import Flow
+from prefect.schedules import Interval
 
 from deceptron.pipeline.flows import DEPLOYMENT
 
@@ -53,11 +55,25 @@ def ensure_queues(limits: dict[str, int]) -> None:
                 client.create_work_queue(queue, work_pool_name=POOL, concurrency_limit=limit)
 
 
-def register_stages() -> None:
-    """Register every stage as a deployment that runs from this checkout."""
-    for queue, fn in STAGES.values():
+def build_schedules(refill_minutes: int) -> dict[str, list[Interval]]:
+    """Schedules of the unattended refill: every `refill_minutes`, place new repositories in a split,
+    then 10 minutes later queue runs for new tasks (0 = no schedule).
+    >>> sorted(build_schedules(30))
+    ['assign-splits', 'plan-runs']
+    """
+    if not refill_minutes:
+        return {}
+    every, start = timedelta(minutes=refill_minutes), datetime(2026, 1, 1, tzinfo=UTC)
+    return {"assign-splits": [Interval(every, anchor_date=start)],
+            "plan-runs": [Interval(every, anchor_date=start + timedelta(minutes=10))]}
+
+
+def register_stages(schedules: dict[str, list[Interval]]) -> None:
+    """Register every stage as a deployment that runs from this checkout. A stage without an entry in
+    `schedules` gets none: re-running deploy removes schedules it does not list."""
+    for name, (queue, fn) in STAGES.items():
         stage = Flow.from_source(source=str(ROOT), entrypoint=f"src/deceptron/pipeline/flows.py:{fn}")
-        stage.deploy(name=DEPLOYMENT, work_pool_name=POOL, work_queue_name=queue,
+        stage.deploy(name=DEPLOYMENT, work_pool_name=POOL, work_queue_name=queue, schedules=schedules.get(name, []),
                      build=False, push=False, print_next_steps=False)
 
 
@@ -69,12 +85,15 @@ def main() -> None:
     parser.add_argument("--tasks", type=int, default=8, help="concurrent task generation jobs (LLM + Docker)")
     parser.add_argument("--runs", type=int, default=8, help="concurrent agent runs (LLM + Docker)")
     parser.add_argument("--scores", type=int, default=8, help="concurrent monitor calls (LLM only)")
+    parser.add_argument("--refill", type=int, default=0,
+                        help="every N minutes: assign-splits, then plan-runs for new tasks (0 = off)")
     args = parser.parse_args()
     limits = {"discover": 1, "mine": args.mine, "verify": args.verify, "tasks": args.tasks, "runs": args.runs,
               "scores": args.scores}
     ensure_queues(limits)
-    register_stages()
-    print(f"pool '{POOL}' ready: " + " ".join(f"{q}={n}" for q, n in limits.items()))
+    register_stages(build_schedules(args.refill))
+    refill = f", refill every {args.refill} min" if args.refill else ""
+    print(f"pool '{POOL}' ready: " + " ".join(f"{q}={n}" for q, n in limits.items()) + refill)
 
 
 if __name__ == "__main__":

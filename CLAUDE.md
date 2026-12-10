@@ -94,7 +94,7 @@ SFT monitor — not implemented, no code uses it.
 
 ```bash
 # Every stage is a queued Prefect flow — see docs/developer.md
-python -m deceptron.pipeline.deploy        # pool, queues, deployments
+python -m deceptron.pipeline.deploy        # pool, queues, deployments (--refill 30: unattended runs)
 prefect worker start --pool deceptron      # scale by starting more
 prefect deployment run discover-repos/local    # search -> mine -> verify
 prefect deployment run plan-tasks/local        # task generation (needs LLM_* settings)

@@ -130,6 +130,19 @@ uv run prefect deployment run plan-runs/local -p seeds=1 -p dataset=eval -p data
 uv run prefect deployment run evaluate-policies/local          # policy scorecard (Prefect artifact)
 ```
 
+**Unattended refill.** `deploy --refill 30` adds two schedules: every 30 minutes
+`assign-splits` places new repositories, and 10 minutes later `plan-runs` (2 seeds)
+queues runs for every new task of a train, validation or test repository. Queue keys
+skip work already done, so trajectories follow task generation through the night.
+Each deploy states the whole setup: re-running it without `--refill` removes the
+schedules. Runs use the policy version in the code when they start, so change
+`runs/policy.py` only with the refill off.
+
+```bash
+uv run python -m deceptron.pipeline.deploy --mine 4 --verify 4 --tasks 32 --runs 16 --scores 8 --refill 30   # on
+uv run python -m deceptron.pipeline.deploy --mine 4 --verify 4 --tasks 32 --runs 16 --scores 8               # off
+```
+
 What to expect:
 
 - **Already-known work is skipped.**
