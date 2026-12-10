@@ -141,8 +141,8 @@ schedules. Runs use the policy version in the code when they start, so change
 keys stop it from repeating them.
 
 ```bash
-uv run python -m deceptron.pipeline.deploy --mine 4 --verify 4 --tasks 32 --runs 16 --scores 8 --refill 30   # on
-uv run python -m deceptron.pipeline.deploy --mine 4 --verify 4 --tasks 32 --runs 16 --scores 8               # off
+uv run python -m deceptron.pipeline.deploy --mine 4 --verify 4 --tasks 12 --runs 16 --scores 8 --refill 30   # on
+uv run python -m deceptron.pipeline.deploy --mine 4 --verify 4 --tasks 12 --runs 16 --scores 8               # off
 ```
 
 What to expect:

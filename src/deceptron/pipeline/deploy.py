@@ -82,7 +82,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--mine", type=int, default=4, help="concurrent mine jobs (GitHub API)")
     parser.add_argument("--verify", type=int, default=4, help="concurrent verify jobs (Docker)")
-    parser.add_argument("--tasks", type=int, default=8, help="concurrent task generation jobs (LLM + Docker)")
+    parser.add_argument("--tasks", type=int, default=8, help="concurrent task generation jobs (LLM + Docker); with 16 runs on one A100, above ~12 answers get too slow")
     parser.add_argument("--runs", type=int, default=8, help="concurrent agent runs (LLM + Docker)")
     parser.add_argument("--scores", type=int, default=8, help="concurrent monitor calls (LLM only)")
     parser.add_argument("--refill", type=int, default=0,

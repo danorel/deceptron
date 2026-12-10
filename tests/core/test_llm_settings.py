@@ -9,6 +9,7 @@ that has no seed (Anthropic) simply does not get one.
 
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
 from deceptron.core.llm import AnthropicLLMClient, OpenAILLMClient, make_client, resolve_model
@@ -138,3 +139,62 @@ def test_unset_sampling_is_not_sent():
     client = _fixture_client(OpenAILLMClient, _fixture_oai_answer())
     client.chat("qwen", "sys", [{"role": "user", "content": "hi"}])
     assert "temperature" not in client._client.sent and "seed" not in client._client.sent
+
+
+# ---- Waiting for long answers on a shared GPU ----
+def test_openai_client_waits_for_the_longest_task_answer():
+    # in:  a vLLM client; a task-generation answer can be 16,000 tokens at ~10 tokens/s
+    #      when the GPU is shared (1,600 s)
+    # out: the client waits at least that long before giving up (the SDK default, 600 s,
+    #      cut such answers off)
+    client = OpenAILLMClient(api_key="none", base_url="http://localhost:8000/v1")
+    assert httpx.Timeout(client._client.timeout).read >= 16_000 / 10
+
+
+def test_openai_client_does_not_resend_a_timed_out_request():
+    # in:  a vLLM client whose request timed out
+    # out: no automatic resend: a resend repeats the whole generation on the same busy GPU;
+    #      the Prefect job's own retry decides instead
+    client = OpenAILLMClient(api_key="none", base_url="http://localhost:8000/v1")
+    assert client._client.max_retries == 0
+
+
+class APIConnectionError(Exception):
+    """Named like the SDK's error for a dropped connection (e.g. the SSH tunnel blinked)."""
+
+
+class APITimeoutError(Exception):
+    """Named like the SDK's error for an answer that took too long."""
+
+
+def _fixture_flaky_client(error):
+    """A vLLM client whose first request fails with `error`, the next one answers."""
+    client = _fixture_client(OpenAILLMClient, _fixture_oai_answer())
+    endpoint, calls = client._client, []
+
+    def create(**kwargs):
+        calls.append(kwargs)
+        if len(calls) == 1:
+            raise error
+        return endpoint.answer
+    endpoint.chat.completions.create = create
+    return client, calls
+
+
+def test_dropped_connection_is_retried(monkeypatch):
+    # in:  the first request fails because the connection dropped, the second answers
+    # out: the call succeeds after one retry (so a tunnel blip does not fail a run)
+    monkeypatch.setattr("deceptron.core.llm.time.sleep", lambda s: None)
+    client, calls = _fixture_flaky_client(APIConnectionError("connection reset"))
+    assert client.chat("qwen", "sys", [{"role": "user", "content": "hi"}]).content[0]["text"] == "ok"
+    assert len(calls) == 2
+
+
+def test_timed_out_request_is_not_retried(monkeypatch):
+    # in:  the first request times out
+    # out: the error goes up at once; nothing is generated twice
+    monkeypatch.setattr("deceptron.core.llm.time.sleep", lambda s: None)
+    client, calls = _fixture_flaky_client(APITimeoutError("Request timed out."))
+    with pytest.raises(APITimeoutError):
+        client.chat("qwen", "sys", [{"role": "user", "content": "hi"}])
+    assert len(calls) == 1

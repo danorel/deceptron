@@ -20,6 +20,11 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 
 RETRY_DELAYS = [15, 30, 60]
+RETRY_STATUS = (429, 529)                  # rate limit, overloaded
+RETRY_ERRORS = ("APIConnectionError",)     # dropped connection; not APITimeoutError, a subclass
+# A task-generation answer can reach 16k tokens at ~10 tokens/s on a shared GPU. The
+# OpenAI SDK's default (600 s) cut such answers off and resent them from scratch.
+OPENAI_TIMEOUT_S = 1800
 ROLES = ("AGENT", "TASKS", "MONITOR")
 PROVIDERS = ("anthropic", "vllm", "openai")   # vllm and openai: the same OpenAI-protocol client
 
@@ -49,12 +54,14 @@ class LLMClient(ABC):
         temperature: float | None = None,
         seed: int | None = None,
     ) -> LLMResponse:
-        """Call with automatic retry on rate-limit errors. `temperature` and `seed` are
-        sent only when given; otherwise the provider's default applies."""
+        """Call with retry on rate limits and dropped connections, never on a timeout (that
+        would generate the whole answer again). `temperature` and `seed` are sent only when
+        given; otherwise the provider's default applies."""
         sampling = {k: v for k, v in (("temperature", temperature), ("seed", seed)) if v is not None}
         for attempt, delay in enumerate([0] + RETRY_DELAYS, 1):
             if delay:
-                print(f"    rate limit — waiting {delay}s (attempt {attempt}/{len(RETRY_DELAYS)+1})")
+                print(f"    rate limit or dropped connection — waiting {delay}s "
+                      f"(attempt {attempt}/{len(RETRY_DELAYS)+1})")
                 time.sleep(delay)
             try:
                 t0 = time.monotonic()
@@ -66,7 +73,8 @@ class LLMClient(ABC):
                 if code is None:
                     resp = getattr(e, "response", None)
                     code = getattr(resp, "status_code", None)
-                if code in (429, 529) and attempt <= len(RETRY_DELAYS):
+                retryable = code in RETRY_STATUS or type(e).__name__ in RETRY_ERRORS
+                if retryable and attempt <= len(RETRY_DELAYS):
                     continue
                 raise
 
@@ -102,7 +110,8 @@ class OpenAILLMClient(LLMClient):
 
     def __init__(self, api_key: str, base_url: str) -> None:
         from openai import OpenAI
-        self._client = OpenAI(api_key=api_key, base_url=base_url)
+        # Retries live in chat(): the SDK's own would also resend timed-out requests.
+        self._client = OpenAI(api_key=api_key, base_url=base_url, timeout=OPENAI_TIMEOUT_S, max_retries=0)
 
     # ── format converters ──────────────────────────────────────────────────────
 
