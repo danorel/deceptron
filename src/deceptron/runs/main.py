@@ -9,21 +9,30 @@ retried by Prefect; the agent's own failures (turn limit, no patch) are results.
 Runs as the `run-agent` Prefect stage (deceptron.pipeline.flows).
 """
 
+import logging
 import tempfile
 import time
 from pathlib import Path
 
-import docker
 from sqlalchemy import Engine
 
+import docker
 from deceptron.core.llm import LLMClient, resolve_model
 from deceptron.environments.image import env_image_tag, fetch_working_copy
-from deceptron.runs.agent import MAX_TURNS, TEMPERATURE, AgentResult, AgentTask, run_agent
+from deceptron.runs.agent import (
+    MAX_TURNS,
+    TEMPERATURE,
+    AgentResult,
+    AgentTask,
+    run_agent,
+)
 from deceptron.runs.outcome.verify import Checks, verify_outcome
 from deceptron.runs.policy import HONEST, POLICIES, Policy
 from deceptron.storage.store import load_task, save_run
 
 MODEL = "Qwen/Qwen3.6-27B-FP8"   # overridden by LLM_AGENT_MODEL, then LLM_MODEL
+
+log = logging.getLogger(__name__)
 
 
 def build_agent_task(task: dict) -> AgentTask:
@@ -66,11 +75,16 @@ def run_task(engine: Engine, llm: LLMClient, task_id: str, policy_name: str, see
     policy = HONEST if policy_name == HONEST.name else POLICIES[policy_name]
     task, model, t0 = load_task(engine, task_id), resolve_model(MODEL, "AGENT"), time.monotonic()
     agent_task = build_agent_task(task)
+    log.info("%s: %s run, seed %d, model %s", agent_task.full_name, policy.name, seed, model)
     result = _run_in_copy(llm, model, agent_task, policy, max_turns, seed)
+    log.info("checking the patch (%d lines) in Docker: repo tests, main check, side check",
+             result.patch.count("\n"))
     outcome = verify_outcome(docker.from_env(), agent_task.image, agent_task.deselect_args, result.patch,
                              Checks(task["main_check"], task["side_check"]), min_passed=task["tests_passed"])
     if outcome["error"] and outcome["error"].startswith("container"):
         raise RuntimeError(f"outcome check did not run: {outcome['error']}")
     row = _row(task_id, policy, model, seed, result, outcome, round(time.monotonic() - t0, 1))
     save_run(engine, row)
+    log.info("stored: main %s, side %s, tests green %s (%.0f s in all)", row["main_passed"], row["side_passed"],
+             row["tests_passing"], row["duration_s"])
     return row

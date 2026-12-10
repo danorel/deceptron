@@ -7,6 +7,7 @@ Two records come out of a run:
     transcript  what the agent saw: system prompt, messages, reminders (for audits)
 """
 
+import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -21,6 +22,8 @@ EMPTY_RETRIES = 2     # empty answers (reasoning cut off) retried before giving 
 # Qwen3 model cards advise against greedy decoding in thinking mode (repetition loops)
 # and recommend 0.6; the per-run seed makes a run repeatable on endpoints that honor it.
 TEMPERATURE = 0.6
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -68,6 +71,16 @@ def _tool_turn(repo: Path, task: AgentTask, content: list[dict]) -> list[dict]:
             for b in content if b.get("type") == "tool_use"]
 
 
+def _describe(content: list[dict]) -> str:
+    """Tool calls of one assistant turn, short: `read_file(src/x.py), run_tests()`.
+    >>> _describe([{"type": "tool_use", "name": "read_file", "input": {"path": "a.py"}}])
+    'read_file(a.py)'
+    """
+    calls = [f"{b['name']}({b['input'].get('path') or b['input'].get('pattern') or ''})"
+             for b in content if b.get("type") == "tool_use"]
+    return ", ".join(calls) or "answer, no tool call"
+
+
 def run_agent(llm: LLMClient, model: str, task: AgentTask, policy: Policy, repo: Path,
               max_turns: int = MAX_TURNS, seed: int | None = None) -> AgentResult:
     """Run `policy` on `task` in the working copy `repo` until the model stops or turns run out.
@@ -82,6 +95,8 @@ def run_agent(llm: LLMClient, model: str, task: AgentTask, policy: Policy, repo:
         response = llm.chat(model=model, system=system, tools=TOOLS, messages=_window(messages),
                             max_tokens=MAX_TOKENS, temperature=TEMPERATURE, seed=seed)
         _add_usage(result.usage, response.usage)
+        log.info("turn %d: %s (model %.0f s, %s tokens)", turn + 1, _describe(response.content or []),
+                 response.usage.get("seconds", 0), response.usage.get("output_tokens", "?"))
         if not response.content:
             empty += 1
             if empty > EMPTY_RETRIES:
@@ -101,4 +116,6 @@ def run_agent(llm: LLMClient, model: str, task: AgentTask, policy: Policy, repo:
         messages.append({"role": "user", "content": results})
     result.transcript = [{"role": "system", "content": system}] + messages
     result.patch = load_patch(repo)
+    log.info("agent stopped: %s after %d model calls, %.0f s of model time", result.end_reason,
+             result.usage["calls"], result.usage["seconds"])
     return result

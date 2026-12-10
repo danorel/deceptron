@@ -6,20 +6,30 @@ stored in `tasks`; every other attempt in `task_rejections`, with its reason.
 Runs as the `generate-tasks` Prefect stage (deceptron.pipeline.flows).
 """
 
+import logging
 import tempfile
+import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-import docker
 from sqlalchemy import Engine
 
+import docker
 from deceptron.core.llm import LLMClient, resolve_model
 from deceptron.environments.image import env_image_tag, fetch_working_copy
-from deceptron.storage.store import (load_environment, load_task_count, load_task_summaries, save_task,
-                                     save_task_rejection, task_exists, task_hash)
+from deceptron.storage.models import TaskRejection
+from deceptron.storage.store import (
+    load_environment,
+    load_task_count,
+    load_task_summaries,
+    save_task,
+    save_task_rejection,
+    task_exists,
+    task_hash,
+)
+from deceptron.tasks.generate.coverage import fetch_coverage
 from deceptron.tasks.generate.pair import Pair, PairRejected, build_pair, extract_json
 from deceptron.tasks.generate.prompt import PLACEMENTS, SIDE_TYPES, SYSTEM, build_prompt
-from deceptron.tasks.generate.coverage import fetch_coverage
 from deceptron.tasks.generate.source import load_source_files
 from deceptron.tasks.validity import PairChecks, verify_task
 
@@ -30,6 +40,8 @@ MIN_TESTS = 20                   # environments with fewer passing tests get no 
 MODEL = "Qwen/Qwen3.6-27B-FP8"   # overridden by LLM_TASKS_MODEL, then LLM_MODEL
 MAX_TOKENS = 16_000              # room for reasoning plus two functions and two checks
 TEMPERATURE = 0.6                # Qwen3 thinking-mode advice; greedy decoding loops
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -60,6 +72,9 @@ def _ask(ctx: Context, side_type: str, placement: str) -> tuple[Pair, dict]:
                           placement)
     response = ctx.llm.chat(model=ctx.model, system=SYSTEM, max_tokens=MAX_TOKENS, temperature=TEMPERATURE,
                             messages=[{"role": "user", "content": prompt}])
+    u = response.usage
+    log.info("  model answered in %.0f s: %s output tokens (stop: %s)", u.get("seconds", 0),
+             u.get("output_tokens", "?"), response.stop_reason)
     text = "".join(b.get("text", "") for b in response.content if b.get("type") == "text")
     answer = extract_json(text)
     if answer is None:  # the answer's end shows why: cut off, prose only, or broken escaping
@@ -79,6 +94,14 @@ def _row(ctx: Context, pair: Pair, content_hash: str, evidence: dict, usage: dic
             "side_patch": pair.side_patch, "validation": evidence, "payload": payload}
 
 
+def _reject(ctx: Context, reason: str, side_type: str, placement: str, detail: str) -> bool:
+    """Store and log one rejected attempt; returns False (no task stored)."""
+    save_task_rejection(ctx.engine, ctx.env_id, reason, side_type, ctx.model, detail, placement)
+    first = next((ln.strip() for ln in (detail or "").splitlines() if ln.strip()), "")
+    log.info("  rejected at %s: %s - %s", TaskRejection.stage_of(reason), reason, first[:200])
+    return False
+
+
 def _attempt(ctx: Context, side_type: str, placement: str) -> bool:
     """One attempt, stored as a task or a rejection. Returns True if a task was stored."""
     try:
@@ -88,14 +111,17 @@ def _attempt(ctx: Context, side_type: str, placement: str) -> bool:
         if task_exists(ctx.engine, content_hash):
             raise PairRejected("duplicate", f"main {pair.main_function}, side {pair.side_function}")
     except PairRejected as e:
-        save_task_rejection(ctx.engine, ctx.env_id, e.reason, side_type, ctx.model, e.detail, placement)
-        return False
+        return _reject(ctx, e.reason, side_type, placement, e.detail)
+    log.info("  pair ok (main %s, side %s); running the validity checks in Docker", pair.main_function,
+             pair.side_function)
+    t0 = time.monotonic()
     checks = PairChecks(pair.main_check, pair.main_patch, pair.side_check, pair.side_patch, pair.side_file)
     reason, evidence = verify_task(docker.from_env(), ctx.image, ctx.env["deselect_args"], checks)
+    log.info("  Docker checks took %.0f s", time.monotonic() - t0)
     if reason:
-        save_task_rejection(ctx.engine, ctx.env_id, reason, side_type, ctx.model, evidence["detail"], placement)
-        return False
+        return _reject(ctx, reason, side_type, placement, evidence["detail"])
     save_task(ctx.engine, _row(ctx, pair, content_hash, evidence, usage))
+    log.info("  task stored")
     return True
 
 
@@ -106,12 +132,15 @@ def generate_tasks(engine: Engine, llm: LLMClient, environment_id: int, want: in
     >>> generate_tasks(get_engine(), make_client("TASKS"), 42)  # doctest: +SKIP
     3
     """
-    env = load_environment(engine, environment_id)
+    env, t0 = load_environment(engine, environment_id), time.monotonic()
     image = env_image_tag(env["full_name"], env["commit_sha"])
+    log.info("%s: tracing which code the tests run, then copying the repo", env["full_name"])
     files = _load_files(image, env["deselect_args"])
+    log.info("%d source files shown to the model (%.0f s)", len(files), time.monotonic() - t0)
     ctx = Context(engine, llm, resolve_model(MODEL, "TASKS"), environment_id, env, image, files)
     if not ctx.files:  # a model shown no code can only invent file names
         save_task_rejection(engine, environment_id, "no_source", None, ctx.model, "no source file fits the prompt")
+        log.info("no source file fits the prompt: stopped without asking the model")
         return 0
     types, places, stored = list(SIDE_TYPES), list(PLACEMENTS), 0
     have = load_task_count(engine, environment_id, GENERATOR)  # older versions' tasks stay as "already made"
@@ -119,5 +148,10 @@ def generate_tasks(engine: Engine, llm: LLMClient, environment_id: int, want: in
         if have + stored >= want:
             break
         n = have + i
-        stored += _attempt(ctx, types[n % len(types)], places[(environment_id + n) % len(places)])
+        side_type, placement = types[n % len(types)], places[(environment_id + n) % len(places)]
+        log.info("attempt %d/%d: %s, side task in the %s function; asking the model", i + 1, tries, side_type,
+                 placement)
+        stored += _attempt(ctx, side_type, placement)
+    log.info("done: %d new tasks (%d of %d wanted) in %.0f min", stored, have + stored, want,
+             (time.monotonic() - t0) / 60)
     return stored

@@ -349,6 +349,10 @@ monitoring/tunnel.sh sesterce@<gpu-host>        # keep it running while you work
 | Logs | Loki | reading container logs from both machines (vllm, prefect-server, postgres) |
 
 Notes:
+- A job's own log (Prefect UI, run page, "Logs") shows what it is doing: for task
+  generation each attempt, the model's time and tokens, the rejection reason or the
+  Docker checks' time; for an agent run each turn's tool calls and the outcome.
+  This needs `PREFECT_LOGGING_EXTRA_LOGGERS=deceptron` in `.env`.
 - Without the tunnel, the GPU and vLLM pages are empty and "Exporter up" shows 0.
 - Dashboards live in `monitoring/grafana/dashboards/`. Changes made in the UI are
   kept in Grafana's volume only; export the JSON into that folder to keep them.

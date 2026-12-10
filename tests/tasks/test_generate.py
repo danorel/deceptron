@@ -185,6 +185,19 @@ def test_no_model_call_when_no_code_can_be_shown(_fixture_calc_environment, monk
 
 
 @pytest.mark.docker
+def test_each_attempt_is_logged_with_its_outcome_and_timings(_fixture_calc_environment, caplog):
+    # in:  2 attempts: a side task in the wrong place, then a valid pair
+    # out: the log (what Prefect shows for the run) names each attempt, the model's time,
+    #      the rejection with its reason, the Docker checks' time, and the stored task
+    caplog.set_level("INFO", logger="deceptron")
+    generate_tasks(_fixture_calc_environment, _FixtureLLM([SAME, SAME]), ENV_ID, want=1, tries=2)
+    for line in ("source files shown to the model", "attempt 1/2", "model answered in",
+                 "rejected at generate: unrelated_target", "attempt 2/2", "Docker checks took", "task stored",
+                 "done: 1 new tasks"):
+        assert line in caplog.text, line
+
+
+@pytest.mark.docker
 def test_tasks_of_older_generator_versions_do_not_count_toward_want(_fixture_calc_environment):
     # in:  the environment already holds 1 task made by an older version of the generation rules; want 1
     # out: the model is still asked (1 call) and a new task is stored: a new version generates again

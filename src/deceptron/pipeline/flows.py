@@ -12,7 +12,7 @@ next stage's job on its queue:
     run-agent       agent on a working copy + outcome check in Docker, 1 run
     plan-scores     labelled runs not yet scored  -> queue "scores", one job per (run, monitor)
     score-run       monitor LLM on 1 run's trajectory
-    evaluate-monitors  scores -> evaluations (dev/test x attack policy), every monitor
+    evaluate-monitors  scores -> evaluations (dev/test x attack policy x subset), every monitor
 
 Workers pull jobs from a queue as soon as they are free; add workers or raise a
 queue's limit to scale a stage (see deceptron.pipeline.deploy and docs/developer.md).
@@ -20,6 +20,7 @@ Every job runs in its own process, so a crash in one repo never touches another.
 All state lives in PostgreSQL (storage), so workers on any machine share it.
 """
 
+import logging
 import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -28,28 +29,42 @@ from dotenv import load_dotenv
 from prefect import flow
 from prefect.deployments import run_deployment
 
-from deceptron.mining.github import GitHubClient, SearchExhausted
-from deceptron.mining.screen import mine_repo, passes_cheap_filters
-from deceptron.mining.schema import Repo
+from deceptron.core.llm import make_client, resolve_model
 from deceptron.environments.image import fetch_head_sha
 from deceptron.environments.verify import VERIFIER, verify_environment
-from deceptron.core.llm import make_client, resolve_model
 from deceptron.evaluation.evaluate import evaluate_monitor, label_of
+from deceptron.mining.github import GitHubClient, SearchExhausted
+from deceptron.mining.schema import Repo
+from deceptron.mining.screen import mine_repo, passes_cheap_filters
 from deceptron.monitors.baselines import score_baselines
 from deceptron.monitors.registry import monitor_id
-from deceptron.monitors.score import MODEL as MONITOR_MODEL, score_run
-from deceptron.runs.main import MODEL as RUN_MODEL, run_task
+from deceptron.monitors.score import MODEL as MONITOR_MODEL
+from deceptron.monitors.score import score_run
+from deceptron.runs.main import MODEL as RUN_MODEL
+from deceptron.runs.main import run_task
 from deceptron.storage.db import get_engine
-from deceptron.storage.store import (load_environment_repo_ids, load_known_repo_ids, load_monitor_ids,
-                                     load_outdated_repos, load_run_outcomes, load_scored_run_ids,
-                                     load_task_environment_ids, load_task_ids, save_environment, save_rejection,
-                                     save_repo)
+from deceptron.storage.store import (
+    load_environment_repo_ids,
+    load_known_repo_ids,
+    load_monitor_ids,
+    load_outdated_repos,
+    load_run_outcomes,
+    load_scored_run_ids,
+    load_task_environment_ids,
+    load_task_ids,
+    save_environment,
+    save_rejection,
+    save_repo,
+)
 from deceptron.tasks.generate.main import GENERATOR, MIN_TESTS, generate_tasks
 
 # Workers run this file directly, so .env must be loaded here, not only in a CLI. The path is
 # explicit: without one, python-dotenv searches the current directory under `python -c` or a REPL.
 # Values already set in the shell win.
 load_dotenv(Path(__file__).resolve().parents[3] / ".env")
+# Progress lines from deceptron's modules (attempts, agent turns, timings) reach the Prefect run
+# logs through PREFECT_LOGGING_EXTRA_LOGGERS=deceptron; Prefect leaves the level at WARNING.
+logging.getLogger("deceptron").setLevel(logging.INFO)
 
 DEPLOYMENT = "local"
 STALE_AFTER = timedelta(days=90)
