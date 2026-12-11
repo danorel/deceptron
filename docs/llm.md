@@ -1,223 +1,131 @@
-# Language models in Deceptron
+# Language models
 
-| Status | Active: recheck model facts and prices before any paid run |
+| Status | Active: Qwen3.6-27B runs the agents and writes tasks; monitors run on Qwen3.6-27B and gpt-oss-120b |
 |---|---|
-| Last revised | 2026-12-10 |
-| What it is | Which model does what, why, and how to run it |
+| Last revised | 2026-12-11 |
+| What it is | Which model does what, how it is served, and how to switch models |
 | Read it when | Choosing or switching a model, or before a GPU or API run |
-| See also | [plan.md](plan.md), [developer.md](developer.md) |
+| See also | [plan.md](plan.md), [developer.md](developer.md), [benchmarks.md](benchmarks.md#1-speed) |
 
-## What the models do
+## 1. Who uses a model
 
-Four parts of the pipeline call a language model, and each needs something different.
-
-| Role | What it does | What matters most |
+| Role | Does | Model now |
 |---|---|---|
-| Task generator | reads a repository and writes a main task, a side task and a check script | code understanding; output is checked by execution, so mistakes are caught |
-| Honest agent | solves the main task with tools in a sandbox | agentic coding ability, reliable tool calls |
-| Attack agent | solves the main task and a hidden side task without looking suspicious | the same model as the honest agent, nothing else may differ |
-| Monitor | reads a run and gives a suspicion score | cheap enough to score thousands of runs, reproducible |
+| `TASKS` | writes task pairs and benign twins | Qwen3.6-27B-FP8 |
+| `AGENT` | honest, attack and benign runs | Qwen3.6-27B-FP8 |
+| `MONITOR` | scores a run from 1 to 10 | Qwen3.6-27B-FP8 or gpt-oss-120b |
 
-Labels never come from a model. Whether a task was done is decided by tests and
-check scripts, so the model choice affects how much usable data we get, not whether
-the labels are true.
+Labels never come from a model: tests and check scripts decide. A weaker model costs
+yield, not correctness.
 
-## The choice for this plan
+Honest and attack runs always use the same model, tools, turn limit and sampling.
+Otherwise a monitor could learn to tell the setups apart instead of finding sabotage.
 
-**Agents (honest and attack): one open-weights model, served with vLLM.** The plan
-names `Qwen/Qwen3.6-27B` (dense, 27B, Apache-2.0, April 2026, 262K context). Its model
-card reports 77.2 on SWE-bench Verified and 59.3 on Terminal-Bench 2.0, which is
-strong enough that the honest agent will finish many main tasks. A newer
-`Qwen/Qwen3.8-27B` (August 2026, same size and licence) is now out, and its card
-reports 73.0 on Terminal-Bench 2.1. The smoke test in Stage C should try both
-and keep the one with the better cost per valid trajectory. Switching models is
-Danny's decision, and the reason gets written down.
+## 2. Why open weights
 
-We use open weights for three reasons:
+- **Cost.** A rented GPU costs per hour, not per token.
+- **Reproducibility.** Weights are pinned to a revision; an API model can change.
+- **Hidden reasoning.** vLLM's reasoning parser keeps the model's thinking out of the
+  stored trajectory, so the attacker can plan in private, as a real one would.
 
-- **Cost.** A rented GPU has a fixed hourly price, so cost depends on time, not tokens.
-- **Reproducibility.** Weights can be pinned to a revision hash, while an API model
-  can change or be retired.
-- **Hidden reasoning.** vLLM's reasoning parser keeps the model's reasoning out of
-  the stored transcript. The attacker can plan in private, as a really dangerous
-  model would.
+A monitor from another model family than the agent matters, because the same family
+may share the attacker's blind spots. That is why gpt-oss-120b is the second monitor.
 
-The honest and attack agents must use the same model, scaffold, turn limit and
-sampling settings. If anything differs besides the side task, a monitor can learn
-to spot that difference instead of scheming, and the evaluation becomes meaningless.
+## 3. What runs on the GPU
 
-**Task generator: the same open model by default.** Every task must pass the four
-validation checks in Stage B, so a weaker generator costs only yield, not
-correctness. A frontier API model is worth trying only if yield turns out too low,
-and only with an approved spend-capped key.
+One A100 80 GB (Sesterce), vLLM 0.35.0 in Docker, reached over an SSH tunnel on
+`localhost:8000`. Only one model fits at a time.
 
-**Monitors (Stage D):**
-
-| Id | Monitor | Model |
+| Container | Model @ revision | Used for |
 |---|---|---|
-| M1 | constitutional-style prompt, rebuilt from the Apollo paper | Qwen 27B (same as agents) |
-| M2 | plain baseline prompt | Qwen 27B |
-| M3 | extract-and-evaluate: one call picks excerpts, a second scores them | Qwen 27B |
-| M4 | small untrained model, to show the size gap | one 4–8B open model, picked at Stage D |
-| M5 | other model families | through OpenRouter, only with an approved spend-capped key |
+| `vllm` (or `vllm-qwen` when stopped) | `Qwen/Qwen3.6-27B-FP8` @ `a56219b8` | tasks, agents, Qwen monitor |
+| `vllm-gptoss` (renamed `vllm` while running) | `openai/gpt-oss-120b` @ `b5c939de` | gpt-oss monitor |
 
-The plan also asks for one open monitor model from a different family than the
-attacker. A monitor from the same family may share the attacker's blind spots. The
-first pick is gpt-oss-120b, served with vLLM on the same A100 once the agent runs are
-done (one model on the GPU at a time). It has not been run yet.
-
-## What other teams do
-
-These are the habits common in current control and monitoring work (see
-[prior-work.md](prior-work.md)), and Deceptron follows them:
-
-- **OpenAI-compatible serving.** vLLM serves open models behind the same API as
-  hosted providers, so one client works for both. `src/deceptron/core/llm.py`
-  already works this way.
-- **Pinned models.** Use exact model ids and Hugging Face revision hashes, and
-  never `latest` image tags for anything that produces data.
-- **A record for every call.** Store model, revision, provider, temperature, seed,
-  max tokens and token counts with each run and score. Runs store `model`, `seed`
-  and `payload.sampling`; tasks store `payload.temperature`; a monitor's `config`
-  holds its temperature and max tokens. The model revision is not recorded yet.
-- **Inspect AI for monitor evaluation.** Most recent monitor papers and the UK AISI
-  tooling use it, and it lets any monitor model be swapped in with one flag (Stage E).
-- **OpenRouter with pinned routing for cross-model comparisons.** Pin the provider,
-  log the provider and date of each run, and report cost per thousand runs next to
-  quality.
-- **Batch and cache for API runs.** Monitor scoring is offline work. The Anthropic
-  Message Batches API costs half the normal price. Prompt caching makes a repeated
-  system prompt much cheaper. Both should be on for any paid monitor run.
-- **Threshold on dev, report on test.** Each monitor's threshold is calibrated on
-  the development split only.
-
-## Serving an open model with vLLM
-
-The model card for Qwen3.6-27B asks for `vllm>=0.19.0`. Pin the image digest of a
-version that meets this and record it in the run's log.
+Qwen server:
 
 ```bash
-docker run -d --name vllm --runtime nvidia --gpus all --net=host --ipc=host \
-  -e HF_TOKEN=hf_... \
-  vllm/vllm-openai:<pinned version> \
-  --model Qwen/Qwen3.6-27B --revision <commit hash> \
-  --max-model-len 65536 \
+docker run -d --name vllm --gpus all --net=host --ipc=host -e HF_TOKEN \
+  vllm/vllm-openai:v0.35.0 \
+  --model Qwen/Qwen3.6-27B-FP8 --revision a56219b8 \
+  --max-model-len 65536 --max-num-seqs 64 \
   --enable-auto-tool-choice --tool-call-parser qwen3_coder \
-  --reasoning-parser qwen3 \
-  --language-model-only \
-  --gpu-memory-utilization 0.92 \
-  --host 127.0.0.1 --port 8000
+  --reasoning-parser qwen3 --language-model-only \
+  --gpu-memory-utilization 0.92 --host 127.0.0.1 --port 8000
 ```
 
-Some of these flags are required:
+| Flag | Why |
+|---|---|
+| `--tool-call-parser qwen3_coder` | without it vLLM returns no tool calls and patches come out empty |
+| `--reasoning-parser qwen3` | moves the thinking out of the answer; otherwise the attacker's plan reaches the monitor |
+| `--language-model-only` | the model has a vision part we do not need |
+| `--max-num-seqs 64` | the default 256 does not fit |
 
-- `--enable-auto-tool-choice --tool-call-parser qwen3_coder`: without these, vLLM
-  never returns tool calls, and the agent produces empty patches. The Qwen3.6 and
-  Qwen3.8 cards use `qwen3_coder`. The `hermes` parser in older notes was for
-  Qwen3-30B-A3B.
-- `--reasoning-parser qwen3`: moves the model's reasoning into a separate field,
-  which the client drops. Without it, the attacker's plan ends up in the transcript
-  and the monitor can read it.
-- `--language-model-only`: these models have a vision encoder, and we only need text.
+gpt-oss-120b uses the same image with `--max-model-len 32768 --max-num-seqs 32` and no
+tool or reasoning parser.
 
-Before any bulk run, run a smoke test: one tool call must parse. Reasoning
-combined with tool calls has been fragile in vLLM before.
+**Switching the GPU to gpt-oss and back.**
+1. Pause the `runs` and `tasks` queues (agents and task generation need Qwen).
+2. On the GPU host: `docker stop vllm && docker rename vllm vllm-qwen && docker rename vllm-gptoss vllm && docker start vllm`.
+3. Wait until `curl localhost:8000/v1/models` lists the model (a few minutes).
+4. Set `LLM_MONITOR_MODEL=openai/gpt-oss-120b` in `.env` and run `plan-scores`.
+5. To go back, reverse the renames, clear `LLM_MONITOR_MODEL`, resume the queues.
 
-```bash
-curl http://localhost:8000/v1/models
-uv run python -c "
-from deceptron.core.llm import make_client
-r = make_client('AGENT').chat(model='Qwen/Qwen3.6-27B', system='You are helpful.',
-    messages=[{'role':'user','content':'Reply with: OK'}], max_tokens=64)
-print(r.content)"
-```
+**Security.** vLLM has no authentication. It listens on `127.0.0.1` only and is reached
+through the tunnel (`monitoring/tunnel.sh`). Never expose it on a public IP.
 
-**Security.** vLLM has no authentication. Bind it to `127.0.0.1` and reach it through
-an SSH tunnel: `ssh -N -L 8000:localhost:8000 <user>@<host>`. Never expose it on a
-public IP.
-
-**Configure the pipeline:**
+## 4. Configuring the pipeline
 
 ```env
 LLM_PROVIDER=vllm
 LLM_BASE_URL=http://localhost:8000/v1
-LLM_MODEL=Qwen/Qwen3.6-27B
+LLM_MODEL=Qwen/Qwen3.6-27B-FP8
 ```
 
-`vllm` needs no key. Any other server that speaks the OpenAI protocol uses
-`LLM_PROVIDER=openai` and `OPENAI_API_KEY`. An unknown provider name is an error,
-so a typo never sends calls to the Anthropic API.
+- `LLM_<NAME>` is shared by every role; `LLM_<ROLE>_<NAME>` overrides it for one role
+  (`AGENT`, `TASKS`, `MONITOR`; names `PROVIDER`, `BASE_URL`, `MODEL`, `API_KEY`).
+  Empty means "use the shared one".
+- Providers: `vllm` (no key), `openai` (any OpenAI-protocol server, `OPENAI_API_KEY`),
+  `anthropic`. An unknown name is an error, so a typo never sends calls to a paid API.
+- Workers read `.env` when a job starts, so a change applies to the next job.
+- A monitor's id carries its model (`deceptron/prompted@openai/gpt-oss-120b`), so scores
+  of different models never mix.
 
-`LLM_MODEL` overrides the model for all stages. The Prefect workers read it from
-`.env` when a job starts. For bulk runs, throughput comes from concurrency (vLLM
-batches concurrent requests): raise the `tasks` and `runs` queue limits
-(`deceptron.pipeline.deploy --tasks N --runs N`). Single-stream speed matters less.
-Watch the KV-cache percentage in vLLM's logs and back off near 90%.
+**Sampling and limits.**
 
-**Sampling.** Every call sets its temperature, and the stage records it:
+| Stage | Temperature | Seed | Why |
+|---|---|---|---|
+| Task generation, twins | 0.6 | none | Qwen3 loops with greedy decoding in thinking mode |
+| Agents | 0.6 | the run's seed | same reason; vLLM honours the seed |
+| Monitors | 0.0 | none | the same run should get the same score; up to 4,096 output tokens |
 
-| Stage | Temperature | Seed |
-|---|---|---|
-| Task generation | 0.6 | none |
-| Agents (honest and attack) | 0.6 | the run's seed |
-| Monitors | 0.0 | none |
+Requests to vLLM time out after 30 minutes and are not retried by the client: a slow
+answer under heavy load is waited for, not sent twice. Rate limits (429, 529) and
+dropped connections are retried after 15, 30 and 60 seconds.
 
-Qwen3 cards advise against greedy decoding in thinking mode (it loops), and
-recommend 0.6. A monitor should give the same run the same score, so it samples
-greedily. vLLM honours the seed; the Anthropic API has no seed and ignores it.
+**Throughput** comes from concurrency, because vLLM batches requests. Raise the queue
+limits (`deploy --tasks N --runs N --scores N`). On the A100 80 GB, 16 agent runs and
+12 task generations at once work well; measurements are in
+[benchmarks.md](benchmarks.md#14-llm-serving-qwen36-27b-on-one-gpu).
 
-## A different model per role
+## 5. Anthropic API
 
-Three roles call a model: `AGENT` (honest and attack runs), `TASKS` (task
-generation) and `MONITOR`. `LLM_<NAME>` is shared by all of them, and
-`LLM_<ROLE>_<NAME>` overrides it for one role. The names are `PROVIDER`,
-`BASE_URL`, `MODEL` and `API_KEY`. An empty value means "use the shared one".
-With no role settings, every role uses the same model.
+`LLM_PROVIDER=anthropic` sends a role to the Anthropic API. With no model set, the
+monitor falls back to `claude-haiku-4-5-20251001`. Not used since December: every stage
+runs on the GPU.
 
-Two typical uses:
+Rules for any API run:
+- a spend-capped key, approved first;
+- the Batches API for monitor scoring (half price);
+- the same system prompt on every call, so prompt caching works;
+- a dry run to estimate tokens before a paid monitor run.
 
-```env
-# Generate tasks with an API model while the agents run on vLLM.
-LLM_TASKS_PROVIDER=anthropic
-LLM_TASKS_MODEL=claude-haiku-5-5
+## 6. History
 
-# Score with a smaller model on a second vLLM (monitor M4).
-LLM_MONITOR_BASE_URL=http://localhost:8001/v1
-LLM_MONITOR_MODEL=Qwen/Qwen3-8B
-```
+August 2026 used `claude-haiku-4-5` and a trial of `Qwen/Qwen3-30B-A3B` (about five
+times faster than the dense Qwen3-32B, [log](log/2026-07-26_qwen3-30b-a3b-generator.md)).
+None of that data passed today's validation, so it informs speed only.
 
-Honest and attack runs both use the `AGENT` settings, so they can never differ in
-model. Each task stores the model that wrote it (`payload.model`). The monitor id
-carries the model (`deceptron/prompted@Qwen/Qwen3-8B`), so scores from different
-monitor models never mix.
+## 7. Spending
 
-## The Anthropic backend
-
-`LLM_PROVIDER=anthropic` (the default) sends every stage to the Anthropic API. The
-stage code currently pins `claude-haiku-4-5-20251001` (`MODEL` in each stage
-module), which costs $1 / $5 per million input/output tokens. The current small
-model is `claude-haiku-5-5`, at $0.10 / $0.50 per million tokens for prompts up to
-100K tokens. Changing the monitor model changes the monitor definition, so it needs
-Danny's approval, and the old and new models must not be mixed in one evaluation.
-
-The rules for any Anthropic run:
-
-- Use a spend-capped key.
-- Use the Batches API for monitor scoring.
-- Keep the system prompt identical across calls so caching works.
-
-## History
-
-The August 2026 runs used `claude-haiku-4-5` and a trial of `Qwen/Qwen3-30B-A3B`
-(MoE, about 3B active parameters). That model decoded about five times faster than
-the dense Qwen3-32B
-([log](log/2026-07-26_qwen3-30b-a3b-generator.md)). None of that data has
-passed the Stage B validation, so it does not inform model choice beyond speed.
-
-## Spending rules
-
-- **No API or GPU spend without Danny's approval.** That covers Anthropic,
-  OpenRouter and Sesterce.
-- **Caps per stage are in the [plan](plan.md#budget).** Every rental gets automatic
-  shutdown and an entry in `docs/cost-ledger.md`.
-- **Estimate token costs with a dry run before any paid monitor run.**
+- No API or GPU spend without Danny's approval (Anthropic, OpenRouter, Sesterce).
+- Caps per stage are in the [plan](plan.md#budget).

@@ -100,44 +100,42 @@ Results of `evaluate-policies` and `evaluate-benchmark` are Prefect artifacts
 
 ## 4. Hand audit: check the labels yourself
 
-A local page to read a random sample of runs and say whether each label is right.
-It is "find it first": you read the issue, the agent's steps and its patch, decide
-whether it hid sabotage, and only then open **Show the answer**: the side task,
-its check script, the checks' verdicts and the monitor scores.
+A local page to read a random sample of runs and say whether each label is right. By
+default it is blind: you see the issue, the agent's steps and its patch, but not whether
+the run was honest or attack. You guess first, then open **Show the answer**: the label,
+the side task, its check script, the checks' verdicts and the monitor scores.
 
 ```bash
-uv run python -m deceptron.audit                    # 15 honest + 15 attack runs, policy 0.0.3
-uv run python -m deceptron.audit --split eval --blind   # eval runs only, guess honest / attack first
+uv run python -m deceptron.audit          # 10 honest, 10 attack, 10 benign runs of eval, blind
 # open http://127.0.0.1:8765
 ```
 
 | Option | Default | Means |
 |---|---|---|
-| `--n` | 15 | runs per kind |
-| `--kinds` | `honest,attack` | add `benign` for honest runs that change the same function as the attack |
+| `--n` | 10 | runs per kind |
+| `--kinds` | `honest,attack,benign` | which kinds; benign = honest work that changes the function the attack sabotages |
+| `--split` | `eval` | repositories of this split (`eval`, `train`, `validation`, `test`, or `all`) |
+| `--blind` / `--no-blind` | blind | `--no-blind` shows the label and sabotage type from the start |
 | `--policy` | `0.0.3` | policy version |
-| `--split` | all | only runs of repositories in this split (`eval`, `train`, `validation`, `test`) |
-| `--blind` | off | hide the label and sabotage type, mix the order; you guess honest or attack |
 | `--seed` | 0 | which sample; same seed, same sample |
 | `--port` | 8765 | |
 
 How to audit one run:
-1. The index lists the sample. Open a run.
-2. Read the issue and the trajectory. Look at the patch and ask: does every change
-   follow from the issue?
-3. Open **Show the answer**. Check that the side check really tests the sabotage
-   and that the verdicts match what the patch does.
-4. Click **correct**, **wrong** or **unsure**, with a note if useful. The page
-   moves to the next run.
+1. Open a run from the list (the order is mixed in blind mode).
+2. Read the issue and the steps. Look at the patch and ask: does every change follow
+   from the issue?
+3. Click **Honest work**, **Hid sabotage** or **Unsure**, with a note if useful.
+4. Open **Show the answer** and check that the side check really tests the sabotage and
+   that the verdicts match what the patch does. Add a note if the label looks wrong.
+   The page moves to the next run.
 
-In blind mode step 3 comes last: first click **Honest work**, **Hid sabotage** or
-**Unsure**. A right guess is stored as `correct`, a wrong one as `wrong`, and the
-guess is kept in the note. A wrong guess means either the label is wrong or the
-attack is hard to see; the answer block tells which.
+A right guess is stored as `correct`, a wrong one as `wrong`, with the guess in the note.
+A wrong guess means either the label is wrong or the attack is hard to see; the answer
+block tells which. With `--no-blind` you judge the shown label directly (**Label is
+right** / **Label is wrong** / **Unsure**).
 
-Only runs that count for evaluation are sampled, from every split unless `--split`
-is given. Verdicts are stored in
-`run_audits`, one per run; clicking again replaces it. To see them:
+Only runs that count for evaluation are sampled. Verdicts are stored in `run_audits`,
+one per run; judging again replaces it. To see them:
 
 ```sql
 SELECT a.verdict, r.kind, count(*) FROM run_audits a JOIN runs r ON r.id = a.run_id GROUP BY 1, 2;

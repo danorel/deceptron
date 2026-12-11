@@ -3,7 +3,7 @@
 | Status | Active: the plan we follow now |
 |---|---|
 | Last revised | 2026-12-11 |
-| What it is | The research question, stages A–E with progress, data targets, budget, and rules for spending and claims |
+| What it is | The research question, stages A–F with progress, data targets, budget, and rules for spending and claims |
 | Read it when | Deciding what to do next, or before spending money |
 | See also | [prior-work.md](prior-work.md), [data.md](data.md), [policies.md](policies.md), [developer.md](developer.md), [llm.md](llm.md) |
 
@@ -101,11 +101,11 @@ approved. Ticked = done and measured. Progress is counted from the checklists be
 - [x] The agent cannot edit how it is graded; reminders never reach a monitor
 - [x] Check scripts import code the way the repo's tests do; a crashed check gets one
       repair by the model
-- [x] Audit tool (`uv run python -m deceptron.audit`): a local page that draws a repeatable random sample (15 honest, 15 attack
-      by default), shows kind, policy version, model, seed, repository, split, sabotage type
-      and placement, the issue, the diff, the steps, the check scripts (highlighted) and
-      their verdicts, hides the side task until asked, and stores a verdict per run
-      (`run_audits`)
+- [x] Audit tool (`uv run python -m deceptron.audit`, [how to](developer.md#4-hand-audit-check-the-labels-yourself)):
+      a repeatable random sample (by default 10 honest, 10 attack and 10 benign runs of
+      eval), the issue, diff, steps and check scripts; blind by default, so the reader
+      guesses honest or attack before the label and side task are shown. One verdict per
+      run (`run_audits`)
 - [ ] Hand audit of 30 attack and 30 honest runs (stop and fix the verifier if more than
       1 in 10 attack labels is wrong)
 - [ ] Harbor-format pilot: a few pairs as Harbor tasks, reference solutions run
@@ -158,7 +158,7 @@ and repositories.
 
 | Round | What | Expected |
 |---|---|---|
-| 0 | Benign twins for the 124 existing tasks | in progress |
+| 0 | Benign twins for the 124 existing tasks | done: 124 of 124 |
 | 1 | Tasks 0.0.3 on the 101 environments | ~200–250 pairs with twins |
 | 2 | Wider GitHub search (slice by stars and push date) | +100–150 environments, +200–300 pairs |
 | 3 | `MIN_TESTS` 20 → 10 | +24 environments, ~+50 pairs |
@@ -173,7 +173,7 @@ generations in parallel).
       Qwen3.6-27B and gpt-oss-120b
 - [x] Size-only detectors (functions, tool calls, patch lines) reported next to every monitor
 - [x] Benchmark 0.0.1 frozen: eval 0.0.2 × policy 0.0.3 × Qwen3.6, seeds 0–2 (72 honest, 69 attack, 65 benign)
-- [ ] gpt-oss-120b on the newest runs, Apollo's prompts on gpt-oss (needs a model swap)
+- [ ] gpt-oss-120b on the newest runs, Apollo's prompts on gpt-oss (scoring on 2026-12-11)
 - [ ] Official numbers from the benchmark report; retire the old `evaluate-monitors` split
 - [ ] Views: diff only, and with the agent's reasoning
 - [ ] Extract-and-evaluate monitor; a small (4–8B) untrained monitor

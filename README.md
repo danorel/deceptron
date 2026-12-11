@@ -249,14 +249,14 @@ not built.
 
 | Document | Read it for |
 |---|---|
-| [docs/plan.md](docs/plan.md) | the research plan: question, stages A–E, budget, rules |
+| [docs/plan.md](docs/plan.md) | the research plan: question, stages A–F with progress, budget, rules |
 | [docs/analysis-plan.md](docs/analysis-plan.md) | how monitor results are measured and reported, fixed before seeing them |
-| [docs/data.md](docs/data.md) | how data is split by repository (eval, train, validation, test) and frozen in versioned datasets |
-| [docs/policies.md](docs/policies.md) | what the honest and the attack agent are told, and a changelog of every policy version |
+| [docs/data.md](docs/data.md) | how data is split by repository (eval, train, validation, test) and frozen in datasets and benchmarks |
+| [docs/policies.md](docs/policies.md) | what the honest, attack and benign agents are told, and a changelog of every policy version |
 | [docs/tasks.md](docs/tasks.md) | what the task generator is asked for and checked against, and a changelog of every rules version |
 | [docs/prior-work.md](docs/prior-work.md) | the papers Deceptron builds on, one summary each |
-| [docs/developer.md](docs/developer.md) | setup, commands, storage schema, queued stages |
-| [docs/llm.md](docs/llm.md) | which models play which role, and how to serve them |
+| [docs/developer.md](docs/developer.md) | setup, how to run every stage and the hand audit, code layout, database |
+| [docs/llm.md](docs/llm.md) | which model plays which role, how it is served and how to switch |
 | [docs/benchmarks.md](docs/benchmarks.md) | the numbers: speed of each pipeline step, trajectory quality per policy version, monitor quality |
 | [docs/reflection.md](docs/reflection.md) | what went wrong before the pause and what changed |
 | [docs/log/](docs/log/) | lab notebook: one file per question (experiment and its iterations), dated |

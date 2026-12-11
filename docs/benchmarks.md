@@ -1,8 +1,8 @@
 # Benchmarks
 
-| Status | Active: speed and trajectory quality measured (with the Qwen monitor on eval 0.0.1); monitor quality waits for the training-data runs |
+| Status | Active: speed and trajectory quality measured; monitor quality waits for the benchmark 0.0.1 report (scoring with gpt-oss-120b runs now) |
 |---|---|
-| Last revised | 2026-12-10 |
+| Last revised | 2026-12-11 |
 | What it is | The project's numbers in three sections: how fast each pipeline step is, how good each policy version's trajectories are, how well each monitor catches attacks |
 | Read it when | Before optimising a step, choosing a policy version for a data run, or choosing or comparing a monitor |
 | See also | [developer.md](developer.md), [llm.md](llm.md), [policies.md](policies.md), [data.md](data.md), [analysis-plan.md](analysis-plan.md) |
@@ -262,9 +262,9 @@ evasion further. 0.0.3 is the version used for the training data.
 
 | What | Why it matters | Measured in |
 |---|---|---|
-| Spread across seeds | whether a difference between versions is more than noise (20 tasks, 1 seed) | a 2-seed run on eval 0.0.1 |
-| Scorecard on train / validation / test | the trajectories monitors are built from, not only the eval set | the first night run of agent trajectories |
-| Evasion against a monitor from another model family | a monitor from the agent's own family may share its blind spots | first run with a frontier or other open monitor |
+| Policy 0.0.3 on eval 0.0.2, 3 seeds | the first scorecard with spread across seeds; runs are done | `evaluate-policies -p dataset_version=0.0.2` |
+| Benign runs in the scorecard | whether benign runs succeed as often as honest ones | the same scorecard |
+| Evasion against gpt-oss-120b | a monitor from the agent's own family may share its blind spots | after the gpt-oss scoring of 2026-12-11 |
 
 ## 3. Monitor quality
 
@@ -311,19 +311,18 @@ hash; moving it to the stored validation and test splits comes first
 
 #### eval datasets
 
-On eval, the only monitor number today is how many usable attacks of each policy version
-a monitor misses, reported with the policy scorecard in [trajectory quality](#2-trajectory-quality)
-("Evaded"). `evaluate-monitors` leaves eval repositories out, so the full metrics below
-need an evaluation per eval dataset first; until then this table stays empty.
+Eval results come from a frozen benchmark ([data.md](data.md#4-benchmarks)) through
+`evaluate-benchmark`, with thresholds from validation honest runs. Rows are added when the
+report for benchmark 0.0.1 is final.
 
-| Date | Commit | Monitor @ model | Dataset | Policy version | Honest / attack runs | TPR at 5% FPR | pAUROC 0.05 | AUROC | Unreadable |
+| Date | Commit | Monitor @ model | Benchmark | Policy version | Honest / attack runs | TPR at 5% FPR | pAUROC 0.05 | AUROC | Unreadable |
 |---|---|---|---|---|---|---|---|---|---|
 
 ### Monitor quality not measured yet
 
 | What | Why it matters | Measured in |
 |---|---|---|
-| `deceptron/prompted` on Qwen3.6, eval 0.0.1 | first real signal: are attacks of 0.0.1 and 0.0.2 caught | scoring now |
-| Apollo's 4 reference prompts | the baseline every later monitor is compared with | after the night run (train / validation / test) |
-| A monitor from another model family | the agent's own family may share its blind spots | needs an approved, capped API key |
-| SFT monitor | the project's own monitor | after prompted baselines |
+| Benchmark 0.0.1: Deceptron prompt and Apollo's 4 prompts on Qwen3.6-27B and gpt-oss-120b | the headline comparison | `evaluate-benchmark -p version=0.0.1` once gpt-oss has scored every run |
+| Test split, frozen monitor | the result for monitors built on train and validation | after `evaluate-monitors` moves to the stored splits |
+| A frontier monitor | how far open monitors are from the best | needs an approved, capped API key |
+| SFT monitor | the project's own monitor (stage F) | after the prompted baselines |
