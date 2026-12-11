@@ -237,6 +237,9 @@ its own approval.
   (stage D), and the monitor text may no longer be cut at 12,000 characters. Training a
   large or long-context monitor is out of the current budget, so the cheap routes come
   first: a diff-only view and extract-and-evaluate with the prompted monitors.
+- **Sabotage spread over several changes.** A monitor judges one finished, local change.
+  A test for attacks split into several harmless-looking changes (each reviewed alone,
+  and all together) is not built.
 
 - **GRPO red team.** An attacker trained against the frozen SFT monitor, with the check
   script as a verifiable reward. Starts only after stage F.
