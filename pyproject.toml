@@ -21,18 +21,11 @@ dependencies = [
     "alembic==1.20.1",
 ]
 
-# Reserved for the planned Phase 2 SFT monitor — not implemented, no code uses
-# these yet. If resumed: install on a GPU box (`uv sync --extra sft`) with a
-# CUDA torch wheel.
+# The SFT monitor (docs/sft.md): training runs in docker/train on the GPU machine; on the Mac only
+# the MLflow client is needed, to store a training run's predictions (`uv sync --extra sft`).
 [project.optional-dependencies]
 sft = [
-    "torch",
-    "transformers==4.45.2",
-    "peft==0.13.0",
-    "trl==0.11.4",
-    "accelerate==0.34.2",
-    "bitsandbytes==0.44.1",
-    "datasets==3.0.1",
+    "mlflow-skinny==3.18.1",
 ]
 
 [tool.setuptools.packages.find]

@@ -89,8 +89,9 @@ uv run pytest                    # tests; Docker tests are marked `docker`
 
 Run everything through `uv run`.
 
-The `sft` extra in `pyproject.toml` only reserves dependencies for the planned
-SFT monitor — not implemented, no code uses it.
+The `sft` extra (`uv sync --extra sft`) adds the MLflow client for the SFT monitor
+(docs/sft.md); training itself runs in `docker/train` on the GPU machine. MLflow UI:
+http://127.0.0.1:5050.
 
 ## Common commands
 

@@ -2,6 +2,7 @@
 #   postgres        the single store for pipeline data (database `deceptron`),
 #                   the test database and the Prefect server's state
 #   prefect-server  orchestration API + UI at http://127.0.0.1:4200
+#   mlflow          SFT training runs, metrics and adapters at http://127.0.0.1:5050 (docs/sft.md)
 # Workers run on the host (they start Docker containers and use the working
 # tree directly): `prefect worker start --pool deceptron`, see docs/developer.md.
 #
@@ -47,6 +48,21 @@ services:
       interval: 3s
       timeout: 3s
       retries: 40
+    restart: unless-stopped
+
+  mlflow:
+    build: ./docker/mlflow
+    image: deceptron-mlflow:3.18.1
+    command: ["mlflow", "server", "--host", "0.0.0.0", "--port", "5000",
+              "--backend-store-uri", "postgresql+psycopg2://deceptron:deceptron@postgres:5432/mlflow",
+              "--artifacts-destination", "/mlartifacts", "--serve-artifacts"]
+    ports:
+      - "127.0.0.1:5050:5000"   # not 5000: macOS AirPlay holds it. The GPU machine logs here via monitoring/tunnel.sh
+    volumes:
+      - mlflow-artifacts:/mlartifacts
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
 
   prometheus:
@@ -113,3 +129,4 @@ volumes:
   prometheus-data:
   loki-data:
   grafana-data:
+  mlflow-artifacts:
