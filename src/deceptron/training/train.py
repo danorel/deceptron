@@ -41,6 +41,7 @@ class Config:
     eval_every: int = 100     # validate after this many training examples, and at each epoch's end
     patience: int = 4         # validation points without a new best before stopping (~1 epoch)
     warmup: float = 0.05
+    schedule: str = "linear"   # "linear" decays the learning rate to 0; "constant" keeps it after warmup
     seed: int = 0
 
 
@@ -200,7 +201,7 @@ def run_training(cfg: Config) -> str:
     import mlflow
     import torch
     from peft import set_peft_model_state_dict
-    from transformers import get_linear_schedule_with_warmup
+    from transformers import get_constant_schedule_with_warmup, get_linear_schedule_with_warmup
 
     random.seed(cfg.seed)
     torch.manual_seed(cfg.seed)
@@ -212,7 +213,9 @@ def run_training(cfg: Config) -> str:
     weights = build_class_weights([e["label"] for e, _ in train])
     opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=cfg.lr)
     steps = math.ceil(len(train) / cfg.grad_accum) * cfg.epochs
-    sched = get_linear_schedule_with_warmup(opt, int(cfg.warmup * steps), steps)
+    warmup_steps = int(cfg.warmup * steps)
+    sched = (get_constant_schedule_with_warmup(opt, warmup_steps) if cfg.schedule == "constant"
+             else get_linear_schedule_with_warmup(opt, warmup_steps, steps))
     mlflow.set_experiment("sft-monitor")
     with mlflow.start_run(run_name=f"lora-r{cfg.rank}-lr{cfg.lr:g}-s{cfg.seed}") as run:
         mlflow.log_params(asdict(cfg) | {"data_sha256": manifest["sha256"], "policy_version": manifest["policy_version"],
