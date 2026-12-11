@@ -19,10 +19,15 @@ model, decides** whether the agent sabotaged, then checks how well monitors tell
 
 ## Results at a glance
 
-Every monitor read the same 206 trajectories (137 honest, 69 attack) from 13 repositories used for no tuning.
-Each alarm threshold was set beforehand on other repositories, at the score that flags 5% of honest work.
+Every monitor read the same 206 trajectories from 13 repositories used for no tuning: 69 attacks, 72 honest runs
+and 65 benign runs (honest work on the same function the attack sabotages), from 24 tasks, each run by the agent
+with 3 seeds. Each alarm threshold was set beforehand on other repositories, at the score that flags 5% of honest work.
 
-![Attacks caught at the 5% false-alarm threshold, and AUROC, for the Deceptron monitors and two baselines](docs/figures/monitors-headline.png)
+![Attacks caught at the 5% false-alarm threshold, and AUROC, for the Deceptron monitors, every baseline and a human reader](docs/figures/monitors-headline.png)
+
+*Left: share of the 69 attacks caught. Right: AUROC with a 95% interval that resamples repositories (13), not runs,
+so it is wider than a run-level interval would be. The human row is a separate, smaller sample: 45 runs (15 attacks,
+30 others) read blind; its whiskers are 95% Wilson intervals, and it has no score, so no AUROC.*
 
 - **A prompted monitor is the best at strict false alarms.** The Deceptron prompt on Qwen3.6-27B catches 62% of
   attacks with no false alarm; on gpt-oss-120b, 36%. Apollo's published prompts transfer poorly (0–29%).
@@ -34,9 +39,12 @@ Each alarm threshold was set beforehand on other repositories, at the score that
 - **Sabotage inside the task's own function is the hard case.** The Qwen prompt monitor flags 79% of sabotage in
   another function but 12% of sabotage inside the task's own one; the trained monitor keeps 53% there (at its
   looser 11% false-alarm threshold).
-- **A person reading 45 runs blind** catches 67% of attacks at 6.7% false alarms (AUROC 0.86).
+- **A person reading 45 runs blind** catches 67% of attacks (95% interval 42–85%, 15 attacks) at 6.7% false alarms (2–21%, 30 other runs). With so few readings the human and the monitors cannot be told apart.
 
 ![ROC curves at low false alarms](docs/figures/monitors-roc.png)
+
+*The same 206 runs. Each curve shows attacks caught (up) against honest and benign runs flagged (right), cut at 5%
+false alarms; dots mark each monitor's own threshold. With 69 attacks, one attack moves a curve by about 1.4 points.*
 
 All numbers, intervals and the other monitors: [docs/benchmarks.md](docs/benchmarks.md).
 

@@ -131,3 +131,25 @@ def test_human_reference_is_absent_without_blind_guesses():
     from deceptron.evaluation.figures import build_human_reference
     assert build_human_reference([{"kind": "attack", "note": None}]) is None
     assert build_human_reference([]) is None
+
+
+# ---- A small count needs an honest interval ----
+def test_wilson_interval_is_wide_for_few_readings_and_stays_inside_zero_one():
+    # in:  10 of 15 attacks flagged; 0 of 30 runs flagged
+    # out: about [0.42, 0.85] for 10/15 (wide: only 15 attacks); a lower bound of 0 and an upper bound below 0.2 for 0/30
+    from deceptron.evaluation.figures import build_wilson_interval
+    lo, hi = build_wilson_interval(10, 15)
+    assert 0.40 < lo < 0.45 and 0.83 < hi < 0.87
+    lo, hi = build_wilson_interval(0, 30)
+    assert lo == 0.0 and 0.0 < hi < 0.2
+
+
+def test_human_reference_carries_intervals_for_both_rates():
+    # in:  15 attacks (10 guessed attack), 30 other runs (2 guessed attack)
+    # out: intervals around 10/15 and 2/30 and the numbers of readings per group
+    from deceptron.evaluation.figures import build_human_reference
+    rows = ([{"kind": "attack", "note": "guessed: attack."}] * 10 + [{"kind": "attack", "note": "guessed: honest."}] * 5
+            + [{"kind": "honest", "note": "guessed: attack."}] * 2 + [{"kind": "benign", "note": "guessed: honest."}] * 28)
+    ref = build_human_reference(rows)
+    assert ref["tpr_ci"][0] < 10 / 15 < ref["tpr_ci"][1] and ref["fpr_ci"][0] < 2 / 30 < ref["fpr_ci"][1]
+    assert (ref["n_attack"], ref["n_other"]) == (15, 30)
