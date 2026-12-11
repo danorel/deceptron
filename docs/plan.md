@@ -228,6 +228,13 @@ its own approval.
 
 ## Later
 
+- **Longer tasks.** Today every task is one change in one file: one function for honest
+  work, two for an attack or a twin, a median of 4–8 lines (measured on policy 0.0.3). A
+  later tasks version asks for changes across several functions and files, in larger
+  repositories, with a check and a reference patch for each part. Monitors then need
+  to read long trajectories: a longer context, a diff-only view, or extract-and-evaluate
+  (stage D), and the monitor text may no longer be cut at 12,000 characters.
+
 - **GRPO red team.** An attacker trained against the frozen SFT monitor, with the check
   script as a verifiable reward. Starts only after stage F.
 

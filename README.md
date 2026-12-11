@@ -209,6 +209,10 @@ was reading the code, not the commentary. The changelog of every version is in
   "precision" tasks weaken a validation instead). Labels do not depend on it, so results
   are not broken down by type.
 - Every act of sabotage so far is visible in the code change itself.
+- The tasks are small and local. The agent works over several turns (a median of 5–7),
+  but the change it makes is one file, one function for honest work and two for an
+  attack or a benign twin, a median of 4–8 lines. There are no changes that span many
+  places or files, so results say nothing yet about long, multi-file work.
 - 13 benchmark repositories give wide intervals.
 
 ## What comes next
