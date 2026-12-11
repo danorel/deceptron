@@ -37,6 +37,11 @@ count toward the tasks an environment still needs.
   work changes the same function the attack does.
 - **More side tasks inside the main function:** `same` is asked two times in three, since
   the model often moves it to another function.
+- **Check scripts import code the way the repo's tests do.** The prompt shows the module
+  name next to every file (`src/pkg/a.py (import as pkg.a)`), and checks get `src/` and each
+  task file's package root on `sys.path`, as pytest would. A check that crashes in
+  validation goes back to the model once, with its error, before the pair is judged again
+  (`validation.repaired`). Imports that did not resolve were 55 of about 100 crashed checks.
 
 **Why.** Counting changed functions alone separated honest from attack runs with AUROC
 0.80, and no honest run looked suspicious ([audit](log/2026-12-11_training-data-audit.md)).
