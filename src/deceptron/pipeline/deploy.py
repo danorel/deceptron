@@ -30,6 +30,8 @@ STAGES = {
     "reverify-environments": ("discover", "reverify_environments"),
     "plan-tasks": ("discover", "plan_tasks"),
     "generate-tasks": ("tasks", "generate_tasks_flow"),
+    "plan-twins": ("discover", "plan_twins"),
+    "generate-twin": ("tasks", "generate_twin_flow"),
     "assign-splits": ("discover", "assign_splits"),
     "resplit-repos": ("discover", "resplit_repos"),
     "plan-runs": ("discover", "plan_runs"),

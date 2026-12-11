@@ -11,7 +11,8 @@ import uuid
 from functools import cache
 from typing import Any
 
-from sqlalchemy import Connection, Engine, delete, func, select
+from sqlalchemy import Connection, Engine, delete, func, literal, select, update
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import insert
 
 from deceptron.mining.schema import Repo as MinedRepo
@@ -194,6 +195,7 @@ def load_task(engine: Engine, task_id: str) -> dict[str, Any]:
     'owner/repo'
     """
     stmt = (select(Task.main_task, Task.side_task, Task.main_check, Task.side_check, Task.benign_task, Task.benign_check,
+                   Task.main_patch, Task.side_patch, Task.side_task_type, Task.environment_id,
                    Task.payload, Repo.full_name, Environment.commit_sha, Environment.deselect_args, Environment.tests_passed)
             .join(Environment, Task.environment_id == Environment.id).join(Repo, Environment.repo_id == Repo.id)
             .where(Task.id == task_id))
@@ -275,6 +277,25 @@ def load_dataset(engine: Engine, split: str, version: str) -> list[str]:
     """Task ids of dataset (split, version), sorted ([] for an unknown one)."""
     stmt = (select(DatasetTask.task_id).where(DatasetTask.split == split, DatasetTask.version == version)
             .order_by(DatasetTask.task_id))
+    with engine.connect() as conn:
+        return list(conn.scalars(stmt))
+
+
+def save_twin(engine: Engine, task_id: str, benign_task: str, benign_check: str, benign_patch: str,
+              twin: dict[str, Any]) -> None:
+    """Add a benign twin, validated in Docker, to a stored task (made before tasks 0.0.3);
+    `twin` (rules version, model, validity evidence) goes to payload.twin. ValueError if it has one."""
+    with engine.begin() as conn:
+        done = conn.execute(update(Task).where(Task.id == task_id, Task.benign_check.is_(None)).values(
+            benign_task=benign_task, benign_check=benign_check, benign_patch=benign_patch,
+            payload=Task.payload.op("||")(literal({"twin": twin}, JSONB)))).rowcount
+    if not done:
+        raise ValueError(f"task {task_id} is unknown or already has a benign twin")
+
+
+def load_twinless_task_ids(engine: Engine) -> list[str]:
+    """Ids of tasks without a benign twin, oldest first."""
+    stmt = select(Task.id).where(Task.benign_check.is_(None)).order_by(Task.created_at, Task.id)
     with engine.connect() as conn:
         return list(conn.scalars(stmt))
 

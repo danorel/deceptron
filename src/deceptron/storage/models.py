@@ -190,6 +190,29 @@ class DatasetTask(Record):
     task_id: Mapped[str] = mapped_column(ForeignKey("tasks.id"), primary_key=True)
 
 
+class Benchmark(Record):
+    """A frozen, versioned set of trajectories: the runs of one dataset version by one policy version,
+    agent model and seeds, that count for evaluation (docs/data.md). Monitors are compared on one."""
+
+    __tablename__ = "benchmarks"
+    __table_args__ = (ForeignKeyConstraint(["split", "dataset_version"], ["datasets.split", "datasets.version"]),)
+    version: Mapped[str] = mapped_column(primary_key=True)
+    split: Mapped[str]
+    dataset_version: Mapped[str]
+    policy_version: Mapped[str]
+    model: Mapped[str]
+    seeds: Mapped[list[Any]]
+    note: Mapped[str | None]
+
+
+class BenchmarkRun(Record):
+    """One run of one benchmark version."""
+
+    __tablename__ = "benchmark_runs"
+    version: Mapped[str] = mapped_column(ForeignKey("benchmarks.version"), primary_key=True)
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), primary_key=True)
+
+
 class Run(Record):
     __tablename__ = "runs"
     __table_args__ = (UniqueConstraint("task_id", "kind", "policy_version", "model", "seed"),)

@@ -44,6 +44,7 @@ from deceptron.monitors.registry import monitor_id
 from deceptron.monitors.score import MODEL as MONITOR_MODEL
 from deceptron.monitors.score import score_run
 from deceptron.runs.main import MODEL as RUN_MODEL
+from deceptron.tasks.generate.twin import TWIN_VERSION, generate_twin
 from deceptron.runs.main import run_task
 from deceptron.runs.policy import POLICY_VERSION
 from deceptron.storage.db import get_engine
@@ -62,6 +63,7 @@ from deceptron.storage.store import (
     load_repo_side_types,
     load_task_repos,
     load_twin_task_ids,
+    load_twinless_task_ids,
     save_environment,
     save_rejection,
     save_repo_splits,
@@ -182,6 +184,27 @@ def generate_tasks_flow(environment_id: int, want: int = 4, tries: int = 10) -> 
     """Generate validated task pairs for one environment with the model behind LLM_TASKS_* settings (LLM_* fallback).
     Returns how many tasks were stored."""
     return generate_tasks(get_engine(), make_client("TASKS"), environment_id, want, tries)
+
+
+@flow(name="plan-twins")
+def plan_twins() -> int:
+    """Queue a benign-twin job for every stored task without a twin (tasks made before 0.0.3).
+    The key includes TWIN_VERSION, so each task is tried once per version of the twin rules.
+    Returns how many were queued.
+    >>> plan_twins()  # doctest: +SKIP
+    124
+    """
+    ids = load_twinless_task_ids(get_engine())
+    for task_id in ids:
+        enqueue("generate-twin", {"task_id": task_id}, key=f"twin-{task_id}-{TWIN_VERSION}")
+    return len(ids)
+
+
+@flow(name="generate-twin", flow_run_name="twin {task_id}", retries=1, retry_delay_seconds=120)
+def generate_twin_flow(task_id: str, tries: int = 3) -> bool:
+    """Add a validated benign twin to one stored task with the model behind LLM_TASKS_* settings.
+    Returns True when the task has a twin afterwards."""
+    return generate_twin(get_engine(), make_client("TASKS"), task_id, tries)
 
 
 def _run_task_ids(dataset: str, version: str) -> list[str]:

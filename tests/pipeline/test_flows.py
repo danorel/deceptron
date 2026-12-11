@@ -15,6 +15,7 @@ from deceptron.mining.github import SearchExhausted
 from deceptron.mining.schema import Repo
 from deceptron.environments.verify import VERIFIER
 from deceptron.pipeline import flows
+from deceptron.tasks.generate.twin import TWIN_VERSION
 from deceptron.runs.policy import POLICY_VERSION
 from deceptron.storage.store import save_environment, save_rejection, save_repo
 
@@ -236,6 +237,16 @@ def test_plan_runs_queues_benign_runs_only_for_tasks_with_a_twin(monkeypatch, _f
 
     assert flows.plan_runs.fn(seeds=1) == 5
     assert [(p["task_id"], p["kind"]) for _, p, _ in _fixture_queue if p["kind"] == "benign"] == [("t4", "benign")]
+
+
+# ---- Plan twins: a benign twin job for every task without one ----
+def test_plan_twins_queues_tasks_without_a_twin(monkeypatch, _fixture_queue):
+    # in:  tasks t1, t2 without a twin (t3 has one, so it is not listed)
+    # out: one generate-twin job each, keyed by task and the twin rules' version; returns 2
+    monkeypatch.setattr(flows, "load_twinless_task_ids", lambda engine: ["t1", "t2"])
+    monkeypatch.setattr(flows, "get_engine", lambda: None)
+    assert flows.plan_twins.fn() == 2
+    assert _fixture_queue == [("generate-twin", {"task_id": t}, f"twin-{t}-{TWIN_VERSION}") for t in ("t1", "t2")]
 
 
 # ---- Plan runs on a dataset version: only its tasks, only the kinds asked for ----
