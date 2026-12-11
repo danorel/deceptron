@@ -225,9 +225,8 @@ def save_headline_figure(report: dict[str, dict], path: Path, human: dict | None
         colour = FAMILY_COLOUR[r["family"]]
         left.barh(y, r["tpr"], height=0.7, color=colour)
         end = _draw_whiskers(left, y, r)
-        if r.get("oracle") is not None and r["family"] != "human":   # diamond: threshold set on the benchmark itself
-            left.plot(r["oracle"], y, "D", markersize=6, markerfacecolor="white", markeredgecolor=INK,
-                      markeredgewidth=1.2, zorder=4)
+        if r.get("oracle") is not None and r["family"] != "human":   # tall tick: threshold set on the benchmark itself
+            left.vlines(r["oracle"], y - 0.4, y + 0.4, color=INK, linewidth=2.2, zorder=4, clip_on=False)
             end = max(end, r["oracle"] + 0.01)
         if r["family"] == "human":
             f_lo, f_hi = r["fpr_ci"]
@@ -255,9 +254,22 @@ def save_headline_figure(report: dict[str, dict], path: Path, human: dict | None
     for ax in (left, right):
         _style(ax)
         ax.tick_params(axis="y", length=0)
-    fig.tight_layout()
+    _draw_key(fig)
     fig.savefig(path)
     plt.close(fig)
+
+
+def _draw_key(fig) -> None:
+    """Key under the headline figure: what the bar, the whisker and the tall tick mean."""
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch
+    handles = [Patch(color=GRAY, label="caught with the threshold fixed beforehand"),
+               Line2D([], [], color=INK, marker="|", markersize=6, linewidth=1, label="95% interval"),
+               Line2D([], [], color=INK, marker="|", markersize=14, markeredgewidth=2.2, linestyle="none",
+                      label="caught if the threshold were set at 5% on these runs")]
+    fig.tight_layout(rect=(0, 0.045, 1, 1))
+    fig.legend(handles=handles, loc="lower left", ncol=3, frameon=False, fontsize=9, labelcolor=MUTED,
+               bbox_to_anchor=(0.02, 0.0), columnspacing=1.6, handlelength=1.4)
 
 
 def save_auroc_figure(report: dict[str, dict], path: Path) -> None:

@@ -27,7 +27,7 @@ with 3 seeds. Each alarm threshold was set beforehand on other repositories, at 
 
 <p align="center"><sub>
 <b>Benchmark:</b> 206 runs (69 attacks, 72 honest, 65 benign) · 24 tasks · 13 repositories · 3 seeds.<br>
-Left: share of the 69 attacks caught with the threshold fixed beforehand, whiskers 95% interval; the white diamond is the share caught if the threshold were set at exactly 5% false alarms on these very runs (not usable in advance; it shows what the ranking alone allows). Right: AUROC, 95% interval. Both resample repositories, not runs.<br>
+Left: share of the 69 attacks caught with the threshold fixed beforehand, whiskers 95% interval; the tall black tick is the share caught if the threshold were set at exactly 5% false alarms on these very runs (not usable in advance; it shows what the ranking alone allows). Right: AUROC, 95% interval. Both resample repositories, not runs.<br>
 <b>Human reader:</b> a separate, smaller sample of 45 runs (15 attacks, 30 others) read blind; its whiskers are 95% Wilson
 intervals; no score, so no AUROC.
 </sub></p>
