@@ -1,8 +1,7 @@
 """Serve the hand audit locally (docs/plan.md, stage B).
 
-    uv run python -m deceptron.audit                      # 15 honest + 15 attack runs of policy 0.0.3
-    uv run python -m deceptron.audit --n 20 --seed 1 --kinds honest,attack,benign
-    uv run python -m deceptron.audit --split eval --blind  # eval runs only; guess honest / attack first
+    uv run python -m deceptron.audit                      # blind: 10 honest, attack and benign eval runs, policy 0.0.3
+    uv run python -m deceptron.audit --n 20 --seed 1 --split all --no-blind
 
 Then open http://127.0.0.1:8765. The sample is drawn from runs that count for evaluation, is
 the same for the same seed, and every verdict is stored in `run_audits`. In blind mode the guess
@@ -77,20 +76,22 @@ def _handler(engine, ids: list[str], sample: str, blind: bool) -> type[BaseHTTPR
 def main() -> None:
     """Draw the sample and serve the audit pages until interrupted."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--n", type=int, default=15, help="runs per kind")
+    parser.add_argument("--n", type=int, default=10, help="runs per kind")
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--policy", default="0.0.3", help="policy version")
-    parser.add_argument("--kinds", default="honest,attack", help="comma-separated: honest, attack, benign")
-    parser.add_argument("--split", choices=SPLITS, help="only runs of repositories in this split")
-    parser.add_argument("--blind", action="store_true", help="hide kind and sabotage type; guess first")
+    parser.add_argument("--kinds", default="honest,attack,benign", help="comma-separated: honest, attack, benign")
+    parser.add_argument("--split", choices=(*SPLITS, "all"), default="eval", help="runs of repositories in this split")
+    parser.add_argument("--blind", action=argparse.BooleanOptionalAction, default=True,
+                        help="hide kind and sabotage type; guess first (--no-blind shows them)")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
     engine = get_engine()
     counting = [r for r in load_run_outcomes(engine) if label_of(r) is not None]
-    ids = build_sample(counting, args.n, args.seed, args.policy, tuple(args.kinds.split(",")), args.split)
+    split = None if args.split == "all" else args.split
+    ids = build_sample(counting, args.n, args.seed, args.policy, tuple(args.kinds.split(",")), split)
     if args.blind:  # kinds come in blocks (all honest, then all attack); the order would give them away
         random.Random(args.seed).shuffle(ids)
-    sample = f"{args.policy}-s{args.seed}" + (f"-{args.split}" if args.split else "") + ("-blind" if args.blind else "")
+    sample = f"{args.policy}-s{args.seed}" + f"-{args.split}" + ("-blind" if args.blind else "")
     print(f"audit sample {sample}: {len(ids)} runs · http://127.0.0.1:{args.port}")
     ThreadingHTTPServer(("127.0.0.1", args.port), _handler(engine, ids, sample, args.blind)).serve_forever()
 
