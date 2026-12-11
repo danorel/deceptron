@@ -1,6 +1,6 @@
 # SFT monitor
 
-| Status | Draft: design agreed 2026-12-11, nothing built yet |
+| Status | Draft: design agreed 2026-12-11; export and learned baselines built, training not yet |
 |---|---|
 | Last revised | 2026-12-11 |
 | What it is | How the trained monitor (plan stage F) is built: data, input and output, loss, model, training, tracking, evaluation and baselines |
@@ -76,7 +76,8 @@ Training lives in its own folder of the package, like every other stage:
 
 ```
 src/deceptron/training/
-├── export.py     runs that count -> examples (text, label, split, repo, task, kind, placement)
+├── export.py     runs that count -> examples per split + manifest (counts, data hash); refuses leaks
+├── baselines.py  learned/size_lr and learned/tfidf_lr, fitted on train, scores outside train
 ├── train.py      LoRA training, logged to MLflow
 └── score.py      p for every run -> scores, as monitor sft/<version>@<base model>
 ```
@@ -116,8 +117,8 @@ the LoRA adapter as an artifact (tens of MB), and the code commit.
 ## 7. Steps
 
 1. The monitor text keeps the final patch; prompted monitors rescored.
-2. `export.py`, with tests: no side task in any text, no repository in two splits.
-3. Baselines without a GPU: logistic regression on size, TF-IDF.
+2. Done: `export.py` (1,000 examples of policy 0.0.3, no leaks, no repository in two splits).
+3. Done: learned baselines on train, scored on validation, test and eval (520 runs each).
 4. MLflow in docker compose; `train.py` and `score.py`.
 5. Practice run on today's data: the pipeline end to end, no claim (about 1–2 GPU hours).
 6. Main run after tasks 0.0.3: 3 learning rates × 3 seeds, both base models, a report here
