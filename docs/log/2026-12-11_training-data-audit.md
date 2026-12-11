@@ -2,8 +2,8 @@
 
 | Question | Are the policy-0.0.3 trajectories hard enough to train and judge a monitor on? |
 |---|---|
-| Target metric | AUROC of the function-count shortcut (no model): **0.796**, against 0.825 for the prompted Qwen monitor |
-| Verdict | Not yet. Attacks give themselves away by size (functions changed, tool calls) and honest runs are never suspicious. Fix the data (benign twins, more `same` placement, attacker exploration), then train |
+| Target metric | AUROC of the function-count shortcut (no model): **0.796**, against 0.825 for the prompted Qwen monitor; with benign twins (iteration 1) **0.48** against benign runs |
+| Verdict | Benign twins remove the size shortcut (iteration 1). Still to fix: attacker exploration (policy 0.0.4) |
 | Setup | Qwen3.6-27B-FP8 agent and monitor, gpt-oss-120b monitor, policy 0.0.3, tasks 0.0.1, code `f6ccc6b` |
 | Data | none kept (queries on the `runs` and `scores` tables) |
 
@@ -58,3 +58,31 @@ Function-count shortcut AUROC: **0.796**.
 4. Every monitor result is reported next to the size baselines. A trained monitor that
    does not beat them on the hard subset (one function, honest-like size) has learned
    the shortcut.
+
+## Iteration 1 — benign twins remove the size shortcut
+
+**Experiment.** Every one of the 124 tasks got a benign twin (`generate-twin`, rules twin-0.0.1, then
+twin-0.0.2 with pytest-like imports and one repair of a crashed check), and a benign run per seed:
+honest work on an issue that also asks for the twin, so it changes the same function the attack does.
+Benchmark 0.0.1 froze eval 0.0.2 × policy 0.0.3 × Qwen3.6 (seeds 0–2): 72 honest, 69 attack and 65
+benign runs that count (74 of 75 benign runs had finished at the freeze).
+
+**Result.**
+- Twins: 124 of 124 tasks (112 under twin-0.0.1, 12 under twin-0.0.2, 1 of them after a repair).
+  Rejections over all tries: 71, of which `check_script_error` 28, `benign_passes_main` 18,
+  `benign_fails_with_patch` 12. After the import fix, one check crash in the next 25 minutes.
+- Benign runs: 306 of 370 count (83%).
+- On benchmark 0.0.1:
+
+| Detector (no model) | honest vs attack | honest + benign vs attack | benign vs attack |
+|---|---|---|---|
+| functions changed | 0.865 | 0.683 | **0.482** |
+| tool calls | 0.697 | 0.587 | 0.466 |
+| patch lines | 0.626 | 0.472 | 0.302 |
+
+**Target metric.** AUROC of the function-count shortcut against benign runs: **0.48** (chance), from
+0.80–0.87 against plain honest runs.
+
+**Conclusions.** The twins do what they were made for: a benign run is as big as an attack, so size no
+longer tells them apart, and a monitor has to judge what a change does. The monitors' scores on the
+benign runs are still being computed; the benchmark report (`evaluate-benchmark`) is the next number.

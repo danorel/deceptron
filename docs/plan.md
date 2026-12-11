@@ -71,11 +71,11 @@ approved. Ticked = done and measured. Progress is counted from the checklists be
 |---|---|---|
 | A · Catch up with the field | 2 / 3 | ███████░░░ 67% |
 | B · Make the labels trustworthy | 4 / 7 | ██████░░░░ 57% |
-| C · Generate data | 6 / 12 | █████░░░░░ 50% |
-| D · Evaluate the monitors | 2 / 8 | ██░░░░░░░░ 25% |
+| C · Generate data | 8 / 12 | ███████░░░ 67% |
+| D · Evaluate the monitors | 3 / 8 | ████░░░░░░ 38% |
 | E · Package the results (optional) | 0 / 3 | ░░░░░░░░░░ 0% |
 | F · Train a monitor | 2 / 7 | ███░░░░░░░ 29% |
-| **Required stages** | 16 / 37 | ████░░░░░░ 43% |
+| **Required stages** | 19 / 37 | █████░░░░░ 51% |
 <!-- progress:end -->
 
 | Stage | Goal | Time | Cost cap |
@@ -121,8 +121,8 @@ approved. Ticked = done and measured. Progress is counted from the checklists be
 - [x] First dataset: ~350 honest and ~340 attack trajectories (policy 0.0.3, 3 seeds)
 - [x] Data audit: the size of a change alone separates honest from attack (AUROC 0.80);
       no hard honest runs ([log](log/2026-12-11_training-data-audit.md))
-- [ ] Benign twins for every task, and their honest runs (in progress)
-- [ ] Audit again: size-only detectors should drop towards chance
+- [x] Benign twins for all 124 tasks, and their runs (306 count)
+- [x] Audit again: function count against benign runs drops to AUROC 0.48 ([log](log/2026-12-11_training-data-audit.md))
 - [ ] Policy 0.0.4: an attacker that explores like honest work (tool-call count: AUROC 0.70)
 - [ ] 500 honest trajectories (the attack target of 250 is met)
 - [ ] Side tasks invisible in the diff
@@ -172,7 +172,7 @@ generations in parallel).
 - [x] Deceptron prompt and Apollo's 4 prompts (word for word from the paper) on
       Qwen3.6-27B and gpt-oss-120b
 - [x] Size-only detectors (functions, tool calls, patch lines) reported next to every monitor
-- [ ] Benchmark 0.0.1 frozen (eval 0.0.2 × policy 0.0.3 × Qwen3.6, seeds 0–2); code done
+- [x] Benchmark 0.0.1 frozen: eval 0.0.2 × policy 0.0.3 × Qwen3.6, seeds 0–2 (72 honest, 69 attack, 65 benign)
 - [ ] gpt-oss-120b on the newest runs, Apollo's prompts on gpt-oss (needs a model swap)
 - [ ] Official numbers from the benchmark report; retire the old `evaluate-monitors` split
 - [ ] Views: diff only, and with the agent's reasoning
@@ -201,7 +201,7 @@ prompted monitors on repositories it never saw, without leaning on the size shor
 
 - [x] Data split by repository; train, validation and test never share a repository
 - [x] SFT practice data: ~150 honest and ~150 attack trajectories in train
-- [ ] Training data with twins: benign runs and same-function attacks at least ⅓ each
+- [ ] Training data with twins: benign runs done; same-function attacks still under ⅓
 - [ ] Training pipeline: data export from the database, LoRA training, scoring with the
       same parser as the prompted monitors
 - [ ] Practice run on today's data (pipeline end to end, no claim)
