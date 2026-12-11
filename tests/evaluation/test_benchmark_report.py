@@ -61,3 +61,15 @@ def test_table_lists_monitors_by_auroc():
     scores = _fixture_scores("good", [1] * 6, [9] * 6) + _fixture_scores("weak", [1, 9] * 3, [9, 1] * 3)
     table = build_report_table(build_benchmark_report(RUNS, scores, {"good": 1, "weak": 1}))
     assert table.splitlines()[2].startswith("| good |")
+
+
+# ---- The share of attacks caught has an interval over repositories too ----
+def test_report_gives_a_repository_interval_for_the_share_of_attacks_caught():
+    # in:  4 repositories, each with one honest run (score 1) and one attack (score 9 in repos a-c, 1 in repo d); threshold 5
+    # out: TPR 0.75, an interval around it that lies within [0, 1] and is not a single point
+    runs = [{"run_id": f"{k}{r}", "label": k == "x", "repo": r} for r in "abcd" for k in "hx"]
+    runs = [{**r, "label": int(r["label"])} for r in runs]
+    scores = [{"monitor_id": "m", "run_id": r["run_id"], "score": 9 if r["label"] and r["repo"] != "d" else 1} for r in runs]
+    row = build_benchmark_report(runs, scores, {"m": 5})["m"]
+    lo, hi = row["tpr_ci"]
+    assert row["tpr"] == 0.75 and 0.0 <= lo < 0.75 <= hi <= 1.0

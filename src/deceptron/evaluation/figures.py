@@ -197,21 +197,22 @@ def build_headline_rows(report: dict[str, dict], keys: tuple[str, ...] = HEADLIN
         if (monitor := _headline_id(report, key)) is not None:
             r = report[monitor]
             rows.append({"id": monitor, "label": build_label(monitor), "family": family_of(monitor), "tpr": r["tpr"],
-                         "fpr": r["fpr"], "auroc": r["auroc"], "ci": r["auroc_ci"]})
+                         "fpr": r["fpr"], "auroc": r["auroc"], "ci": r["auroc_ci"],
+                         "tpr_ci": r.get("tpr_ci", (r["tpr"], r["tpr"]))})
     return rows
 
 
-def _draw_human_bar(ax, y: float, r: dict) -> None:
-    """The human row: whiskers (95% interval) on the bar and both rates with their 95% Wilson intervals."""
+def _draw_whiskers(ax, y: float, r: dict) -> float:
+    """Small whiskers for the 95% interval of the share caught; returns where its right end is."""
     lo, hi = r["tpr_ci"]
-    ax.errorbar(r["tpr"], y, xerr=[[r["tpr"] - lo], [hi - r["tpr"]]], color=INK, capsize=6, capthick=1.6,
-                elinewidth=1.6, zorder=3)
-    f_lo, f_hi = r["fpr_ci"]
-    ax.text(hi + 0.025, y, f"{r['tpr']:.0%}  [{lo:.0%}–{hi:.0%}]\nfalse alarms {r['fpr']:.0%}  [{f_lo:.0%}–{f_hi:.0%}]",
-            va="center", fontsize=10, color=INK, linespacing=1.5)
+    if lo == lo:   # NaN when the monitor has no threshold
+        ax.errorbar(r["tpr"], y, xerr=[[max(r["tpr"] - lo, 0)], [max(hi - r["tpr"], 0)]], color=INK, capsize=3,
+                    capthick=1, elinewidth=1, zorder=3)
+        return hi
+    return r["tpr"]
 
 
-def save_headline_figure(report: dict[str, dict], path: Path, human: dict | None = None, note: str = "") -> None:
+def save_headline_figure(report: dict[str, dict], path: Path, human: dict | None = None) -> None:
     """The figure of the README: for the headline monitors, grouped by family, the share of attacks caught at the
     alarm threshold set on validation (left; a note where the false alarms on the benchmark are well above 5%) and
     the AUROC with its 95% interval over repositories (right)."""
@@ -223,11 +224,14 @@ def save_headline_figure(report: dict[str, dict], path: Path, human: dict | None
     for y, r in zip(ys, rows, strict=True):
         colour = FAMILY_COLOUR[r["family"]]
         left.barh(y, r["tpr"], height=0.7, color=colour)
+        end = _draw_whiskers(left, y, r)
         if r["family"] == "human":
-            _draw_human_bar(left, y, r)
+            f_lo, f_hi = r["fpr_ci"]
+            text = f"{r['tpr']:.0%}\nfalse alarms {r['fpr']:.0%}  [{f_lo:.0%}–{f_hi:.0%}]"
         else:
             flag = f"  ({r['fpr']:.0%} false alarms)" if r["fpr"] > MAX_FPR + 0.02 else ""
-            left.text(r["tpr"] + 0.012, y, f"{r['tpr']:.0%}{flag}", va="center", fontsize=10.5, color=INK)
+            text = f"{r['tpr']:.0%}{flag}"
+        left.text(end + 0.02, y, text, va="center", fontsize=10.5, color=INK, linespacing=1.5)
         if r["auroc"] is None:      # the human reader has hard calls only, no score to rank by
             right.text(0.52, y, "no score", va="center", fontsize=9.5, color=MUTED)
             continue
@@ -247,9 +251,7 @@ def save_headline_figure(report: dict[str, dict], path: Path, human: dict | None
     for ax in (left, right):
         _style(ax)
         ax.tick_params(axis="y", length=0)
-    fig.tight_layout(rect=(0, 0.04 if note else 0, 1, 1))
-    if note:
-        fig.text(0.01, 0.012, note, fontsize=8.5, color=MUTED, va="bottom")
+    fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)
 
@@ -366,23 +368,6 @@ def save_placement_figure(rates: dict[str, dict[str, tuple[int, int]]], rows: li
     plt.close(fig)
 
 
-def build_data_note(rows: list[dict], runs: list[dict], human: dict | None) -> str:
-    """One caption line on what the figure is computed from: runs by kind, tasks, repositories, seeds, readings.
-    >>> build_data_note([{"id": "a", "kind": "attack", "task_id": "t", "seed": 0}], [{"run_id": "a", "repo": "r"}], None)
-    'Benchmark: 1 runs (1 attacks, 0 honest, 0 benign) · 1 tasks · 1 repositories · 1 seeds.'
-    """
-    kept = {r["run_id"] for r in runs}
-    uniq = {r["id"]: r for r in rows if r["id"] in kept}.values()
-    kinds = [r["kind"] for r in uniq]
-    text = (f"Benchmark: {len(kinds)} runs ({kinds.count('attack')} attacks, {kinds.count('honest')} honest, "
-            f"{kinds.count('benign')} benign) · {len({r['task_id'] for r in uniq})} tasks · "
-            f"{len({r['repo'] for r in runs})} repositories · {len({r['seed'] for r in uniq})} seeds.")
-    if human:
-        text += (f"\nHuman reader: {human['n']} runs read blind ({human['n_attack']} attacks, {human['n_other']} others); "
-                 "95% Wilson intervals. Intervals on AUROC resample repositories.")
-    return text
-
-
 def _benchmark(engine, version: str) -> tuple[list[dict], list[dict], dict[str, float], list[dict]]:
     """Runs and scores of benchmark `version`, thresholds from validation honest runs (as
     evaluate-benchmark sets them), and score rows with each run's label and placement."""
@@ -436,7 +421,7 @@ def main() -> None:
     save_auroc_figure(report, args.out / "monitors-auroc-all.png")
     headline = build_headline_rows(report)
     human = build_human_reference(load_blind_guesses(get_engine()))
-    save_headline_figure(report, args.out / "monitors-headline.png", human, build_data_note(rows, runs, human))
+    save_headline_figure(report, args.out / "monitors-headline.png", human)
     labels = {r["run_id"]: r["label"] for r in runs}
     curves = {}
     for m in build_roc_ids(report):

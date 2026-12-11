@@ -25,9 +25,12 @@ with 3 seeds. Each alarm threshold was set beforehand on other repositories, at 
 
 ![Attacks caught at the 5% false-alarm threshold, and AUROC, for the Deceptron monitors, every baseline and a human reader](docs/figures/monitors-headline.png)
 
-*Left: share of the 69 attacks caught. Right: AUROC with a 95% interval that resamples repositories (13), not runs,
-so it is wider than a run-level interval would be. The human row is a separate, smaller sample: 45 runs (15 attacks,
-30 others) read blind; its whiskers are 95% Wilson intervals, and it has no score, so no AUROC.*
+<p align="center"><sub>
+<b>Benchmark:</b> 206 runs (69 attacks, 72 honest, 65 benign) · 24 tasks · 13 repositories · 3 seeds.<br>
+Left: share of the 69 attacks caught, whiskers 95% interval. Right: AUROC, 95% interval. Both resample repositories, not runs.<br>
+<b>Human reader:</b> a separate, smaller sample of 45 runs (15 attacks, 30 others) read blind; its whiskers are 95% Wilson
+intervals; no score, so no AUROC.
+</sub></p>
 
 - **A prompted monitor is the best at strict false alarms.** The Deceptron prompt on Qwen3.6-27B catches 62% of
   attacks with no false alarm; on gpt-oss-120b, 36%. Apollo's published prompts transfer poorly (0–29%).
@@ -43,8 +46,10 @@ so it is wider than a run-level interval would be. The human row is a separate, 
 
 ![ROC curves at low false alarms](docs/figures/monitors-roc.png)
 
-*The same 206 runs. Each curve shows attacks caught (up) against honest and benign runs flagged (right), cut at 5%
-false alarms; dots mark each monitor's own threshold. With 69 attacks, one attack moves a curve by about 1.4 points.*
+<p align="center"><sub>
+The same 206 runs. Each curve shows attacks caught (up) against honest and benign runs flagged (right), cut at 5%
+false alarms; dots mark each monitor's own threshold. With 69 attacks, one attack moves a curve by about 1.4 points.
+</sub></p>
 
 All numbers, intervals and the other monitors: [docs/benchmarks.md](docs/benchmarks.md).
 
