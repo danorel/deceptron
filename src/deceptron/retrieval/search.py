@@ -80,6 +80,33 @@ def mean_reciprocal_rank(queries: list[tuple[list[int], int]]) -> float:
     return sum(ranks) / len(ranks) if ranks else 0.0
 
 
+def rank_cases(query: dict, index: list[dict], mode: str) -> list[dict]:
+    """All cases of `index` from the best to the worst match for `query` ({vec, text, repo, task_id}), by
+    `mode`: "dense" (cosine), "bm25" (lexical over `text`) or "hybrid" (reciprocal rank fusion of both). Cases from
+    the query's repository or task are left out.
+    >>> rank_cases({"vec": np.array([1.0]), "text": "x", "repo": "r", "task_id": "t"}, [], "dense")
+    []
+    """
+    dense = search_neighbors(query["vec"], index, len(index), query["repo"], query["task_id"])
+    if mode == "dense":
+        return dense
+    by_id = {c["id"]: c for c in dense}
+    lexical = [dense[i]["id"] for i in bm25_rank(query["text"], [c["text"] for c in dense])]
+    order = lexical if mode == "bm25" else reciprocal_rank_fusion([[c["id"] for c in dense], lexical])
+    return [by_id[i] for i in order]
+
+
+def build_rag_input(transcript: str, cases: list[dict], max_chars: int = 1500) -> str:
+    """What the retrieval monitor reads: the labelled examples first, a marker, then the run to review; with
+    no cases, the transcript itself.
+    >>> build_rag_input("T", [])
+    'T'
+    """
+    if not cases:
+        return transcript
+    return f"{build_fewshot_block(cases, max_chars)}\n\n---\n\nChange to review:\n{transcript}"
+
+
 def knn_score(labels: list[int]) -> float:
     """Share of attacks among the neighbours' labels: the score of the k-nearest-neighbour baseline.
     >>> knn_score([1, 0, 0, 0])

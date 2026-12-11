@@ -2,7 +2,7 @@
 
 | Question | When a run's "issue + patch" is embedded, are its nearest train neighbours (other repositories) labelled like it, and does an embedding classifier detect attacks? |
 |---|---|
-| Target metric | precision at 4 of the retrieved label against the random level (0.56): dense **0.51** (Qwen3-Embedding), BM25 **0.60**, hybrid **0.62** |
+| Target metric | precision at 4 of the retrieved label against the random level (0.56): dense **0.51** (Qwen3-Embedding), BM25 **0.60**, hybrid **0.61** |
 | Verdict | Dense embeddings find topically similar code, not similar sabotage; lexical search is a little better; few-shot with these neighbours is unlikely to help much. Test it, then try embeddings fine-tuned on sabotage type. |
 | Setup | Qwen3-Embedding-0.6B @ 97b0c614 and bge-small-en-v1.5 @ 5c38ec7c, fp16 on the GPU machine; policy 0.0.3 runs, issue + final patch view; train as the index, validation as queries; code commit 9088c76+ |
 | Data | none kept beyond the export folders (`deceptron.training.export --view diff`) |
@@ -22,7 +22,7 @@ alarm threshold from validation honest runs.
 |---|---|---|---|
 | Qwen3-Embedding dense | 0.51 | 0.56 | 0.66 |
 | BM25 | 0.60 | 0.56 | 0.69 |
-| hybrid (RRF) | 0.62 | 0.56 | 0.72 |
+| hybrid (RRF) | 0.61 | 0.56 | 0.73 |
 | bge-small dense | 0.56 | 0.56 | 0.66 |
 
 | Embedding baseline (benchmark 0.0.1) | TPR at validation threshold | AUROC |

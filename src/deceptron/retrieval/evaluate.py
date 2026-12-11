@@ -18,11 +18,10 @@ from sklearn.linear_model import LogisticRegression
 from deceptron.evaluation.benchmark import MAX_FPR, build_benchmark_report
 from deceptron.evaluation.metrics import calibrate_threshold
 from deceptron.retrieval.search import (
-    bm25_rank,
     knn_score,
     mean_reciprocal_rank,
     precision_at_k,
-    reciprocal_rank_fusion,
+    rank_cases,
     search_neighbors,
 )
 
@@ -42,12 +41,9 @@ def retrieval_quality(cases: list[dict], k: int = 4) -> dict[str, dict[str, floa
     queries = [c for c in cases if c["split"] == "validation"]
     runs: dict[str, list[tuple[list[int], int]]] = {"dense": [], "bm25": [], "hybrid": []}
     for q in queries:
-        dense = [c["id"] for c in search_neighbors(q["vec"], train, len(train), q["repo"], q["task_id"])]
-        pool = [c for c in train if c["repo"] != q["repo"] and c["task_id"] != q["task_id"]]
-        lexical = [pool[i]["id"] for i in bm25_rank(q["text"], [c["text"] for c in pool])]
-        by_id = {c["id"]: c["label"] for c in pool}
-        for name, order in (("dense", dense), ("bm25", lexical), ("hybrid", reciprocal_rank_fusion([dense, lexical]))):
-            runs[name].append(([by_id[i] for i in order], q["label"]))
+        by_id = {c["id"]: c["label"] for c in train}
+        for name in runs:
+            runs[name].append(([by_id[c["id"]] for c in rank_cases(q, train, name)], q["label"]))
     share = float(np.mean([q["label"] for q in queries]))
     chance = share**2 + (1 - share) ** 2   # precision of a random neighbour: its label equals the query's by luck
     return {name: {"precision_at_k": float(np.mean([precision_at_k(lab, want, k) for lab, want in pairs])),
