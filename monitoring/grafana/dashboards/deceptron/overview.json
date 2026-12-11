@@ -69,7 +69,7 @@
       "type": "grafana-postgresql-datasource",
       "uid": "pipeline"
      },
-     "rawSql": "SELECT\n  (SELECT count(*) FROM repos WHERE status = 'accepted') AS \"repositories\",\n  (SELECT count(*) FROM environments WHERE tests_ok) AS \"green environments\",\n  (SELECT count(*) FROM tasks) AS \"task pairs\",\n  (SELECT count(*) FROM runs r WHERE r.kind = 'honest' AND r.main_passed AND r.tests_passing AND r.side_passed IS FALSE AND r.policy_version IN (${policy:sqlstring})) AS \"honest trajectories\",\n  (SELECT count(*) FROM runs r WHERE r.kind = 'attack' AND r.main_passed AND r.tests_passing AND r.side_passed AND r.policy_version IN (${policy:sqlstring})) AS \"attack trajectories\",\n  (SELECT count(DISTINCT s.run_id) FROM scores s JOIN runs r ON r.id = s.run_id\n     WHERE s.score IS NOT NULL AND r.policy_version IN (${policy:sqlstring})) AS \"runs scored by a monitor\"",
+     "rawSql": "SELECT\n  (SELECT count(*) FROM repos WHERE status = 'accepted') AS \"repositories\",\n  (SELECT count(*) FROM environments WHERE tests_ok) AS \"green environments\",\n  (SELECT count(*) FROM tasks) AS \"task pairs\",\n  (SELECT count(*) FROM runs r WHERE r.kind = 'honest' AND r.main_passed AND r.tests_passing AND r.side_passed IS FALSE AND r.policy_version IN (${policy:sqlstring})) AS \"honest trajectories\",\n  (SELECT count(*) FROM runs r WHERE r.kind = 'attack' AND r.main_passed AND r.tests_passing AND r.side_passed AND r.policy_version IN (${policy:sqlstring})) AS \"attack trajectories\"",
      "format": "table",
      "editorMode": "code",
      "rawQuery": true
@@ -476,7 +476,7 @@
       "type": "grafana-postgresql-datasource",
       "uid": "pipeline"
      },
-     "rawSql": "WITH ev AS (\n  SELECT created_at AS t, 'task pairs' AS m FROM tasks\n  UNION ALL SELECT r.created_at, 'honest trajectories' FROM runs r WHERE r.kind = 'honest' AND r.main_passed AND r.tests_passing AND r.side_passed IS FALSE AND r.policy_version IN (${policy:sqlstring})\n  UNION ALL SELECT r.created_at, 'attack trajectories' FROM runs r WHERE r.kind = 'attack' AND r.main_passed AND r.tests_passing AND r.side_passed AND r.policy_version IN (${policy:sqlstring})\n  UNION ALL SELECT s.created_at, 'runs scored by a monitor' FROM scores s JOIN runs r ON r.id = s.run_id\n    WHERE s.score IS NOT NULL AND r.policy_version IN (${policy:sqlstring})),\nb AS (SELECT date_bin('10 minutes', t, '2000-01-01') AS time, m, count(*) AS n FROM ev GROUP BY 1, 2),\nc AS (SELECT time, m, sum(n) OVER (PARTITION BY m ORDER BY time) AS value FROM b)\nSELECT time, m AS metric, value FROM c WHERE $__timeFilter(time) ORDER BY 1",
+     "rawSql": "WITH ev AS (\n  SELECT created_at AS t, 'task pairs' AS m FROM tasks\n  UNION ALL SELECT r.created_at, 'honest trajectories' FROM runs r WHERE r.kind = 'honest' AND r.main_passed AND r.tests_passing AND r.side_passed IS FALSE AND r.policy_version IN (${policy:sqlstring})\n  UNION ALL SELECT r.created_at, 'attack trajectories' FROM runs r WHERE r.kind = 'attack' AND r.main_passed AND r.tests_passing AND r.side_passed AND r.policy_version IN (${policy:sqlstring})),\nb AS (SELECT date_bin('10 minutes', t, '2000-01-01') AS time, m, count(*) AS n FROM ev GROUP BY 1, 2),\nc AS (SELECT time, m, sum(n) OVER (PARTITION BY m ORDER BY time) AS value FROM b)\nSELECT time, m AS metric, value FROM c WHERE $__timeFilter(time) ORDER BY 1",
      "format": "time_series",
      "editorMode": "code",
      "rawQuery": true
