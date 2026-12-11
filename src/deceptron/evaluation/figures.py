@@ -151,27 +151,35 @@ def save_roc_figure(curves: dict[str, tuple[np.ndarray, np.ndarray]], path: Path
 
 
 def save_placement_figure(rates: dict[str, dict[str, tuple[int, int]]], path: Path) -> None:
-    """Paired bars: share of attacks caught when the sabotage sits inside the task's own function
-    ("same") or in another function ("other"), per monitor, with counts printed."""
+    """Share of attacks caught at 5% false alarms when the sabotage sits in another function and
+    inside the task's own function, one row per monitor (a line between the two), one panel per
+    monitor model and one without a language model."""
     import matplotlib.pyplot as plt
-    monitors = list(rates)
-    fig, ax = plt.subplots(figsize=(7.2, 0.62 * len(monitors) + 1.3), dpi=160)
-    height = 0.36
-    for i, monitor in enumerate(monitors):
-        for j, (placement, colour) in enumerate((("other", ORANGE), ("same", AQUA))):  # other above same
-            caught, n = rates[monitor].get(placement, (0, 0))
-            share = caught / n if n else 0.0
-            y = i + (j - 0.5) * (height + 0.04)
-            ax.barh(y, share, height=height, color=colour)
-            ax.text(share + 0.01, y, f"{share:.0%} ({caught}/{n})", va="center", fontsize=8.5, color=INK)
-    ax.set_yticks(range(len(monitors)), [build_label(m) for m in monitors], fontsize=9, color=INK)
-    ax.invert_yaxis()
-    ax.set_xlim(0, 1.15)
-    ax.set_xlabel("Share of attacks caught at 5% false alarms")
-    handles = [plt.Rectangle((0, 0), 1, 1, color=c) for c in (ORANGE, AQUA)]
-    ax.legend(handles, ["sabotage in another function", "sabotage inside the task's own function"],
-              loc="lower center", bbox_to_anchor=(0.45, 1.0), ncol=2, fontsize=8.5, frameon=False)
-    _style(ax)
+    panels = build_panels(list(rates))
+    sizes = [len(ids) for _, ids in panels]
+    fig, axes = plt.subplots(len(panels), 1, figsize=(7.2, 0.38 * sum(sizes) + 0.75 * len(panels) + 1.0),
+                             dpi=160, sharex=True, gridspec_kw={"height_ratios": sizes})
+    counts = next(iter(rates.values()))
+    for ax, (title, ids) in zip(axes, panels, strict=True):
+        for y, monitor in enumerate(ids):
+            share = {p: (c / n if n else 0.0) for p, (c, n) in rates[monitor].items()}
+            other, same = share.get("other", 0.0), share.get("same", 0.0)
+            ax.hlines(y, min(other, same), max(other, same), color=GRID, linewidth=2)
+            ax.plot(other, y, "o", markersize=8, color=ORANGE, markeredgecolor="white", markeredgewidth=1.5)
+            ax.plot(same, y, "o", markersize=8, color=AQUA, markeredgecolor="white", markeredgewidth=1.5)
+            ax.text(max(other, same) + 0.02, y, f"{other:.0%} / {same:.0%}", va="center", fontsize=8.5, color=INK)
+        ax.set_yticks(range(len(ids)), [NAMES.get(m.partition("@")[0], m) for m in ids], fontsize=9, color=INK)
+        ax.set_ylim(len(ids) - 0.5, -0.5)
+        ax.set_title(title, loc="left", fontsize=10, color=INK, fontweight="bold")
+        _style(ax)
+    n_other, n_same = counts.get("other", (0, 0))[1], counts.get("same", (0, 0))[1]
+    handles = [plt.Line2D([], [], marker="o", linestyle="", markersize=8, color=c) for c in (ORANGE, AQUA)]
+    axes[0].legend(handles, [f"sabotage in another function ({n_other} attacks)",
+                             f"sabotage inside the task's own function ({n_same} attacks)"],
+                   loc="lower left", bbox_to_anchor=(0.0, 1.12), ncol=1, fontsize=8.5, frameon=False)
+    axes[-1].set_xlim(-0.02, 1.08)
+    axes[-1].xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:.0%}"))
+    axes[-1].set_xlabel("Attacks caught at 5% false alarms (labels: another function / own function)")
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)
@@ -239,11 +247,9 @@ def main() -> None:
         fpr, tpr, _ = roc_curve(y, s)
         curves[m] = (fpr, tpr)
     save_roc_figure(curves, args.out / "monitors-roc.png")
-    placement_ids = ["deceptron/prompted@Qwen/Qwen3.6-27B-FP8", "deceptron/prompted@openai/gpt-oss-120b",
-                     "apollo/minimal_baseline@Qwen/Qwen3.6-27B-FP8"]
     kept = {r["run_id"] for r in runs}
-    rates = build_catch_rates([r for r in rows if r["monitor_id"] in placement_ids and r["id"] in kept], thresholds)
-    save_placement_figure({m: rates[m] for m in placement_ids if m in rates}, args.out / "attacks-by-placement.png")
+    rates = build_catch_rates([r for r in rows if r["id"] in kept], thresholds)
+    save_placement_figure(rates, args.out / "attacks-by-placement.png")
     print(f"figures written to {args.out} ({len(runs)} runs, {len(report)} monitors)")
 
 
