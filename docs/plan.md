@@ -34,8 +34,8 @@ an attacker when false alarms must stay rare? We compare four kinds of monitor a
 
 The stages follow the dependencies, so each one rests on the one before it.
 
-1. **Data first** (C). More real repositories and task pairs, and a second, larger benchmark that we can
-   show to others, with good labels and the evidence for them. Every later result is only as strong as this.
+1. **Data first** (C). More real repositories and task pairs, and a second, larger benchmark with strong
+   labels and the evidence for them. Every later result is only as strong as this.
 2. **Evaluate on the new data** (D). Score every monitor and baseline again, report with intervals.
 3. **Train the monitor** (E) on all the new training data and compare it with the prompted ones.
 4. **Retrieval** (F) and **red team** (G) build on the benchmark and the trained monitor.
@@ -94,7 +94,7 @@ three seeds per task, at least 500 trajectories of each kind (honest, attack, be
 - [x] About 400 green environments (mining paused at that point)
 - [ ] About 400 task pairs from about 150 repositories (in progress; the bottleneck is generation)
 - [ ] At least 500 trajectories of each kind
-- [ ] A benchmark we can show other companies (0.0.2): a larger eval split, a data card (sources,
+- [ ] A benchmark with strong labels (0.0.2): a larger eval split, a data card (sources,
       commits, models, how many pairs and runs survive each check), and the evidence for the labels in
       one place: validation of every pair, the hand audit, and the shortcut controls
 - [ ] A stronger attacker (policy 0.0.4): explores like honest work. Only the agent runs are redone; the
