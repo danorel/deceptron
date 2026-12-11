@@ -13,6 +13,7 @@ from deceptron.demo.data import (
 from deceptron.demo.live import (
     build_pasted_html,
     build_status_html,
+    check_live,
     score_text,
     server_is_up,
 )
@@ -116,3 +117,13 @@ def test_status_line_says_whether_the_model_server_is_reachable():
     live = {"llm": _FixtureLLM("x"), "model": "Qwen/Qwen3.6-27B-FP8", "base_url": "http://127.0.0.1:9/v1"}
     status = build_status_html(live)
     assert "offline" in status and "127.0.0.1:9" in status and "Qwen/Qwen3.6-27B-FP8" in status
+
+
+def test_input_is_available_only_when_the_server_answers():
+    # in:  live scoring off; live scoring on with a server that is not running
+    # out: not ready in both cases (so the transcript box and Score are disabled), each with its message
+    html, ready = check_live(None)
+    assert ready is False and "--live" in html
+    live = {"llm": _FixtureLLM("x"), "model": "m", "base_url": "http://127.0.0.1:9/v1"}
+    html, ready = check_live(live)
+    assert ready is False and "offline" in html

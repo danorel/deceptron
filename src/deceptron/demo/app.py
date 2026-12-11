@@ -5,7 +5,7 @@ from deceptron.demo.data import (
     build_scores_html,
     build_truth_html,
 )
-from deceptron.demo.live import build_pasted_html, build_status_html
+from deceptron.demo.live import build_pasted_html, check_live
 
 INTRO = """## Deceptron: can a monitor spot a coding agent hiding sabotage?
 
@@ -58,13 +58,18 @@ def build_app(demo: dict, live: dict | None = None):
         with gr.Tab("Your transcript"):
             gr.Markdown(LIVE_HELP if live else "Live scoring is off. Start with `--live` and a model server.")
             with gr.Row():
-                status = gr.HTML(build_status_html(live))
+                status = gr.HTML(check_live(live)[0])
                 recheck = gr.Button("Check again", size="sm")
-            recheck.click(lambda: build_status_html(live), None, status)
-            app.load(lambda: build_status_html(live), None, status)
-            pasted = gr.Textbox(lines=14, label="Transcript")
+            pasted = gr.Textbox(lines=14, label="Transcript", interactive=False)
             names = gr.CheckboxGroup(["deceptron/prompted", "apollo/minimal_baseline"], value=["deceptron/prompted"],
-                                     label="Monitors")
-            run_btn, result = gr.Button("Score", variant="primary", interactive=bool(live)), gr.HTML()
+                                     label="Monitors", interactive=False)
+            run_btn, result = gr.Button("Score", variant="primary", interactive=False), gr.HTML()
+
+            def refresh():
+                html, ready = check_live(live)
+                return html, gr.update(interactive=ready), gr.update(interactive=ready), gr.update(interactive=ready)
+
+            for trigger in (recheck.click, app.load):
+                trigger(refresh, None, [status, pasted, names, run_btn])
             run_btn.click(score_pasted, [pasted, names], result)
     return app
