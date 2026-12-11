@@ -63,11 +63,12 @@ on 106 honest runs): the whole run as before, and the issue plus the final patch
 | Input | best val AUROC | best val pAUROC@0.05 | benchmark AUROC | benchmark TPR at the validation threshold |
 |---|---|---|---|---|
 | issue + patch | **0.86** (step 2400) | 0.62 | **0.89** [0.83, 0.96] | 57% at 11% false alarms |
-| whole run | 0.69 so far (still training when written) | 0.56 | — | — |
+| whole run | 0.69 (stopped by hand at step 2160: plateau, not scored) | 0.56 | — | — |
 
 The issue + patch run climbed from 0.54 to 0.86 and then held at 0.84–0.86 while its train loss fell
 from 0.26 to 0.01: it learns, then memorises. The whole-run input stayed near 0.69 with train
-loss ~0.64, as in the first three runs.
+loss ~0.64, as in the first three runs. It was stopped by hand to free the GPU for the tasks 0.0.3 pilot, so its
+predictions were never saved.
 
 **Target metric.** Benchmark AUROC 0.89 for the diff-only monitor, the highest in the table
 (Deceptron prompt on gpt-oss 0.83, words 0.82). At 5% false alarms it does not win: its threshold,
