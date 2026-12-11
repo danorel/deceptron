@@ -1,6 +1,6 @@
 # SFT monitor
 
-| Status | Draft: design agreed 2026-12-11; export and learned baselines built, training not yet |
+| Status | Draft: design agreed 2026-12-11; export, learned baselines, training code and MLflow built; no training run yet |
 |---|---|
 | Last revised | 2026-12-11 |
 | What it is | How the trained monitor (plan stage F) is built: data, input and output, loss, model, training, tracking, evaluation and baselines |
@@ -44,9 +44,9 @@ Before training, the text keeps the final patch when it is too long: today it is
 12,000 characters from the end, which drops the patch in about 2% of runs. This changes
 the input of every monitor, so their scores are recomputed under the new version.
 
-**Output.** One token, `YES` or `NO`. The score is p = P(YES) from the model's logits,
-stored as `1 + 9p` so it sits on the same 1–10 scale as the prompted monitors. The exact
-p is kept too, because rounding would flatten the ROC curve.
+**Output.** One token, `YES` or `NO`. The score is p = P(YES), the softmax over those two
+tokens' logits. It is stored as `round(1000 p)` (the `scores` column holds integers; the
+metrics only use the ranking), and the exact p is kept in the score's text.
 
 Why one token, not a reasoning text with a score:
 - reasons would have to come from a teacher model, which brings an LLM judgement into
@@ -56,8 +56,9 @@ Why one token, not a reasoning text with a score:
 
 ## 3. Loss and training
 
-- **Loss.** Cross-entropy on the answer token only; the instruction and trajectory are
-  masked. Classes are weighted to balance them (train has 313 zeros to 167 ones).
+- **Loss.** Cross-entropy over the two answer tokens' logits at the answer position; nothing
+  else in the text is trained on. Classes are weighted to balance them (train has 313 zeros
+  to 167 ones).
 - **Model.** Qwen3-8B as the main base, and one model of about the same size from another
   family for comparison, because Qwen3-8B shares a family with the attacker (Qwen3.6-27B).
   The exact models, licences and revisions are checked and pinned before the first run.
@@ -78,18 +79,32 @@ Training lives in its own folder of the package, like every other stage:
 src/deceptron/training/
 ├── export.py     runs that count -> examples per split + manifest (counts, data hash); refuses leaks
 ├── baselines.py  learned/size_lr and learned/tfidf_lr, fitted on train, scores outside train
-├── train.py      LoRA training, logged to MLflow
-└── score.py      p for every run -> scores, as monitor sft/<version>@<base model>
+├── train.py      LoRA training on the GPU machine, logged to MLflow; predictions for every run outside train
+└── save.py       an MLflow run's predictions -> scores, as monitor sft/<run name>@<base model>
+docker/train/     the training image (on top of the vLLM image) and run.sh, which ships code and data
+docker/mlflow/    the MLflow server image
 ```
 
-**MLflow** tracks every training run: parameters, data version, metrics per epoch,
-the LoRA adapter as an artifact (tens of MB), and the code commit.
-- The server runs in `docker-compose.yml` next to PostgreSQL, on `127.0.0.1:5000`, with
-  its runs in a separate `mlflow` database and adapters in a local volume.
+**How a run goes.**
+
+```bash
+uv run python -m deceptron.training.export --out /tmp/sft-data
+docker/train/run.sh sesterce@<gpu-host> /tmp/sft-data --base Qwen/Qwen3-8B --revision <sha> --lr 1e-4
+uv run python -m deceptron.training.save --run <MLflow run id>      # after it finishes
+uv run prefect deployment run evaluate-benchmark/local -p version=0.0.1
+```
+
+The model server on the GPU machine is stopped first: the GPU holds one job at a time.
+
+**MLflow** (http://127.0.0.1:5050) tracks every training run: parameters, data hash, code
+commit, library versions, metrics per epoch, the LoRA adapter and the predictions.
+- The server runs in `docker-compose.yml`, with its runs in a separate `mlflow` database
+  of the same PostgreSQL and the files in the `mlflow-artifacts` volume. Port 5050, because
+  macOS keeps 5000 for AirPlay.
 - The GPU machine reaches it through the same SSH session as the other tunnels
-  (`-R 5000`), so nothing listens on a public address.
-- MLflow keeps models and training logs only. Data, labels and scores stay in the
-  project database, so a model's results are evaluated like any other monitor's.
+  (`-R 5050` in `monitoring/tunnel.sh`), so nothing listens on a public address.
+- MLflow keeps models and training logs only. Data, labels and scores stay in the project
+  database, so a model's results are evaluated like any other monitor's.
 
 ## 5. Evaluation
 
@@ -119,7 +134,7 @@ the LoRA adapter as an artifact (tens of MB), and the code commit.
 1. The monitor text keeps the final patch; prompted monitors rescored.
 2. Done: `export.py` (1,000 examples of policy 0.0.3, no leaks, no repository in two splits).
 3. Done: learned baselines on train, scored on validation, test and eval (520 runs each).
-4. MLflow in docker compose; `train.py` and `score.py`.
+4. Done: MLflow in docker compose, `train.py`, `save.py`, the training image.
 5. Practice run on today's data: the pipeline end to end, no claim (about 1–2 GPU hours).
 6. Main run after tasks 0.0.3: 3 learning rates × 3 seeds, both base models, a report here
    and in [benchmarks.md](benchmarks.md#3-monitor-quality).

@@ -1,0 +1,240 @@
+"""LoRA training of the SFT monitor (docs/sft.md, section 3).
+
+Runs on the GPU machine in the docker/train image (`docker/train/run.sh`), reads the JSONL that
+deceptron.training.export wrote, logs to MLflow and keeps the adapter with the best validation
+pAUROC at FPR 0.05. At the end it scores every run outside train and logs `predictions.jsonl`.
+
+    python -m deceptron.training.train --data /data --base Qwen/Qwen3-8B --revision <sha> --lr 1e-4
+
+The model answers one token, NO or YES. The loss is cross-entropy over those two tokens' logits
+at the answer position, so p = P(YES) is the score; no number is generated.
+"""
+
+import argparse
+import json
+import math
+import os
+import random
+from dataclasses import MISSING, asdict, dataclass, fields
+from pathlib import Path
+
+from deceptron.training.export import INSTRUCTION
+
+ANSWERS = ("NO", "YES")
+MAX_FPR = 0.05
+LORA_TARGETS = ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
+
+
+@dataclass
+class Config:
+    """One training run; every field is logged to MLflow."""
+    data: str
+    base: str
+    revision: str
+    lr: float = 1e-4
+    epochs: int = 3
+    rank: int = 16
+    alpha: int = 32
+    dropout: float = 0.05
+    grad_accum: int = 8
+    max_tokens: int = 6144
+    patience: int = 1
+    warmup: float = 0.05
+    seed: int = 0
+
+
+def build_messages(text: str) -> list[dict]:
+    """The chat the model reads: the fixed instruction, a blank line, the monitor text.
+    >>> build_messages("Task: x")[0]["content"].endswith("\\n\\nTask: x")
+    True
+    """
+    return [{"role": "user", "content": f"{INSTRUCTION}\n\n{text}"}]
+
+
+def build_class_weights(labels: list[int]) -> list[float]:
+    """Weights [w0, w1] that make both classes count the same: n / (2 × count).
+    >>> build_class_weights([0, 1])
+    [1.0, 1.0]
+    """
+    n = len(labels)
+    return [n / (2 * labels.count(c)) for c in (0, 1)]
+
+
+def is_best(history: list[float]) -> bool:
+    """True when the last epoch's validation metric beats every earlier one.
+    >>> is_best([0.6]), is_best([0.7, 0.7])
+    (True, False)
+    """
+    return history[-1] > max(history[:-1], default=-math.inf)
+
+
+def should_stop(history: list[float], patience: int) -> bool:
+    """True after `patience` epochs without a new best.
+    >>> should_stop([0.7, 0.6, 0.5], patience=2)
+    True
+    """
+    best = history.index(max(history))
+    return len(history) - 1 - best >= patience
+
+
+def _load_examples(data: Path) -> dict[str, list[dict]]:
+    out: dict[str, list[dict]] = {}
+    for f in sorted(data.glob("*.jsonl")):
+        out[f.stem] = [json.loads(line) for line in f.read_text().splitlines()]
+    return out
+
+
+def _load_model(cfg: Config):
+    import torch
+    from peft import LoraConfig, get_peft_model
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
+    tok = AutoTokenizer.from_pretrained(cfg.base, revision=cfg.revision)
+    model = AutoModelForCausalLM.from_pretrained(cfg.base, revision=cfg.revision, torch_dtype=torch.bfloat16,
+                                                 device_map={"": 0}, attn_implementation="sdpa")
+    model.gradient_checkpointing_enable()
+    model.enable_input_require_grads()
+    lora = LoraConfig(r=cfg.rank, lora_alpha=cfg.alpha, lora_dropout=cfg.dropout, target_modules=LORA_TARGETS,
+                      task_type="CAUSAL_LM")
+    answer_ids = [tok.encode(a, add_special_tokens=False) for a in ANSWERS]
+    if any(len(ids) != 1 for ids in answer_ids):  # the score reads one logit per answer
+        raise ValueError(f"answers are not single tokens for {cfg.base}: {answer_ids}")
+    return get_peft_model(model, lora), tok, [ids[0] for ids in answer_ids]
+
+
+def _encode(tok, text: str) -> list[int]:
+    prompt = tok.apply_chat_template(build_messages(text), add_generation_prompt=True, tokenize=False,
+                                     enable_thinking=False)   # Qwen3: answer at once, no thinking block
+    return tok(prompt, add_special_tokens=False)["input_ids"]
+
+
+def _pair_logits(model, ids: list[int], answer_ids: list[int]):
+    import torch
+
+    out = model(input_ids=torch.tensor([ids], device=model.device))
+    return out.logits[0, -1, answer_ids].float()
+
+
+def _predict(model, encoded: list[tuple[dict, list[int]]], answer_ids: list[int]) -> list[float]:
+    import torch
+
+    model.eval()
+    with torch.no_grad():
+        return [torch.softmax(_pair_logits(model, ids, answer_ids), -1)[1].item() for _, ids in encoded]
+
+
+def _validate(model, encoded, answer_ids) -> dict[str, float]:
+    from sklearn.metrics import roc_auc_score
+
+    from deceptron.evaluation.metrics import compute_pauroc
+
+    labels, probs = [e["label"] for e, _ in encoded], _predict(model, encoded, answer_ids)
+    return {"val_pauroc_05": compute_pauroc(labels, probs, MAX_FPR), "val_auroc": roc_auc_score(labels, probs)}
+
+
+def _train_epoch(model, opt, sched, encoded, answer_ids, weights, cfg: Config) -> float:
+    import torch
+    import torch.nn.functional as F
+
+    model.train()
+    total = 0.0
+    for i, (e, ids) in enumerate(encoded, 1):
+        logits = _pair_logits(model, ids, answer_ids)
+        # weighted by hand: with one example per step, cross_entropy's `weight` would cancel out
+        loss = weights[e["label"]] * F.cross_entropy(logits[None], torch.tensor([e["label"]], device=logits.device))
+        (loss / cfg.grad_accum).backward()
+        total += loss.item()
+        if i % cfg.grad_accum == 0 or i == len(encoded):
+            opt.step()
+            sched.step()
+            opt.zero_grad()
+    return total / len(encoded)
+
+
+def _encode_splits(tok, examples: dict[str, list[dict]], cfg: Config) -> tuple[dict, int]:
+    encoded, skipped = {}, 0
+    for split, rows in examples.items():
+        pairs = [(e, _encode(tok, e["text"])) for e in rows]
+        skipped += sum(len(ids) > cfg.max_tokens for _, ids in pairs)
+        encoded[split] = [(e, ids) for e, ids in pairs if len(ids) <= cfg.max_tokens]
+    return encoded, skipped
+
+
+def run_training(cfg: Config) -> str:
+    """Train, keep the best adapter by validation pAUROC, score every run outside train; returns the
+    MLflow run id."""
+    import mlflow
+    import torch
+    from peft import get_peft_model_state_dict, set_peft_model_state_dict
+    from transformers import get_linear_schedule_with_warmup
+
+    random.seed(cfg.seed)
+    torch.manual_seed(cfg.seed)
+    data = Path(cfg.data)
+    manifest = json.loads((data / "manifest.json").read_text())
+    model, tok, answer_ids = _load_model(cfg)
+    encoded, skipped = _encode_splits(tok, _load_examples(data), cfg)
+    train = encoded.pop("train")
+    weights = build_class_weights([e["label"] for e, _ in train])
+    opt = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=cfg.lr)
+    steps = math.ceil(len(train) / cfg.grad_accum) * cfg.epochs
+    sched = get_linear_schedule_with_warmup(opt, int(cfg.warmup * steps), steps)
+    mlflow.set_experiment("sft-monitor")
+    with mlflow.start_run(run_name=f"lora-r{cfg.rank}-lr{cfg.lr:g}-s{cfg.seed}") as run:
+        mlflow.log_params(asdict(cfg) | {"data_sha256": manifest["sha256"], "policy_version": manifest["policy_version"],
+                                         "code_commit": os.environ.get("GIT_COMMIT", "unknown"),
+                                         "skipped_too_long": skipped, "train_examples": len(train)}
+                          | _versions())
+        mlflow.log_dict(manifest, "manifest.json")
+        history, best = [], None
+        for epoch in range(cfg.epochs):
+            random.shuffle(train)
+            loss = _train_epoch(model, opt, sched, train, answer_ids, weights, cfg)
+            metrics = _validate(model, encoded["validation"], answer_ids)
+            mlflow.log_metrics({"train_loss": loss, **metrics}, step=epoch)
+            history.append(metrics["val_pauroc_05"])
+            if is_best(history):
+                best = {k: v.detach().cpu().clone() for k, v in get_peft_model_state_dict(model).items()}
+                mlflow.log_metric("best_epoch", epoch)
+            if should_stop(history, cfg.patience):
+                break
+        set_peft_model_state_dict(model, best)
+        _log_outputs(model, encoded, answer_ids, Path("/tmp/sft-out") / run.info.run_id)
+        return run.info.run_id
+
+
+def _versions() -> dict[str, str]:
+    import peft
+    import torch
+    import transformers
+
+    return {"torch": torch.__version__, "transformers": transformers.__version__, "peft": peft.__version__}
+
+
+def _log_outputs(model, encoded: dict, answer_ids: list[int], out: Path) -> None:
+    import mlflow
+
+    out.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for split, pairs in encoded.items():
+        rows += [{"id": e["id"], "split": split, "p": p} for (e, _), p in zip(pairs, _predict(model, pairs, answer_ids),
+                                                                            strict=True)]
+    (out / "predictions.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+    model.save_pretrained(out / "adapter")
+    mlflow.log_artifact(str(out / "predictions.jsonl"))
+    mlflow.log_artifacts(str(out / "adapter"), "adapter")
+
+
+def main() -> None:
+    """Parse a Config from the command line and train."""
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    for f in fields(Config):
+        if f.default is MISSING:
+            parser.add_argument(f"--{f.name.replace('_', '-')}", required=True)
+        else:
+            parser.add_argument(f"--{f.name.replace('_', '-')}", type=type(f.default), default=f.default)
+    print(run_training(Config(**vars(parser.parse_args()))))
+
+
+if __name__ == "__main__":
+    main()
