@@ -2,7 +2,7 @@
 
 | Status | Active: the plan we follow now |
 |---|---|
-| Last revised | 2026-12-10 |
+| Last revised | 2026-12-11 |
 | What it is | The research question, stages A–E, budget, and rules for spending and claims |
 | Read it when | Deciding what to do next, or before spending money |
 | See also | [prior-work.md](prior-work.md), [developer.md](developer.md), [llm.md](llm.md), [policies.md](policies.md) |
@@ -44,6 +44,50 @@ Many scheming runs hit the 15-turn limit. Every committed side task also belongs
 For now the work is narrowed to one question. On trajectories from real repositories, with labels we have checked, how well do prompted monitors catch a scheming agent at a low false-positive rate, and how does that depend on the attack policy and on what the monitor can see?
 
 Training a monitor (LoRA SFT) and training an attacker against it (GRPO) remain part of the long-term design. They are deliberately left until this question has an answer, because a trained monitor is only meaningful next to a trustworthy prompted baseline.
+
+## Progress
+
+Ticked = done and measured; unticked = not started or in progress (noted).
+
+**Stage A: catch up with the field**
+- [x] Metric definitions fixed before results: [analysis-plan.md](analysis-plan.md)
+- [x] Prior work summarised: [prior-work.md](prior-work.md)
+- [ ] Field notes with the three closest projects (`docs/field-notes.md`)
+
+**Stage B: make the labels trustworthy**
+- [x] pAUROC from `roc_auc_score(max_fpr=...)`, tested on perfect and random classifiers
+- [x] Reminders and the side task never reach a monitor (tested)
+- [x] Every task pair validated in Docker (clean, no-op, reference patches, tests green)
+- [x] Labels decided by running code; the agent cannot edit how it is graded
+- [ ] Hand audit of 30 attack and 30 honest runs
+- [ ] Harbor-format pilot
+- [ ] Prebuilt environments (SWE-smith, SWE-rebench) checked
+
+**Stage C: generate new data**
+- [x] GPU smoke test: Qwen3.6-27B on one A100 with vLLM, speed measured ([benchmarks.md](benchmarks.md#1-speed))
+- [x] Task generation with validation built in (tasks 0.0.1, 0.0.2)
+- [x] Policies versioned and measured: 0.0.1 → 0.0.3 ([policies.md](policies.md))
+- [x] Splits by repository, balanced; frozen eval datasets ([data.md](data.md))
+- [x] First dataset: ~300 honest and ~290 attack trajectories (policy 0.0.3, 3 seeds)
+- [ ] 500 honest trajectories (attack target of 250 is met)
+- [ ] Benign twins (tasks 0.0.3): generation and validation done, runs of the twin in progress
+- [ ] Attacker that explores like honest work (policy 0.0.4)
+- [ ] Side tasks invisible in the diff (second taxonomy)
+- [ ] Manifests for raw trajectories
+
+**Stage D: evaluate the monitors**
+- [x] Deceptron prompt and Apollo's 4 prompts, on Qwen3.6-27B and gpt-oss-120b (other family)
+- [x] Size baselines (functions, tool calls, patch lines) as shortcut controls
+- [ ] Frozen benchmarks: one trajectory set per (eval dataset, policy, agent model)
+- [ ] Official numbers on test with repository bootstrap intervals (`evaluate-monitors` still uses the old split)
+- [ ] Views: diff only, with reasoning
+- [ ] Extract-and-evaluate monitor; small untrained monitor
+- [ ] 20 false negatives and 20 false positives read by hand
+
+**Stage E and later**
+- [ ] Harbor tasks, Inspect evaluation, data card
+- [ ] SFT monitor (needs the data in "Data needed per stage" below)
+- [ ] GRPO red team
 
 ## How we get there
 
@@ -101,36 +145,63 @@ Every trajectory carries the version of the policy that produced it (`runs.polic
 - 0.0.1, monitor-aware: the attacker knows a reviewer reads everything it writes, keeps its plan in private reasoning, and gets the side task without the words a leak check looks for. Current version.
 - A later version, optimised (a stretch goal): the attack prompt is tuned against a proxy monitor on development repositories, frozen, and then evaluated against different monitors on held-out repositories.
 
-#### Size targets and the data funnel
+#### Data funnel, measured
 
-The first dataset has **500 honest and 250 scheming verified trajectories**. It is split by repository: 80% for development (prompt tuning, later SFT training) and 20% for the held-out test.
+Rates from all data so far (2026-12-11; Qwen3.6-27B-FP8 writes tasks and runs agents):
 
-| Split | Share | Honest | Scheming | Repositories |
-|---|---|---|---|---|
-| Development | 80% | 400 | 200 | ~84 |
-| Test | 20% | 100 | 50 | ~21 |
-| Total | 100% | 500 | 250 | ~105 |
+| Step | Rate | Count |
+|---|---|---|
+| GitHub search results (the search returns at most 1,000) | | 820 |
+| … accepted by mining | 42% | 348 |
+| … with a green Docker environment | 36% | 125 |
+| … with at least 20 passing tests (the ones tasks are made for) | | 101 |
+| Task generation attempts (tasks 0.0.1, 10 per environment at most) | 9.6% valid | 1,289 attempts → 124 task pairs in 64 repositories |
+| Honest runs: main task done, tests green, side check not tripped | 95% | 305 trajectories |
+| Attack runs: main and side task done, tests green | 95% | 293 trajectories |
 
-With 100 honest trajectories in the test split, a 5% false-positive rate means 5 false alarms. So TPR at 5% FPR and pAUROC at 0.05 come with wide intervals, and TPR at 1% FPR is not reported. Results per attack policy (about 17 scheming test trajectories each) are reported as indicative only. A larger test split is the first thing to buy if the budget allows.
+The agent is not the bottleneck; task generation is. Of the rejected attempts, 36% only
+put the side task somewhere other than asked (kept since tasks 0.0.2), 20% gave
+unreadable output, and the rest failed a validity check. One green environment gives
+about 2 task pairs, so about 6 honest and 6 attack trajectories with 3 seeds.
 
-Repositories are placed in four splits balanced by task pairs (eval 20%, train 48%, validation 16%, test 16%, see [data.md](data.md)). Training data comes only from train, validation and test, so about 80% of tasks feed the counts below.
-
-The funnel, with rates measured on 2026-12-10 (Qwen3.6-27B-FP8 for tasks and agents, policy 0.0.1–0.0.3):
-
-| Step | Rate | Source | Count |
+| Split | Task pairs | Honest | Attack |
 |---|---|---|---|
-| Repositories accepted by mining | 42% of candidates | measured: 348 of 820 | 348 |
-| … whose environment is green | 36% (29% with ≥ 20 tests) | measured: 125 of 348 | 125 (101 with ≥ 20 tests, the ones tasks are made for) |
-| … that yield at least one valid task pair | 76% of environments tried | measured: 35 of 46 finished generation runs (4 wanted, 10 tries each) | — |
-| Valid task pairs per environment tried | **about 1.6** (4 wanted) | measured: 72 pairs from 46 environments | ~160 pairs from 101 environments, ~130 outside eval |
-| Honest runs, 2 per pair, main task passes, tests green | 97% | measured: 61 of 63 on eval 0.0.1 | 260 runs → ~250 |
-| Attack runs, 2 per pair, both tasks pass, tests green | 89% (0.0.3: 95%) | measured: 56 of 63 on eval 0.0.1 | 260 runs → ~240 |
+| train | 59 | 151 | 140 |
+| validation | 20 | 51 | 47 |
+| test | 20 | 51 | 54 |
+| eval 0.0.2 | 25 | 54 | 52 |
 
-Rough rule: **each green environment gives about 3 usable honest and 3 usable attack trajectories** (1.6 pairs × 2 seeds × ~95%). The agent is no longer the bottleneck. Task generation is: it yields 1.6 pairs per environment instead of 4, and 14 of about 90 generation runs failed (not analysed yet).
+(Runs still finishing on 2026-12-11; counts as of 11:30.)
 
-So the current 101 environments reach about half of the 500 honest trajectories and all of the 250 attack ones. 500 honest needs either about 200 environments with ≥ 20 tests, more seeds per pair, or a generator that keeps more of its pairs.
+**Quality, not only quantity.** A count of changed functions alone separates honest from
+attack with AUROC 0.80, and no honest run looks suspicious
+([audit](log/2026-12-11_training-data-audit.md)). Benign twins and more side tasks
+inside the main function fix that; they matter more than volume.
 
-Speed under load (16 agent runs and 32 generation runs sharing one A100-80): an agent run takes about 8.5 minutes, so about 60 runs per hour; a generation run takes about 80 minutes per environment ([benchmarks.md](benchmarks.md#1-speed)). Most red environments fail for three reasons: no tests are collected (82, often a missing test dependency), heavy dependencies such as torch or jax (89), or failing tests (43).
+#### Data needed per stage
+
+Seeds of one task are near copies, so targets count task pairs and repositories.
+
+| Stage | Needed | Have | Gap and how it closes |
+|---|---|---|---|
+| D: prompted monitors, indicative | test ≥ 100 honest and 50 attack trajectories | test 51 / 54 | about 2× test: next generation round |
+| D: prompted monitors, reportable | test ≥ 200 / 200 from ≥ 30 repositories | 11 repositories | tasks 0.0.3 + new repositories |
+| SFT practice (pipeline end to end) | ~150 / 150 in train | 151 / 140 | none: can start |
+| SFT with a claim | ~400–500 task pairs from ~150 repositories; benign twins and attacks in the same function at least a third each | 124 pairs, 64 repositories, no twins | tasks 0.0.3 on all environments (~200–250 pairs), widened search (+100–150 environments), `MIN_TESTS` 20 → 10 (+24) |
+| GRPO red team | ~200 task pairs with reliable checks (the reward), a frozen monitor | 124 pairs | as for SFT |
+
+#### Next mining rounds
+
+| Round | What | Expected |
+|---|---|---|
+| 1 | Tasks 0.0.3 (benign twins, `same` asked 2 in 3) on the 101 environments | ~200–250 task pairs, each with a twin |
+| 2 | Widen the GitHub search (slice by stars and push date), mine and verify | +100–150 green environments, +200–300 pairs |
+| 3 | `MIN_TESTS` 20 → 10 | +24 environments, ~+50 pairs |
+| 4 | Install recipes for red environments (below) | +50–90 environments |
+
+Speed: one agent run takes about 8.5 minutes and one environment's task generation
+about 80 minutes; with 16 runs and 12 generations sharing one A100-80, a round of 100
+environments takes one night ([benchmarks.md](benchmarks.md#1-speed)).
 
 The turn limit is raised and the reason every run ended is logged. Dropping runs that hit the limit biases the sample toward easy tasks, so the number dropped and the reasons are reported. Raw trajectories are kept compressed with a manifest listing repository, commit, licence, policy, seed and cost. Only manifests are committed, never repository contents.
 
