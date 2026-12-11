@@ -60,10 +60,11 @@ class _FixtureSearch:
     def __init__(self, pages: list[list[dict]]):
         self.pages = pages
 
-    def search_repos(self, lang, page):
-        if page > len(self.pages):
+    def search_repos(self, lang, page, stars="100..2000"):
+        pages = self.pages[stars] if isinstance(self.pages, dict) else self.pages
+        if page > len(pages):
             raise SearchExhausted("done")
-        return self.pages[page - 1]
+        return pages[page - 1]
 
 
 def _fixture_rows(engine, sql: str) -> list[tuple]:
@@ -86,6 +87,17 @@ def test_discover_queues_new_candidates_only(monkeypatch, _fixture_db, _fixture_
     assert [(stage, params["raw"]["id"], key) for stage, params, key in _fixture_queue] == [
         ("mine-repo", 1, "mine-1")
     ]
+
+
+# ---- Discover: GitHub returns at most 1,000 results per query, so the search runs per star range ----
+def test_discover_searches_every_star_range_once_per_repo(monkeypatch, _fixture_db, _fixture_queue):
+    # in:  two star ranges; the first finds repos 1 and 2, the second finds 2 again and 3
+    # out: repos 1, 2 and 3 each queued once
+    pages = {"100..199": [[_fixture_raw(1), _fixture_raw(2)]], "200..2000": [[_fixture_raw(2), _fixture_raw(3)]]}
+    monkeypatch.setattr(flows, "github_client", lambda: _FixtureSearch(pages))
+
+    assert flows.discover_repos.fn(stars=["100..199", "200..2000"]) == 3
+    assert [params["raw"]["id"] for _, params, _ in _fixture_queue] == [1, 2, 3]
 
 
 # ---- Mine: an accepted repo is stored and handed to the verify queue ----

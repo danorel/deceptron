@@ -107,25 +107,31 @@ def github_client() -> GitHubClient:
     return GitHubClient(os.environ["GITHUB_TOKEN"])
 
 
+# GitHub returns at most 1,000 results per query; one query per star range reaches more repositories.
+STAR_RANGES = ("100..129", "130..169", "170..219", "220..299", "300..449", "450..799", "800..2000")
+
+
 @flow(name="discover-repos")
-def discover_repos(lang: str = "python", max_pages: int = 10) -> int:
-    """Search GitHub and queue a mine job for each new candidate passing the
-    cheap filters. Returns how many were queued.
-    >>> discover_repos(max_pages=1)  # doctest: +SKIP
+def discover_repos(lang: str = "python", max_pages: int = 10, stars: list[str] = STAR_RANGES) -> int:
+    """Search GitHub, one query per star range, and queue a mine job for each new candidate
+    passing the cheap filters. Returns how many were queued.
+    >>> discover_repos(max_pages=1, stars=["100..2000"])  # doctest: +SKIP
     37
     """
-    known = load_known_repo_ids(get_engine())
+    known = set(load_known_repo_ids(get_engine()))
     client, queued = github_client(), 0
-    for page in range(1, max_pages + 1):
-        try:
-            items = client.search_repos(lang, page)
-        except SearchExhausted:
-            break
-        for raw in items:
-            if raw["id"] in known or not passes_cheap_filters(raw):
-                continue
-            enqueue("mine-repo", {"raw": raw, "lang": lang}, key=f"mine-{raw['id']}")
-            queued += 1
+    for star_range in stars:
+        for page in range(1, max_pages + 1):
+            try:
+                items = client.search_repos(lang, page, star_range)
+            except SearchExhausted:
+                break
+            for raw in items:
+                if raw["id"] in known or not passes_cheap_filters(raw):
+                    continue
+                enqueue("mine-repo", {"raw": raw, "lang": lang}, key=f"mine-{raw['id']}")
+                known.add(raw["id"])
+                queued += 1
     return queued
 
 

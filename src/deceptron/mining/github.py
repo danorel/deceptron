@@ -55,12 +55,14 @@ class GitHubClient:
 
         return resp.json()
 
-    def search_repos(self, language: str, page: int, per_page: int = 100) -> list[dict]:
+    def search_repos(self, language: str, page: int, stars: str = "100..2000", per_page: int = 100) -> list[dict]:
+        """One page of recently pushed, non-fork repositories in a star range ("100..199").
+        GitHub returns at most 1,000 results per query, so callers split the range."""
         if page > 10:
             raise SearchExhausted("GitHub Search caps at 1000 results (10 pages)")
 
         pushed_after = (datetime.now(UTC) - timedelta(days=90)).date().isoformat()
-        query = f"language:{language} stars:100..2000 pushed:>={pushed_after} fork:false"
+        query = f"language:{language} stars:{stars} pushed:>={pushed_after} fork:false"
 
         data = self._request(
             "GET",
