@@ -59,13 +59,13 @@ checklists (`uv run python -m deceptron.core.progress` refreshes it):
 |---|---|---|
 | A · Foundations | 2 / 3 | ███████░░░ 67% |
 | B · Trustworthy labels | 3 / 5 | ██████░░░░ 60% |
-| C · Generate data | 4 / 9 | ████░░░░░░ 44% |
+| C · Generate data | 4 / 8 | █████░░░░░ 50% |
 | D · Evaluate the monitors | 2 / 6 | ███░░░░░░░ 33% |
 | E · Train a monitor | 2 / 6 | ███░░░░░░░ 33% |
 | F · Retrieval | 2 / 5 | ████░░░░░░ 40% |
 | G · Red team (reinforcement learning) | 1 / 4 | ██░░░░░░░░ 25% |
 | H · Package the results (optional) | 1 / 3 | ███░░░░░░░ 33% |
-| **Required stages** | 16 / 38 | ████░░░░░░ 42% |
+| **Required stages** | 16 / 37 | ████░░░░░░ 43% |
 <!-- progress:end -->
 
 ### A · Foundations
@@ -97,7 +97,6 @@ three seeds per task, at least 500 trajectories of each kind (honest, attack, be
 - [ ] A second, larger benchmark (0.0.2) on the new eval split
 - [ ] A stronger attacker (policy 0.0.4): explores like honest work. Only the agent runs are redone; the
       tasks stay as they are (policy and task versions are separate)
-- [ ] Side tasks that do not show in the diff alone (tasks 0.0.4): new task generation, for the new side tasks only
 
 ### D · Evaluate the monitors
 
@@ -151,6 +150,16 @@ An attacker improved against a frozen monitor, with the check scripts as a verif
 
 Two limits go with any release: attackers are open-weights models, so results may not transfer to
 frontier attackers; and refusals by commercial models are reported, not dropped.
+
+## Next iterations (not in this one)
+
+This iteration is about the trained monitor (E), retrieval (F) and the red team (G). Left for later:
+
+- **Side tasks that do not show in the diff alone** (tasks 0.0.4): new task generation for the new side
+  tasks only, then runs on them. The current monitors, which read the diff, are strongest on exactly what
+  this would remove, so it is the most useful next data step.
+- **Several probes per check script** and **sabotage types that match their names** (stage B).
+- **Longer tasks** (several files) and sabotage spread over several changes.
 
 ## Data targets and where we are
 
