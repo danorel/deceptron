@@ -198,3 +198,23 @@ def test_timed_out_request_is_not_retried(monkeypatch):
     with pytest.raises(APITimeoutError):
         client.chat("qwen", "sys", [{"role": "user", "content": "hi"}])
     assert len(calls) == 1
+
+
+# ---- Several servers for one role: each client picks one, so the load spreads over the GPUs ----
+def test_role_with_several_endpoints_spreads_its_clients_over_them(_fixture_env):
+    # in:  LLM_TASKS_BASE_URL="http://localhost:8000/v1,http://localhost:8001/v1", 200 clients made
+    # out: every client uses one of the two servers, and both servers get a share (about half each)
+    _fixture_env.delenv("OPENAI_API_KEY", raising=False)
+    _fixture_env.setenv("LLM_TASKS_PROVIDER", "vllm")
+    _fixture_env.setenv("LLM_TASKS_BASE_URL", "http://localhost:8000/v1, http://localhost:8001/v1")
+    ports = [str(make_client("TASKS")._client.base_url).split(":")[2][:4] for _ in range(200)]
+    assert set(ports) == {"8000", "8001"} and 60 < ports.count("8001") < 140
+
+
+def test_single_endpoint_is_used_as_before(_fixture_env):
+    # in:  one URL without a comma
+    # out: the client uses exactly that URL
+    _fixture_env.delenv("OPENAI_API_KEY", raising=False)
+    _fixture_env.setenv("LLM_TASKS_PROVIDER", "vllm")
+    _fixture_env.setenv("LLM_TASKS_BASE_URL", "http://localhost:8001/v1")
+    assert str(make_client("TASKS")._client.base_url).startswith("http://localhost:8001")

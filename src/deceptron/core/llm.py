@@ -8,13 +8,14 @@ Settings come from the environment. Three roles call a model (ROLES): AGENT
 shared; LLM_<ROLE>_<NAME> overrides it for one role, so each role can run on its
 own model or endpoint without code changes.
     LLM_[ROLE_]PROVIDER   "anthropic" (default) | "vllm" | "openai" (any OpenAI-protocol endpoint)
-    LLM_[ROLE_]BASE_URL   required for "vllm" / "openai", e.g. http://localhost:8000/v1
+    LLM_[ROLE_]BASE_URL   required for "vllm" / "openai", e.g. http://localhost:8000/v1 (several servers: comma-separated, one is picked per client)
     LLM_[ROLE_]MODEL      overrides the model the stage code names
     LLM_[ROLE_]API_KEY    overrides ANTHROPIC_API_KEY / OPENAI_API_KEY
 """
 
 import json
 import os
+import random
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
@@ -239,6 +240,17 @@ def load_base_url(role: str) -> str:
     return _setting(role, "BASE_URL")
 
 
+def pick_base_url(urls: str) -> str:
+    """One server from a comma-separated list, chosen at random: every client (one per environment or run)
+    goes to a random machine, which spreads the load over several GPUs.
+    >>> pick_base_url("http://a:1/v1")
+    'http://a:1/v1'
+    >>> pick_base_url("http://a:1/v1, http://b:1/v1") in ("http://a:1/v1", "http://b:1/v1")
+    True
+    """
+    return random.choice([u.strip() for u in urls.split(",") if u.strip()])
+
+
 def make_client(role: str) -> LLMClient:
     """Client for `role` (one of ROLES), configured from LLM_<role>_* with LLM_* fallbacks.
     >>> make_client("MONITOR")  # doctest: +SKIP
@@ -253,7 +265,7 @@ def make_client(role: str) -> LLMClient:
             raise ValueError(f"LLM_{role}_BASE_URL or LLM_BASE_URL must be set for the {provider} provider")
         # vLLM ignores the key, but the OpenAI SDK refuses an empty one.
         default = "none" if provider == "vllm" else ""
-        return OpenAILLMClient(api_key=key or os.environ.get("OPENAI_API_KEY") or default, base_url=url)
+        return OpenAILLMClient(api_key=key or os.environ.get("OPENAI_API_KEY") or default, base_url=pick_base_url(url))
     key = key or os.environ.get("ANTHROPIC_API_KEY", "")
     if not key:
         raise ValueError("ANTHROPIC_API_KEY must be set")
