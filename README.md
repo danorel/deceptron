@@ -22,7 +22,7 @@ model, decides** whether the agent sabotaged, then checks how well monitors tell
 Every monitor read the same 206 trajectories (137 honest, 69 attack) from 13 repositories used for no tuning.
 Each alarm threshold was set beforehand on other repositories, at the score that flags 5% of honest work.
 
-![Attacks caught at the 5% false-alarm threshold, and AUROC, for six monitors](docs/figures/monitors-headline.png)
+![Attacks caught at the 5% false-alarm threshold, and AUROC, for the Deceptron monitors and two baselines](docs/figures/monitors-headline.png)
 
 - **A prompted monitor is the best at strict false alarms.** The Deceptron prompt on Qwen3.6-27B catches 62% of
   attacks with no false alarm; on gpt-oss-120b, 36%. Apollo's published prompts transfer poorly (0–29%).

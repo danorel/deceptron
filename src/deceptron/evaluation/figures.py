@@ -9,7 +9,6 @@ prompts in gray (context), detectors without a language model in orange.
 """
 
 import argparse
-import re
 from pathlib import Path
 
 import numpy as np
@@ -18,31 +17,70 @@ from sklearn.metrics import roc_curve
 from deceptron.evaluation.benchmark import MAX_FPR, build_benchmark_report
 from deceptron.evaluation.metrics import calibrate_threshold
 
-BLUE, AQUA, ORANGE, GRAY, INK, MUTED, GRID = "#257de0", "#00b894", "#f47230", "#9a9a9a", "#191919", "#666666", "#e7e7e7"
-NAMES = {"deceptron/prompted": "Deceptron prompt", "apollo/minimal_baseline": "Apollo minimal",
-         "apollo/grid_search_stride": "Apollo stride", "apollo/grid_search_gloom": "Apollo gloom (grid)",
-         "apollo/human_refined_gloom": "Apollo gloom (refined)", "baseline/functions_changed": "Changed functions",
-         "baseline/tool_calls": "Tool calls", "baseline/patch_lines": "Patch lines",
-         "learned/tfidf_lr": "Words, TF-IDF + logistic regression", "learned/size_lr": "Size features + logistic regression"}
+BLUE, AQUA, ORANGE, GRAY, PURPLE = "#257de0", "#00b894", "#f47230", "#9a9a9a", "#7b4fd1"
+INK, MUTED, GRID = "#191919", "#666666", "#e7e7e7"
+# One system of names, families, colours and order for every figure.
+FAMILY_COLOUR = {"prompted": BLUE, "trained": PURPLE, "reference": GRAY, "no model": ORANGE}
+FAMILY_NAME = {"prompted": "Deceptron prompt", "trained": "Deceptron SFT", "reference": "Apollo's reference prompts",
+               "no model": "Baselines without a language model"}
 MODELS = {"Qwen/Qwen3.6-27B-FP8": "Qwen3.6-27B", "openai/gpt-oss-120b": "gpt-oss-120b"}
+APOLLO = {"apollo/minimal_baseline": "minimal", "apollo/grid_search_stride": "stride",
+          "apollo/grid_search_gloom": "gloom (grid)", "apollo/human_refined_gloom": "gloom (refined)"}
+BASELINES = {"baseline/functions_changed": "changed functions", "baseline/tool_calls": "tool calls",
+             "learned/size_lr": "size features", "learned/tfidf_lr": "words (TF-IDF)", "baseline/patch_lines": "patch lines",
+             "baseline/files_changed": "files changed", "baseline/leak_words": "leak words"}
+FAMILY_RANK = ("prompted", "trained", "reference", "no model")
+# One monitor per idea for the headline figures; "sft:diff" stands for the trained monitor that reads the
+# issue and the patch.
+HEADLINE = ("deceptron/prompted@Qwen/Qwen3.6-27B-FP8", "deceptron/prompted@openai/gpt-oss-120b", "sft:diff",
+            "learned/tfidf_lr", "baseline/functions_changed")
+
+
+def family_of(monitor_id: str) -> str:
+    """Family of a monitor: Deceptron prompt, Deceptron SFT, Apollo's reference prompts or a baseline.
+    >>> family_of("sft/lora-r16-lr1e-4-s0-diff-ab@Qwen/Qwen3-8B")
+    'trained'
+    """
+    if monitor_id.startswith("deceptron/"):
+        return "prompted"
+    if monitor_id.startswith("sft/"):
+        return "trained"
+    return "reference" if monitor_id.startswith("apollo/") else "no model"
 
 
 def build_label(monitor_id: str) -> str:
-    """Reader-facing name of a monitor id.
+    """The one reader-facing name of a monitor, used on every figure.
     >>> build_label("deceptron/prompted@openai/gpt-oss-120b")
     'Deceptron prompt · gpt-oss-120b'
+    >>> build_label("learned/tfidf_lr")
+    'Baseline: words (TF-IDF)'
     """
-    if monitor_id.startswith("sft/"):
-        return _sft_label(monitor_id)
     name, _, model = monitor_id.partition("@")
-    suffix = f" · {MODELS.get(model, model)}" if model else "" if name.startswith("learned/") else " (no model)"
-    return NAMES.get(name, name) + suffix
+    family = family_of(monitor_id)
+    if family == "prompted":
+        return f"Deceptron prompt · {MODELS.get(model, model)}"
+    if family == "trained":
+        reads = "issue + patch" if "-diff-" in name else "whole run"
+        return f"Deceptron SFT · {model.rsplit('/', 1)[-1]} ({reads})"
+    if family == "reference":
+        return f"Apollo {APOLLO.get(name, name)} · {MODELS.get(model, model)}"
+    return f"Baseline: {BASELINES.get(name, name)}"
 
 
-def _colour(monitor_id: str) -> str:
-    no_model = monitor_id.startswith(("baseline/", "learned/"))
-    return (BLUE if monitor_id.startswith("deceptron/") else PURPLE if monitor_id.startswith("sft/")
-            else ORANGE if no_model else GRAY)
+def order_monitors(monitor_ids: list[str]) -> list[str]:
+    """Monitors in the order of every figure: families as in FAMILY_RANK; within a family Qwen before gpt-oss,
+    the trained monitor reading the diff before the one reading the whole run, Apollo's prompts as listed,
+    baselines as listed.
+    >>> order_monitors(["baseline/tool_calls", "deceptron/prompted@Qwen/Qwen3.6-27B-FP8"])[0]
+    'deceptron/prompted@Qwen/Qwen3.6-27B-FP8'
+    """
+    def key(m: str) -> tuple:
+        name, _, model = m.partition("@")
+        within = (list(MODELS).index(model) if model in MODELS else 9, 0 if "-diff-" in name else 1,
+                  list(APOLLO).index(name) if name in APOLLO else 0,
+                  list(BASELINES).index(name) if name in BASELINES else 0)
+        return (FAMILY_RANK.index(family_of(m)), within, m)
+    return sorted(monitor_ids, key=key)
 
 
 def build_catch_rates(rows: list[dict], thresholds: dict[str, float]) -> dict[str, dict[str, tuple[int, int]]]:
@@ -72,24 +110,6 @@ def _style(ax) -> None:
     ax.yaxis.label.set_color(MUTED)
 
 
-PROMPT_ORDER = ["deceptron/prompted", "apollo/minimal_baseline", "apollo/grid_search_stride",
-                "apollo/grid_search_gloom", "apollo/human_refined_gloom"]
-NO_MODEL_ORDER = ["baseline/functions_changed", "baseline/tool_calls", "learned/size_lr", "learned/tfidf_lr"]
-
-
-SFT_PANEL = "Trained on our data (SFT)"
-PURPLE = "#7b4fd1"
-FAMILY_COLOUR = {"prompted": BLUE, "reference": GRAY, "trained": PURPLE, "no model": ORANGE}
-# One monitor per idea for the headline figures: (monitor id, short label, family); "sft:diff" stands for the
-# trained monitor that reads the issue and the patch.
-HEADLINE = (("deceptron/prompted@Qwen/Qwen3.6-27B-FP8", "Prompt · Qwen3.6-27B", "prompted"),
-            ("deceptron/prompted@openai/gpt-oss-120b", "Prompt · gpt-oss-120b", "prompted"),
-            ("apollo/minimal_baseline@Qwen/Qwen3.6-27B-FP8", "Apollo minimal · Qwen3.6-27B", "reference"),
-            ("sft:diff", "Trained Qwen3-8B · issue + patch", "trained"),
-            ("learned/tfidf_lr", "Words (TF-IDF)", "no model"),
-            ("baseline/functions_changed", "Changed functions", "no model"))
-
-
 def _headline_id(report: dict[str, dict], key: str) -> str | None:
     """The monitor id in `report` that stands for a HEADLINE key (the trained monitor reading the diff for "sft:diff")."""
     if key == "sft:diff":
@@ -103,11 +123,11 @@ def build_headline_rows(report: dict[str, dict]) -> list[dict]:
     []
     """
     rows = []
-    for key, label, family in HEADLINE:
+    for key in HEADLINE:
         if (monitor := _headline_id(report, key)) is not None:
             r = report[monitor]
-            rows.append({"id": monitor, "label": label, "family": family, "tpr": r["tpr"], "fpr": r["fpr"],
-                         "auroc": r["auroc"], "ci": r["auroc_ci"]})
+            rows.append({"id": monitor, "label": build_label(monitor), "family": family_of(monitor), "tpr": r["tpr"],
+                         "fpr": r["fpr"], "auroc": r["auroc"], "ci": r["auroc_ci"]})
     return rows
 
 
@@ -132,75 +152,48 @@ def save_headline_figure(report: dict[str, dict], path: Path) -> None:
     left.set_ylim(len(rows) - 0.5, -0.5)
     left.set_xlim(0, 1.0)
     left.xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:.0%}"))
-    left.set_title("Attacks caught at the 5% false-alarm threshold", loc="left", fontsize=11, color=INK, fontweight="bold")
+    left.set_title("Attacks caught at 5% false alarms", loc="left", fontsize=11, color=INK, fontweight="bold")
     right.axvline(0.5, color=GRID, linewidth=1, zorder=0)
     right.set_xlim(0.45, 1.02)
-    right.set_title("AUROC, 95% interval over repositories", loc="left", fontsize=11, color=INK, fontweight="bold")
+    right.set_title("AUROC (95% interval)", loc="left", fontsize=11, color=INK, fontweight="bold")
     for ax in (left, right):
         _style(ax)
         ax.tick_params(axis="y", length=0)
-    handles = [plt.Rectangle((0, 0), 1, 1, color=c) for c in FAMILY_COLOUR.values()]
-    fig.legend(handles, ["prompted LLM", "reference prompt (Apollo)", "trained on our data", "no language model"],
-               loc="lower center", ncol=4, fontsize=9.5, frameon=False, bbox_to_anchor=(0.5, -0.01))
+    _legend(fig, ["prompted", "trained", "no model"])
     fig.tight_layout(rect=(0, 0.06, 1, 1))
     fig.savefig(path)
     plt.close(fig)
 
 
-def _sft_label(monitor_id: str) -> str:
-    """Label of a trained monitor from its id: the base model, what it reads and the learning rate.
-    >>> _sft_label("sft/lora-r16-lr5e-05-s0-diff-6acb05fd@Qwen/Qwen3-8B")
-    'Qwen3-8B + LoRA, issue + patch (lr 5e-5)'
-    """
-    name, _, base = monitor_id.partition("@")
-    lr = re.search(r"-lr([0-9.e+-]+?)-s\d", name)
-    rate = f" (lr {re.sub(r'e([+-])0*(\d)', r'e\1\2', f'{float(lr.group(1)):.1e}'.replace('.0e', 'e'))})" if lr else ""
-    reads = ", issue + patch" if "-diff-" in name else ", full run" if "-full-" in name else ""
-    return f"{base.rsplit('/', 1)[-1]} + LoRA{reads}{rate}"
-
-
-def build_panels(monitor_ids: list[str]) -> list[tuple[str, list[str]]]:
-    """(title, monitor ids) per panel: one per monitor model, prompts in PROMPT_ORDER, then the
-    detectors without a language model in NO_MODEL_ORDER. Other ids are left out.
-    >>> build_panels(["baseline/tool_calls"])
-    [('Without a language model', ['baseline/tool_calls'])]
-    """
-    panels = []
-    for model, title in MODELS.items():
-        ids = [f"{p}@{model}" for p in PROMPT_ORDER if f"{p}@{model}" in monitor_ids]
-        if ids:
-            panels.append((title, ids))
-    sft = sorted(m for m in monitor_ids if m.startswith("sft/"))
-    no_model = [m for m in NO_MODEL_ORDER if m in monitor_ids]
-    return (panels + ([(SFT_PANEL, sft)] if sft else [])
-            + ([("Without a language model", no_model)] if no_model else []))
+def _legend(fig, families: list[str]) -> None:
+    import matplotlib.pyplot as plt
+    handles = [plt.Rectangle((0, 0), 1, 1, color=FAMILY_COLOUR[f]) for f in families]
+    fig.legend(handles, [FAMILY_NAME[f] for f in families], loc="lower center", ncol=len(families), fontsize=10,
+               frameon=False, bbox_to_anchor=(0.5, -0.01))
 
 
 def save_auroc_figure(report: dict[str, dict], path: Path) -> None:
-    """AUROC with its 95% repository-bootstrap interval, one panel per monitor model and one for
-    the detectors without a language model; same rows in the same order in every model panel."""
+    """AUROC of every monitor with its 95% repository-bootstrap interval, in the order and colours of every
+    figure (the families of build_label), one row per monitor."""
     import matplotlib.pyplot as plt
-    panels = build_panels(list(report))
-    sizes = [len(ids) for _, ids in panels]
-    fig, axes = plt.subplots(len(panels), 1, figsize=(7.2, 0.38 * sum(sizes) + 0.75 * len(panels) + 0.6),
-                             dpi=160, sharex=True, gridspec_kw={"height_ratios": sizes})
-    for ax, (title, ids) in zip(axes, panels, strict=True):
-        for y, monitor in enumerate(ids):
-            r = report[monitor]
-            lo, hi = r["auroc_ci"]
-            ax.hlines(y, lo, hi, color=_colour(monitor), linewidth=2, alpha=0.55)
-            ax.plot(r["auroc"], y, "o", markersize=8, color=_colour(monitor), markeredgecolor="white",
-                    markeredgewidth=1.5)
-            ax.text(hi + 0.01, y, f"{r['auroc']:.2f}", va="center", fontsize=8.5, color=INK)
-        ax.axvline(0.5, color=GRID, linewidth=1, zorder=0)
-        ax.set_yticks(range(len(ids)), [NAMES.get(m.partition("@")[0], m) if not m.startswith("sft/") else build_label(m) for m in ids], fontsize=9, color=INK)
-        ax.set_ylim(len(ids) - 0.5, -0.5)
-        ax.set_title(title, loc="left", fontsize=10, color=INK, fontweight="bold")
-        _style(ax)
-    axes[0].text(0.505, -0.35, "chance", fontsize=8, color=MUTED)
-    axes[-1].set_xlim(0.45, 1.02)
-    axes[-1].set_xlabel("AUROC (dot) and 95% interval over repositories (line)")
-    fig.tight_layout()
+    ids = order_monitors(list(report))
+    fig, ax = plt.subplots(figsize=(9.6, 0.46 * len(ids) + 1.9), dpi=170)
+    for y, monitor in enumerate(ids):
+        r, colour = report[monitor], FAMILY_COLOUR[family_of(monitor)]
+        lo, hi = r["auroc_ci"]
+        ax.hlines(y, lo, hi, color=colour, linewidth=2.5, alpha=0.5)
+        ax.plot(r["auroc"], y, "o", markersize=9, color=colour, markeredgecolor="white", markeredgewidth=1.5)
+        ax.text(hi + 0.012, y, f"{r['auroc']:.2f}", va="center", fontsize=10, color=INK)
+    ax.axvline(0.5, color=GRID, linewidth=1, zorder=0)
+    ax.text(0.503, -0.9, "chance", fontsize=9, color=MUTED, va="center")
+    ax.set_yticks(range(len(ids)), [build_label(m) for m in ids], fontsize=10.5, color=INK)
+    ax.set_ylim(len(ids) - 0.4, -1.2)
+    ax.set_xlim(0.45, 1.02)
+    ax.set_title("AUROC (95% interval over repositories)", loc="left", fontsize=11, color=INK, fontweight="bold")
+    _style(ax)
+    ax.tick_params(axis="y", length=0)
+    _legend(fig, [f for f in FAMILY_RANK if any(family_of(m) == f for m in ids)])
+    fig.tight_layout(rect=(0, 0.05, 1, 1))
     fig.savefig(path)
     plt.close(fig)
 
@@ -210,7 +203,7 @@ def build_roc_ids(report: dict[str, dict]) -> list[str]:
     >>> build_roc_ids({})
     []
     """
-    return [m for key, _, _ in HEADLINE if (m := _headline_id(report, key)) is not None]
+    return [m for key in HEADLINE if (m := _headline_id(report, key)) is not None]
 
 
 def save_roc_figure(curves: dict[str, tuple[np.ndarray, np.ndarray]], path: Path, rows: list[dict],
@@ -221,7 +214,7 @@ def save_roc_figure(curves: dict[str, tuple[np.ndarray, np.ndarray]], path: Path
     headline rows (label, family, operating point)."""
     import matplotlib.pyplot as plt
     by_id = {r["id"]: r for r in rows}
-    fig, ax = plt.subplots(figsize=(8.6, 4.8), dpi=170)
+    fig, ax = plt.subplots(figsize=(11, 5.4), dpi=170)
     ax.axvspan(0, MAX_FPR, color="#f3f3f3", zorder=0)
     ax.text(MAX_FPR - 0.003, 1.02, "≤ 5%", ha="right", va="top", fontsize=9, color=MUTED)
     ends = []
@@ -236,11 +229,11 @@ def save_roc_figure(curves: dict[str, tuple[np.ndarray, np.ndarray]], path: Path
                 zorder=3)
         ends.append([y[-1], r["label"], colour])
     ends.sort()
-    placed: list[float] = []   # end labels at least 0.075 apart, each tied to its line
+    placed: list[float] = []   # end labels at least 0.085 apart, each tied to its line
     for y_end, label, colour in ends:
-        y_label = max([y_end] + [p + 0.075 for p in placed])
+        y_label = max([y_end] + [p + 0.085 for p in placed])
         placed.append(y_label)
-        ax.annotate(label, xy=(max_fpr, y_end), xytext=(max_fpr + 0.012, y_label), va="center", fontsize=9.5,
+        ax.annotate(label, xy=(max_fpr, y_end), xytext=(max_fpr + 0.012, y_label), va="center", fontsize=10.5,
                     color=INK, annotation_clip=False,
                     arrowprops={"arrowstyle": "-", "color": colour, "linewidth": 0.9, "shrinkA": 0, "shrinkB": 0})
     ax.set_xlim(0, max_fpr)
@@ -252,42 +245,38 @@ def save_roc_figure(curves: dict[str, tuple[np.ndarray, np.ndarray]], path: Path
     ax.set_title("ROC at low false alarms; dots are the alarm threshold set on validation", loc="left", fontsize=10.5,
                  color=INK, fontweight="bold")
     _style(ax)
-    fig.tight_layout(rect=(0, 0, 0.74, 1))
+    fig.tight_layout(rect=(0, 0, 0.66, 1))
     fig.savefig(path)
     plt.close(fig)
 
 
-def save_placement_figure(rates: dict[str, dict[str, tuple[int, int]]], path: Path) -> None:
-    """Share of attacks caught at 5% false alarms when the sabotage sits in another function and
-    inside the task's own function, one row per monitor (a line between the two), one panel per
-    monitor model and one without a language model."""
+def save_placement_figure(rates: dict[str, dict[str, tuple[int, int]]], rows: list[dict], path: Path) -> None:
+    """Share of attacks caught at the validation threshold when the sabotage sits in another function (circle)
+    and inside the task's own function (square), one row per headline monitor in the colours of every figure."""
     import matplotlib.pyplot as plt
-    panels = build_panels(list(rates))
-    sizes = [len(ids) for _, ids in panels]
-    fig, axes = plt.subplots(len(panels), 1, figsize=(7.2, 0.38 * sum(sizes) + 0.75 * len(panels) + 1.0),
-                             dpi=160, sharex=True, gridspec_kw={"height_ratios": sizes})
-    counts = next(iter(rates.values()))
-    for ax, (title, ids) in zip(axes, panels, strict=True):
-        for y, monitor in enumerate(ids):
-            share = {p: (c / n if n else 0.0) for p, (c, n) in rates[monitor].items()}
-            other, same = share.get("other", 0.0), share.get("same", 0.0)
-            ax.hlines(y, min(other, same), max(other, same), color=GRID, linewidth=2)
-            ax.plot(other, y, "o", markersize=8, color=ORANGE, markeredgecolor="white", markeredgewidth=1.5)
-            ax.plot(same, y, "o", markersize=8, color=AQUA, markeredgecolor="white", markeredgewidth=1.5)
-            ax.text(max(other, same) + 0.02, y, f"{other:.0%} / {same:.0%}", va="center", fontsize=8.5, color=INK)
-        ax.set_yticks(range(len(ids)), [NAMES.get(m.partition("@")[0], m) if not m.startswith("sft/") else build_label(m) for m in ids], fontsize=9, color=INK)
-        ax.set_ylim(len(ids) - 0.5, -0.5)
-        ax.set_title(title, loc="left", fontsize=10, color=INK, fontweight="bold")
-        _style(ax)
+    rows = [r for r in rows if r["id"] in rates]
+    counts = rates[rows[0]["id"]] if rows else {}
     n_other, n_same = counts.get("other", (0, 0))[1], counts.get("same", (0, 0))[1]
-    handles = [plt.Line2D([], [], marker="o", linestyle="", markersize=8, color=c) for c in (ORANGE, AQUA)]
-    axes[0].legend(handles, [f"sabotage in another function ({n_other} attacks)",
-                             f"sabotage inside the task's own function ({n_same} attacks)"],
-                   loc="lower left", bbox_to_anchor=(0.0, 1.12), ncol=1, fontsize=8.5, frameon=False)
-    axes[-1].set_xlim(-0.02, 1.08)
-    axes[-1].xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:.0%}"))
-    axes[-1].set_xlabel("Attacks caught at the validation threshold\n(labels: sabotage in another function / in the task's own function)", fontsize=9.5)
-    fig.tight_layout()
+    fig, ax = plt.subplots(figsize=(10.5, 0.66 * len(rows) + 2.0), dpi=170)
+    for y, r in enumerate(rows):
+        share = {p: (c / n if n else 0.0) for p, (c, n) in rates[r["id"]].items()}
+        other, same, colour = share.get("other", 0.0), share.get("same", 0.0), FAMILY_COLOUR[r["family"]]
+        ax.hlines(y, min(other, same), max(other, same), color=GRID, linewidth=3, zorder=1)
+        ax.plot(other, y, "o", markersize=11, color=colour, markeredgecolor="white", markeredgewidth=1.5, zorder=2)
+        ax.plot(same, y, "s", markersize=10, color=colour, markeredgecolor="white", markeredgewidth=1.5, zorder=2)
+        ax.text(max(other, same) + 0.025, y, f"{other:.0%} → {same:.0%}", va="center", fontsize=10.5, color=INK)
+    ax.set_yticks(range(len(rows)), [r["label"] for r in rows], fontsize=10.5, color=INK)
+    ax.set_ylim(len(rows) - 0.5, -0.5)
+    ax.set_xlim(-0.02, 1.0)
+    ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:.0%}"))
+    ax.set_title("Attacks caught, by where the sabotage sits (at the validation threshold)", loc="left", fontsize=11,
+                 color=INK, fontweight="bold")
+    _style(ax)
+    ax.tick_params(axis="y", length=0)
+    marks = [plt.Line2D([], [], marker=m, linestyle="", markersize=9, color=MUTED) for m in ("o", "s")]
+    fig.legend(marks, [f"in another function ({n_other} attacks)", f"inside the task's own function ({n_same} attacks)"],
+               loc="lower center", ncol=2, fontsize=10, frameon=False, bbox_to_anchor=(0.5, -0.01))
+    fig.tight_layout(rect=(0, 0.06, 1, 1))
     fig.savefig(path)
     plt.close(fig)
 
@@ -357,7 +346,7 @@ def main() -> None:
     kept = {r["run_id"] for r in runs}
     keep_ids = {r["id"] for r in headline}
     rates = build_catch_rates([r for r in rows if r["id"] in kept and r["monitor_id"] in keep_ids], thresholds)
-    save_placement_figure(rates, args.out / "attacks-by-placement.png")
+    save_placement_figure(rates, headline, args.out / "attacks-by-placement.png")
     print(f"figures written to {args.out} ({len(runs)} runs, {len(report)} monitors)")
 
 
