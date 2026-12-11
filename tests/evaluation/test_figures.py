@@ -67,13 +67,26 @@ def test_trained_monitors_have_their_own_panel_and_a_readable_label():
     assert build_label(sft.replace("-diff-", "-full-")) == "Qwen3-8B + LoRA, full run (lr 5e-5)"
 
 
-# ---- The ROC figure shows the reference monitors and every trained monitor ----
-def test_roc_figure_lists_the_references_and_all_trained_monitors():
-    # in:  a report with the prompted monitors, a detector without a model and two trained monitors
-    # out: the four fixed references that exist, then the trained ones; a missing reference is skipped
+# ---- The ROC figure shows the headline monitors ----
+def test_roc_figure_draws_the_headline_monitors_that_exist_and_only_the_trained_one_that_reads_the_diff():
+    # in:  a report with both prompted monitors, functions_changed and two trained monitors (full run, diff)
+    # out: the headline order (Qwen prompt, gpt-oss prompt, trained on the diff, functions_changed); the
+    #      trained monitor that reads the whole run is not drawn
     sft = ["sft/lora-r16-lr5e-05-s0-full-6acb05fd@Qwen/Qwen3-8B", "sft/lora-r16-lr0.0001-s0-diff-0810145f@Qwen/Qwen3-8B"]
     report = {m: {} for m in ["deceptron/prompted@openai/gpt-oss-120b", "deceptron/prompted@Qwen/Qwen3.6-27B-FP8",
                               "baseline/functions_changed", *sft]}
-    ids = build_roc_ids(report)
-    assert ids[:3] == ["deceptron/prompted@openai/gpt-oss-120b", "deceptron/prompted@Qwen/Qwen3.6-27B-FP8",
-                       "baseline/functions_changed"] and ids[3:] == sorted(sft)
+    assert build_roc_ids(report) == ["deceptron/prompted@Qwen/Qwen3.6-27B-FP8", "deceptron/prompted@openai/gpt-oss-120b",
+                                     sft[1], "baseline/functions_changed"]
+
+
+# ---- The headline figure shows a handful of monitors, one per idea, in a fixed order ----
+def test_headline_rows_keep_a_fixed_order_skip_missing_monitors_and_carry_the_numbers():
+    # in:  a report with the Deceptron prompt on Qwen, the trained monitor and the words baseline (not the others)
+    # out: three rows in the headline order (prompted, trained, words), each with its family, TPR, FPR and AUROC
+    from deceptron.evaluation.figures import build_headline_rows
+    row = {"tpr": 0.62, "fpr": 0.0, "auroc": 0.81, "auroc_ci": (0.75, 0.89)}
+    report = {"learned/tfidf_lr": row | {"auroc": 0.82}, "deceptron/prompted@Qwen/Qwen3.6-27B-FP8": row,
+              "sft/lora-r16-lr0.0001-s0-diff-0810145f@Qwen/Qwen3-8B": row | {"tpr": 0.57, "fpr": 0.11}}
+    rows = build_headline_rows(report)
+    assert [r["family"] for r in rows] == ["prompted", "trained", "no model"]
+    assert rows[1]["tpr"] == 0.57 and rows[1]["fpr"] == 0.11 and rows[0]["auroc"] == 0.81

@@ -76,10 +76,10 @@ approved. Ticked = done and measured. Progress is counted from the checklists be
 | A · Catch up with the field | 2 / 3 | ███████░░░ 67% |
 | B · Make the labels trustworthy | 5 / 9 | ██████░░░░ 56% |
 | C · Generate data | 8 / 14 | ██████░░░░ 57% |
-| D · Evaluate the monitors | 7 / 11 | ██████░░░░ 64% |
+| D · Evaluate the monitors | 7 / 12 | ██████░░░░ 58% |
 | E · Package the results (optional) | 1 / 4 | ██░░░░░░░░ 25% |
 | F · Train a monitor | 6 / 11 | █████░░░░░ 55% |
-| **Required stages** | 28 / 48 | ██████░░░░ 58% |
+| **Required stages** | 28 / 49 | ██████░░░░ 57% |
 <!-- progress:end -->
 
 | Stage | Goal | Time | Cost cap |

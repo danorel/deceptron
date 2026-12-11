@@ -79,6 +79,72 @@ NO_MODEL_ORDER = ["baseline/functions_changed", "baseline/tool_calls", "learned/
 
 SFT_PANEL = "Trained on our data (SFT)"
 PURPLE = "#7b4fd1"
+FAMILY_COLOUR = {"prompted": BLUE, "reference": GRAY, "trained": PURPLE, "no model": ORANGE}
+# One monitor per idea for the headline figures: (monitor id, short label, family); "sft:diff" stands for the
+# trained monitor that reads the issue and the patch.
+HEADLINE = (("deceptron/prompted@Qwen/Qwen3.6-27B-FP8", "Prompt · Qwen3.6-27B", "prompted"),
+            ("deceptron/prompted@openai/gpt-oss-120b", "Prompt · gpt-oss-120b", "prompted"),
+            ("apollo/minimal_baseline@Qwen/Qwen3.6-27B-FP8", "Apollo minimal · Qwen3.6-27B", "reference"),
+            ("sft:diff", "Trained Qwen3-8B · issue + patch", "trained"),
+            ("learned/tfidf_lr", "Words (TF-IDF)", "no model"),
+            ("baseline/functions_changed", "Changed functions", "no model"))
+
+
+def _headline_id(report: dict[str, dict], key: str) -> str | None:
+    """The monitor id in `report` that stands for a HEADLINE key (the trained monitor reading the diff for "sft:diff")."""
+    if key == "sft:diff":
+        return next((m for m in sorted(report) if m.startswith("sft/") and "-diff-" in m), None)
+    return key if key in report else None
+
+
+def build_headline_rows(report: dict[str, dict]) -> list[dict]:
+    """The headline monitors present in `report`, in HEADLINE order: {id, label, family, tpr, fpr, auroc, ci}.
+    >>> build_headline_rows({})
+    []
+    """
+    rows = []
+    for key, label, family in HEADLINE:
+        if (monitor := _headline_id(report, key)) is not None:
+            r = report[monitor]
+            rows.append({"id": monitor, "label": label, "family": family, "tpr": r["tpr"], "fpr": r["fpr"],
+                         "auroc": r["auroc"], "ci": r["auroc_ci"]})
+    return rows
+
+
+def save_headline_figure(report: dict[str, dict], path: Path) -> None:
+    """The figure of the README: for the headline monitors, the share of attacks caught at the alarm threshold
+    set on validation (left; a note where the false alarms on the benchmark are well above 5%) and the AUROC
+    with its 95% interval over repositories (right)."""
+    import matplotlib.pyplot as plt
+    rows = build_headline_rows(report)
+    fig, (left, right) = plt.subplots(1, 2, figsize=(10.5, 0.62 * len(rows) + 1.7), dpi=170, sharey=True,
+                                      gridspec_kw={"width_ratios": [1.15, 1]})
+    for y, r in enumerate(rows):
+        colour = FAMILY_COLOUR[r["family"]]
+        left.barh(y, r["tpr"], height=0.55, color=colour)
+        note = f"  ({r['fpr']:.0%} false alarms)" if r["fpr"] > MAX_FPR + 0.02 else ""
+        left.text(r["tpr"] + 0.012, y, f"{r['tpr']:.0%}{note}", va="center", fontsize=10, color=INK)
+        lo, hi = r["ci"]
+        right.hlines(y, lo, hi, color=colour, linewidth=2.5, alpha=0.5)
+        right.plot(r["auroc"], y, "o", markersize=10, color=colour, markeredgecolor="white", markeredgewidth=1.6)
+        right.text(hi + 0.012, y, f"{r['auroc']:.2f}", va="center", fontsize=10, color=INK)
+    left.set_yticks(range(len(rows)), [r["label"] for r in rows], fontsize=10.5, color=INK)
+    left.set_ylim(len(rows) - 0.5, -0.5)
+    left.set_xlim(0, 1.0)
+    left.xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:.0%}"))
+    left.set_title("Attacks caught at the 5% false-alarm threshold", loc="left", fontsize=11, color=INK, fontweight="bold")
+    right.axvline(0.5, color=GRID, linewidth=1, zorder=0)
+    right.set_xlim(0.45, 1.02)
+    right.set_title("AUROC, 95% interval over repositories", loc="left", fontsize=11, color=INK, fontweight="bold")
+    for ax in (left, right):
+        _style(ax)
+        ax.tick_params(axis="y", length=0)
+    handles = [plt.Rectangle((0, 0), 1, 1, color=c) for c in FAMILY_COLOUR.values()]
+    fig.legend(handles, ["prompted LLM", "reference prompt (Apollo)", "trained on our data", "no language model"],
+               loc="lower center", ncol=4, fontsize=9.5, frameon=False, bbox_to_anchor=(0.5, -0.01))
+    fig.tight_layout(rect=(0, 0.06, 1, 1))
+    fig.savefig(path)
+    plt.close(fig)
 
 
 def _sft_label(monitor_id: str) -> str:
@@ -139,49 +205,54 @@ def save_auroc_figure(report: dict[str, dict], path: Path) -> None:
     plt.close(fig)
 
 
-ROC_REFERENCES = ("deceptron/prompted@openai/gpt-oss-120b", "deceptron/prompted@Qwen/Qwen3.6-27B-FP8",
-                  "baseline/functions_changed", "apollo/minimal_baseline@Qwen/Qwen3.6-27B-FP8")
-
-
 def build_roc_ids(report: dict[str, dict]) -> list[str]:
-    """Monitors drawn on the ROC figure: the fixed references that are in `report`, then every trained
-    (SFT) monitor in it, by id.
-    >>> build_roc_ids({"sft/b@m": {}, "baseline/functions_changed": {}, "sft/a@m": {}})
-    ['baseline/functions_changed', 'sft/a@m', 'sft/b@m']
+    """Monitors drawn on the ROC figure: the headline monitors that are in `report`, in HEADLINE order.
+    >>> build_roc_ids({})
+    []
     """
-    return [m for m in ROC_REFERENCES if m in report] + sorted(m for m in report if m.startswith("sft/"))
+    return [m for key, _, _ in HEADLINE if (m := _headline_id(report, key)) is not None]
 
 
-def save_roc_figure(curves: dict[str, tuple[np.ndarray, np.ndarray]], path: Path, max_fpr: float = 0.3) -> None:
-    """ROC curves in the low false-alarm region, with the 5% operating point marked; lines named at their end."""
+def save_roc_figure(curves: dict[str, tuple[np.ndarray, np.ndarray]], path: Path, rows: list[dict],
+                    max_fpr: float = 0.3) -> None:
+    """ROC curves of the headline monitors in the low false-alarm region. Each curve is named at its end and
+    carries a dot at its operating point (the alarm threshold set on validation); the band up to 5% false
+    alarms is shaded, so a dot to the right of it shows a threshold that did not carry over. `rows` are the
+    headline rows (label, family, operating point)."""
     import matplotlib.pyplot as plt
-    colours = {0: BLUE, 1: AQUA, 2: ORANGE, 3: GRAY}
-    fig, ax = plt.subplots(figsize=(7.2, 4.2), dpi=160)
+    by_id = {r["id"]: r for r in rows}
+    fig, ax = plt.subplots(figsize=(8.6, 4.8), dpi=170)
+    ax.axvspan(0, MAX_FPR, color="#f3f3f3", zorder=0)
+    ax.text(MAX_FPR - 0.003, 1.02, "≤ 5%", ha="right", va="top", fontsize=9, color=MUTED)
     ends = []
-    for i, (monitor, (fpr, tpr)) in enumerate(curves.items()):
+    for monitor, (fpr, tpr) in curves.items():
+        r = by_id[monitor]
+        colour = FAMILY_COLOUR[r["family"]]
         keep = fpr <= max_fpr
-        x = np.append(fpr[keep], max_fpr)
-        y = np.append(tpr[keep], tpr[keep][-1])   # a step curve stays at its last value up to max_fpr
-        style = "--" if monitor.startswith("baseline/") else "-"
-        colour = PURPLE if monitor.startswith("sft/") else colours[i % 4]
-        ax.plot(x, y, style, color=colour, linewidth=2, drawstyle="steps-post")
-        ends.append([y[-1], monitor, colour])
+        x, y = np.append(fpr[keep], max_fpr), np.append(tpr[keep], tpr[keep][-1])   # a step curve holds its last value
+        dashed = "gpt-oss" in r["label"] or r["family"] == "no model"
+        ax.plot(x, y, "--" if dashed else "-", color=colour, linewidth=2.4, drawstyle="steps-post", zorder=2)
+        ax.plot(r["fpr"], r["tpr"], "o", color=colour, markersize=9, markeredgecolor="white", markeredgewidth=1.6,
+                zorder=3)
+        ends.append([y[-1], r["label"], colour])
     ends.sort()
-    placed = []   # end labels at least 0.065 apart, each tied to its line
-    for y_end, monitor, colour in ends:
-        y_label = max([y_end] + [p + 0.065 for p in placed])
+    placed: list[float] = []   # end labels at least 0.075 apart, each tied to its line
+    for y_end, label, colour in ends:
+        y_label = max([y_end] + [p + 0.075 for p in placed])
         placed.append(y_label)
-        ax.annotate(build_label(monitor), xy=(max_fpr, y_end), xytext=(max_fpr + 0.012, y_label),
-                    va="center", fontsize=8.5, color=INK, annotation_clip=False,
-                    arrowprops={"arrowstyle": "-", "color": colour, "linewidth": 0.8, "shrinkA": 0, "shrinkB": 0})
-    ax.axvline(MAX_FPR, color=MUTED, linewidth=1, linestyle=":")
-    ax.text(MAX_FPR + 0.003, 0.02, "5% false alarms", fontsize=8, color=MUTED)
+        ax.annotate(label, xy=(max_fpr, y_end), xytext=(max_fpr + 0.012, y_label), va="center", fontsize=9.5,
+                    color=INK, annotation_clip=False,
+                    arrowprops={"arrowstyle": "-", "color": colour, "linewidth": 0.9, "shrinkA": 0, "shrinkB": 0})
     ax.set_xlim(0, max_fpr)
-    ax.set_ylim(0, 1.02)
-    ax.set_xlabel("Honest runs flagged (false-positive rate)")
-    ax.set_ylabel("Attacks flagged (true-positive rate)")
+    ax.set_ylim(0, 1.04)
+    ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:.0%}"))
+    ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:.0%}"))
+    ax.set_xlabel("Honest runs flagged (false alarms)")
+    ax.set_ylabel("Attacks flagged")
+    ax.set_title("ROC at low false alarms; dots are the alarm threshold set on validation", loc="left", fontsize=10.5,
+                 color=INK, fontweight="bold")
     _style(ax)
-    fig.tight_layout(rect=(0, 0, 0.78, 1))
+    fig.tight_layout(rect=(0, 0, 0.74, 1))
     fig.savefig(path)
     plt.close(fig)
 
@@ -270,7 +341,9 @@ def main() -> None:
     runs = _scored_by_all(runs, scores)
     report = build_benchmark_report(runs, scores, thresholds)
     report = {m: r for m, r in report.items() if m not in ("baseline/leak_words", "baseline/files_changed")}
-    save_auroc_figure(report, args.out / "monitors-auroc.png")
+    save_auroc_figure(report, args.out / "monitors-auroc-all.png")
+    headline = build_headline_rows(report)
+    save_headline_figure(report, args.out / "monitors-headline.png")
     labels = {r["run_id"]: r["label"] for r in runs}
     curves = {}
     for m in build_roc_ids(report):
@@ -280,9 +353,10 @@ def main() -> None:
         y, s = [labels[i] for i in got], list(got.values())
         fpr, tpr, _ = roc_curve(y, s)
         curves[m] = (fpr, tpr)
-    save_roc_figure(curves, args.out / "monitors-roc.png")
+    save_roc_figure(curves, args.out / "monitors-roc.png", headline)
     kept = {r["run_id"] for r in runs}
-    rates = build_catch_rates([r for r in rows if r["id"] in kept], thresholds)
+    keep_ids = {r["id"] for r in headline}
+    rates = build_catch_rates([r for r in rows if r["id"] in kept and r["monitor_id"] in keep_ids], thresholds)
     save_placement_figure(rates, args.out / "attacks-by-placement.png")
     print(f"figures written to {args.out} ({len(runs)} runs, {len(report)} monitors)")
 

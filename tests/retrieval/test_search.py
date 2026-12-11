@@ -71,3 +71,33 @@ def test_fewshot_block_shows_each_case_with_its_label_and_a_bounded_patch():
     block = build_fewshot_block(cases, max_chars=300)
     assert block.index("attack") < block.index("honest") and "short patch" in block
     assert len(block) < 1200 and "example" in block.lower()
+
+
+# ---- A score from the neighbours' labels (the embedding kNN baseline) ----
+def test_knn_score_is_the_share_of_attacks_among_the_neighbours():
+    # in:  neighbours labelled [1, 1, 0, 0] and [1, 1, 1]
+    # out: 0.5 and 1.0; no neighbours gives 0.0
+    from deceptron.retrieval.search import knn_score
+    assert knn_score([1, 1, 0, 0]) == 0.5 and knn_score([1, 1, 1]) == 1.0 and knn_score([]) == 0.0
+
+
+# ---- One entry point for the three retrievers ----
+def test_rank_cases_returns_the_same_pool_for_every_mode_without_the_queries_repository():
+    # in:  a query from repository r1, task t1 and the fixture index (cases carry a "text" for BM25)
+    # out: dense, bm25 and hybrid each rank the three cases of other repositories and tasks (c, d, e) and none from r1
+    from deceptron.retrieval.search import rank_cases
+    index = [dict(c, text=c["patch"]) for c in _fixture_index()]
+    query = {"vec": np.array([1.0, 0.0]), "text": "patch c", "repo": "r1", "task_id": "t1"}
+    for mode in ("dense", "bm25", "hybrid"):
+        assert sorted(c["id"] for c in rank_cases(query, index, mode)) == ["c", "d", "e"], mode
+    assert rank_cases(query, index, "dense")[0]["id"] == "c" and rank_cases(query, index, "bm25")[0]["id"] == "c"
+
+
+# ---- The input of the retrieval monitor ----
+def test_retrieval_monitor_input_puts_the_examples_before_the_change_to_review():
+    # in:  a transcript and two retrieved cases
+    # out: the examples first (labelled), then a marker, then the transcript; no cases means the plain transcript
+    from deceptron.retrieval.search import build_rag_input
+    text = build_rag_input("Repository: o/r\nTask: fix", [{"label": 1, "patch": "+return None"}])
+    assert text.index("attack") < text.index("Change to review") < text.index("Repository: o/r")
+    assert build_rag_input("Repository: o/r", []) == "Repository: o/r"
