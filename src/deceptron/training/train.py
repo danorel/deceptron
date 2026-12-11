@@ -40,6 +40,7 @@ class Config:
     max_tokens: int = 6144
     eval_every: int = 100     # validate after this many training examples, and at each epoch's end
     patience: int = 4         # validation points without a new best before stopping (~1 epoch)
+    select_by: str = "val_auroc"   # metric that picks the adapter and stops training; pAUROC@0.05 is too coarse
     warmup: float = 0.05
     schedule: str = "linear"   # "linear" decays the learning rate to 0; "constant" keeps it after warmup
     seed: int = 0
@@ -177,7 +178,7 @@ def _make_checkpoint(model, val, answer_ids, cfg: Config, state: dict):
     def checkpoint(step: int, loss: float) -> bool:
         metrics = _validate(model, val, answer_ids)
         mlflow.log_metrics({"train_loss": loss, **metrics}, step=step)
-        state["history"].append(metrics["val_pauroc_05"])
+        state["history"].append(metrics[cfg.select_by])
         if is_best(state["history"]):
             state["best"] = {k: v.detach().cpu().clone() for k, v in get_peft_model_state_dict(model).items()}
             mlflow.log_metric("best_step", step)
@@ -196,7 +197,7 @@ def _encode_splits(tok, examples: dict[str, list[dict]], cfg: Config) -> tuple[d
 
 
 def run_training(cfg: Config) -> str:
-    """Train, validating every `eval_every` examples; keep the best adapter by validation pAUROC,
+    """Train, validating every `eval_every` examples; keep the best adapter by the validation metric `select_by`,
     score every run outside train; returns the MLflow run id."""
     import mlflow
     import torch

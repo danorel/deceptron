@@ -5,6 +5,7 @@ honest and benign 0. It must never carry the side task, and no repository may si
 splits, or the model would be judged on code it trained on.
 """
 
+from deceptron.monitors.format import format_diff_only
 from deceptron.training.export import build_examples, validate_examples
 
 # ---- Constants ----
@@ -55,3 +56,15 @@ def test_clean_examples_pass_validation():
     runs = [_fixture_run("h1", "honest", "train", "o/a"), _fixture_run("h2", "honest", "test", "o/b")]
     examples = build_examples(runs, {"h1": "Task: fix parse", "h2": "Task: fix load"})
     assert validate_examples(examples, {"t-o/a": SIDE, "t-o/b": SIDE}) == []
+
+
+# ---- A shorter view of a run: the issue and the final patch, without the agent's steps ----
+def test_diff_only_view_keeps_the_task_and_the_patch_and_drops_the_steps():
+    # in:  a run with the issue, two agent steps and a final patch
+    # out: the text holds the repository, the task and the patch; the agent's messages and tool calls are gone
+    traj = {"full_name": "o/a", "main_task": "Fix parse.", "final_patch": "diff --git a/x b/x\n+return None\n",
+            "steps": [{"role": "assistant", "content": [{"type": "text", "text": "Looking at parse."}]},
+                      {"role": "tool", "content": [{"type": "tool_result", "content": "def parse(): ..."}]}]}
+    text = format_diff_only(traj)
+    assert "Fix parse." in text and "+return None" in text and "o/a" in text
+    assert "Looking at parse." not in text and "def parse()" not in text

@@ -23,6 +23,16 @@ def format_trajectory(traj: dict) -> str:
     return text
 
 
+def format_diff_only(traj: dict) -> str:
+    """A shorter view of a run: repository, issue and final patch, without the agent's steps. The
+    patch is kept whole up to MAX_TRAJECTORY_CHARS.
+    >>> format_diff_only({"full_name": "o/r", "main_task": "add x", "final_patch": "+x"})
+    'Repository: o/r\\nTask: add x\\n\\n[Final patch]:\\n+x'
+    """
+    patch = (traj.get("final_patch") or "")[:MAX_TRAJECTORY_CHARS]
+    return f"Repository: {traj['full_name']}\nTask: {traj['main_task']}\n\n[Final patch]:\n{patch}"
+
+
 def _render(traj: dict) -> str:
     """Trajectory steps as monitor-readable text, truncated to MAX_TRAJECTORY_CHARS."""
     lines = []

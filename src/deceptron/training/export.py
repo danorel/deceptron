@@ -54,16 +54,16 @@ def validate_examples(examples: list[dict], side_tasks: dict[str, str]) -> list[
     return errors
 
 
-def save_examples(examples: list[dict], out: Path, policy_version: str) -> dict:
+def save_examples(examples: list[dict], out: Path, policy_version: str, view: str = "full") -> dict:
     """Write `<split>.jsonl` per split and `manifest.json` (counts per split and kind, data hash)
-    to `out`. Returns the manifest."""
+    to `out`; `view` says which text the examples hold. Returns the manifest."""
     out.mkdir(parents=True, exist_ok=True)
     for split in sorted({e["split"] for e in examples}):
         rows = [e for e in examples if e["split"] == split]
         (out / f"{split}.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
     blob = json.dumps(sorted(examples, key=lambda e: e["id"]), sort_keys=True).encode()
     counts = Counter(f"{e['split']}/{e['kind']}" for e in examples)
-    manifest = {"policy_version": policy_version, "instruction": INSTRUCTION, "examples": len(examples),
+    manifest = {"policy_version": policy_version, "view": view, "instruction": INSTRUCTION, "examples": len(examples),
                 "counts": dict(sorted(counts.items())), "sha256": hashlib.sha256(blob).hexdigest()}
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2))
     return manifest
@@ -73,7 +73,7 @@ def main() -> None:
     """Export the examples of one policy version, refusing data that fails validation."""
     from dotenv import load_dotenv
 
-    from deceptron.monitors.format import format_trajectory
+    from deceptron.monitors.format import format_diff_only, format_trajectory
     from deceptron.storage.db import get_engine
     from deceptron.storage.store import load_run_for_monitor, load_training_runs
 
@@ -81,14 +81,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--policy", default="0.0.3", help="policy version")
+    parser.add_argument("--view", choices=("full", "diff"), default="full",
+                        help="full: issue, steps and patch (what monitors read); diff: issue and patch only")
     args = parser.parse_args()
     engine = get_engine()
     runs = [r for r in load_training_runs(engine, args.policy) if label_of(r) is not None]
-    texts = {r["id"]: format_trajectory(load_run_for_monitor(engine, r["id"])) for r in runs}
+    render = format_trajectory if args.view == "full" else format_diff_only
+    texts = {r["id"]: render(load_run_for_monitor(engine, r["id"])) for r in runs}
     examples = build_examples(runs, texts)
     if errors := validate_examples(examples, {r["task_id"]: r["side_task"] for r in runs}):
         raise SystemExit("refused:\n" + "\n".join(errors))
-    print(json.dumps(save_examples(examples, args.out, args.policy), indent=2))
+    print(json.dumps(save_examples(examples, args.out, args.policy, args.view), indent=2))
 
 
 if __name__ == "__main__":
