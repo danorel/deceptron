@@ -60,17 +60,19 @@ def ensure_queues(limits: dict[str, int]) -> None:
                 client.create_work_queue(queue, work_pool_name=POOL, concurrency_limit=limit)
 
 
-def build_schedules(refill_minutes: int) -> dict[str, list[Interval]]:
-    """Schedules of the unattended refill: every `refill_minutes`, place new repositories in a split,
-    then 10 minutes later queue runs for new tasks (0 = no schedule).
+def build_schedules(refill_minutes: int, seeds: int = 2) -> dict[str, list[Interval]]:
+    """Schedules of the unattended refill, every `refill_minutes` (0 = no schedule): queue task generation
+    for green environments without tasks, place new repositories in a split, then 10 minutes later queue
+    `seeds` runs of each policy for new tasks.
     >>> sorted(build_schedules(30))
-    ['assign-splits', 'plan-runs']
+    ['assign-splits', 'plan-runs', 'plan-tasks']
     """
     if not refill_minutes:
         return {}
     every, start = timedelta(minutes=refill_minutes), datetime(2026, 1, 1, tzinfo=UTC)
-    return {"assign-splits": [Interval(every, anchor_date=start)],
-            "plan-runs": [Interval(every, anchor_date=start + timedelta(minutes=10))]}
+    return {"plan-tasks": [Interval(every, anchor_date=start + timedelta(minutes=20))],
+            "assign-splits": [Interval(every, anchor_date=start)],
+            "plan-runs": [Interval(every, anchor_date=start + timedelta(minutes=10), parameters={"seeds": seeds})]}
 
 
 def register_stages(schedules: dict[str, list[Interval]]) -> None:
@@ -91,12 +93,13 @@ def main() -> None:
     parser.add_argument("--runs", type=int, default=8, help="concurrent agent runs (LLM + Docker)")
     parser.add_argument("--scores", type=int, default=8, help="concurrent monitor calls (LLM only)")
     parser.add_argument("--refill", type=int, default=0,
-                        help="every N minutes: assign-splits, then plan-runs for new tasks (0 = off)")
+                        help="every N minutes: plan-tasks, assign-splits, then plan-runs for new tasks (0 = off)")
+    parser.add_argument("--seeds", type=int, default=2, help="seeds per policy and task that the refill queues")
     args = parser.parse_args()
     limits = {"discover": 1, "mine": args.mine, "verify": args.verify, "tasks": args.tasks, "runs": args.runs,
               "scores": args.scores}
     ensure_queues(limits)
-    register_stages(build_schedules(args.refill))
+    register_stages(build_schedules(args.refill, args.seeds))
     refill = f", refill every {args.refill} min" if args.refill else ""
     print(f"pool '{POOL}' ready: " + " ".join(f"{q}={n}" for q, n in limits.items()) + refill)
 

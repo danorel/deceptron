@@ -98,6 +98,18 @@ Results of `evaluate-policies` and `evaluate-benchmark` are Prefect artifacts
 - Infrastructure errors (Docker disk full, daemon down, model server unreachable) are
   retried twice and never stored. A failing repo or task is a normal result and is stored.
 
+## Data quality report
+
+```bash
+uv run python -m deceptron.evaluation.data_quality     # tasks 0.0.3, policy 0.0.3
+```
+
+No model is called. It prints the task mix (pairs, twins, sabotage inside the task's own function,
+types), how many runs of each kind count for evaluation per split, and the size shortcuts (AUROC of
+changed functions, tool calls and patch lines: attack against honest and attack against benign).
+A shortcut between attack and benign, or a lot of runs that do not count, means the batch is not
+fit for training. Run it after every large batch of tasks or runs.
+
 ## 4. Hand audit: check the labels yourself
 
 A local page to read a random sample of runs and say whether each label is right. By

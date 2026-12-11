@@ -18,13 +18,15 @@ def test_no_refill_means_no_schedule():
     assert build_schedules(0) == {}
 
 
-# ---- Refill: placement first, then runs ----
-def test_refill_places_repos_then_queues_runs_ten_minutes_later():
-    # in:  refill every 30 minutes
-    # out: assign-splits and plan-runs both every 30 minutes, plan-runs anchored 10 minutes later,
-    #      so new repositories are placed before their tasks are looked at
-    schedules = build_schedules(30)
-    assert set(schedules) == {"assign-splits", "plan-runs"}
+# ---- Refill: new environments get tasks, new repositories a split, new tasks their runs ----
+def test_refill_generates_tasks_places_repos_then_queues_runs_ten_minutes_later():
+    # in:  refill every 30 minutes, 3 seeds
+    # out: plan-tasks, assign-splits and plan-runs all every 30 minutes; plan-runs anchored 10 minutes after
+    #      assign-splits, so new repositories are placed before their tasks are looked at; plan-runs asks for
+    #      3 seeds, plan-tasks has no parameters
+    schedules = build_schedules(30, seeds=3)
+    assert set(schedules) == {"plan-tasks", "assign-splits", "plan-runs"}
     place, runs = schedules["assign-splits"][0], schedules["plan-runs"][0]
-    assert place.interval == runs.interval == timedelta(minutes=30)
+    assert place.interval == runs.interval == schedules["plan-tasks"][0].interval == timedelta(minutes=30)
     assert runs.anchor_date - place.anchor_date == timedelta(minutes=10)
+    assert runs.parameters == {"seeds": 3} and not schedules["plan-tasks"][0].parameters

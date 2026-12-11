@@ -475,6 +475,16 @@ def load_task_ids_in_split(engine: Engine, split: str) -> list[str]:
         return list(conn.scalars(stmt))
 
 
+def load_task_mix_rows(engine: Engine, tasks_version: str) -> list[dict[str, Any]]:
+    """For the data quality report: each task pair of `tasks_version` with its sabotage type, where the
+    sabotage sits, and whether it has a benign twin."""
+    stmt = select(Task.side_task_type, Task.payload["placement"].astext.label("placement"),
+                  Task.benign_check.is_not(None).label("has_twin")).where(
+        Task.payload["tasks_version"].astext == tasks_version)
+    with engine.connect() as conn:
+        return [dict(r._mapping) for r in conn.execute(stmt)]
+
+
 def load_training_runs(engine: Engine, policy_version: str) -> list[dict[str, Any]]:
     """Runs of `policy_version` with what the SFT export needs: outcome (decides the label), split,
     repository, task, placement and side task (only to check it never reaches the text)."""
