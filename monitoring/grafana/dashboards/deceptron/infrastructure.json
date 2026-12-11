@@ -102,8 +102,17 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "DCGM_FI_DEV_GPU_UTIL",
-     "legendFormat": "GPU {{gpu}}",
+     "expr": "DCGM_FI_DEV_GPU_UTIL{host!=\"gpu\"}",
+     "legendFormat": "GPU ({{host}})",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    },
+    {
+     "refId": "B",
+     "expr": "DCGM_FI_DEV_GPU_UTIL{host=\"gpu\"}",
+     "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -116,7 +125,24 @@
      "min": 0,
      "max": 100
     },
-    "overrides": []
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byFrameRefID",
+       "options": "B"
+      },
+      "properties": [
+       {
+        "id": "custom.hideFrom",
+        "value": {
+         "legend": true,
+         "tooltip": false,
+         "viz": false
+        }
+       }
+      ]
+     }
+    ]
    },
    "gridPos": {
     "x": 0,
@@ -137,8 +163,17 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "DCGM_FI_DEV_FB_USED * 1024 * 1024",
-     "legendFormat": "used {{gpu}}",
+     "expr": "DCGM_FI_DEV_FB_USED{host!=\"gpu\"} * 1024 * 1024",
+     "legendFormat": "GPU ({{host}}) used",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    },
+    {
+     "refId": "C",
+     "expr": "(DCGM_FI_DEV_FB_USED{host!=\"gpu\"} + DCGM_FI_DEV_FB_FREE{host!=\"gpu\"}) * 1024 * 1024",
+     "legendFormat": "GPU ({{host}}) total",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -146,8 +181,17 @@
     },
     {
      "refId": "B",
-     "expr": "(DCGM_FI_DEV_FB_USED + DCGM_FI_DEV_FB_FREE) * 1024 * 1024",
-     "legendFormat": "total {{gpu}}",
+     "expr": "DCGM_FI_DEV_FB_USED{host=\"gpu\"} * 1024 * 1024",
+     "legendFormat": "GPU (deceptron) used",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    },
+    {
+     "refId": "D",
+     "expr": "(DCGM_FI_DEV_FB_USED{host=\"gpu\"} + DCGM_FI_DEV_FB_FREE{host=\"gpu\"}) * 1024 * 1024",
+     "legendFormat": "GPU (deceptron) total",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -159,7 +203,40 @@
      "unit": "bytes",
      "min": 0
     },
-    "overrides": []
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byFrameRefID",
+       "options": "B"
+      },
+      "properties": [
+       {
+        "id": "custom.hideFrom",
+        "value": {
+         "legend": true,
+         "tooltip": false,
+         "viz": false
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byFrameRefID",
+       "options": "D"
+      },
+      "properties": [
+       {
+        "id": "custom.hideFrom",
+        "value": {
+         "legend": true,
+         "tooltip": false,
+         "viz": false
+        }
+       }
+      ]
+     }
+    ]
    },
    "gridPos": {
     "x": 12,
@@ -180,8 +257,17 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "DCGM_FI_DEV_POWER_USAGE",
-     "legendFormat": "GPU {{gpu}}",
+     "expr": "DCGM_FI_DEV_POWER_USAGE{host!=\"gpu\"}",
+     "legendFormat": "GPU ({{host}})",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    },
+    {
+     "refId": "B",
+     "expr": "DCGM_FI_DEV_POWER_USAGE{host=\"gpu\"}",
+     "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -193,7 +279,24 @@
      "unit": "watt",
      "min": 0
     },
-    "overrides": []
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byFrameRefID",
+       "options": "B"
+      },
+      "properties": [
+       {
+        "id": "custom.hideFrom",
+        "value": {
+         "legend": true,
+         "tooltip": false,
+         "viz": false
+        }
+       }
+      ]
+     }
+    ]
    },
    "gridPos": {
     "x": 0,
@@ -214,8 +317,17 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "DCGM_FI_DEV_GPU_TEMP",
-     "legendFormat": "GPU {{gpu}}",
+     "expr": "DCGM_FI_DEV_GPU_TEMP{host!=\"gpu\"}",
+     "legendFormat": "GPU ({{host}})",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    },
+    {
+     "refId": "B",
+     "expr": "DCGM_FI_DEV_GPU_TEMP{host=\"gpu\"}",
+     "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -226,7 +338,24 @@
     "defaults": {
      "unit": "celsius"
     },
-    "overrides": []
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byFrameRefID",
+       "options": "B"
+      },
+      "properties": [
+       {
+        "id": "custom.hideFrom",
+        "value": {
+         "legend": true,
+         "tooltip": false,
+         "viz": false
+        }
+       }
+      ]
+     }
+    ]
    },
    "gridPos": {
     "x": 8,
@@ -247,17 +376,17 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "up{job=\"dcgm\"}",
-     "legendFormat": "dcgm",
+     "expr": "up{job=\"dcgm\",host!=\"gpu\"}",
+     "legendFormat": "{{host}} dcgm",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
      }
     },
     {
-     "refId": "B",
-     "expr": "up{job=\"vllm\"}",
-     "legendFormat": "vllm",
+     "refId": "C",
+     "expr": "up{job=\"vllm\",host!=\"gpu\"}",
+     "legendFormat": "{{host}} vllm",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"

@@ -7,7 +7,9 @@ scrape_configs:
   - job_name: vllm
     static_configs:
       - targets: ["host.docker.internal:8000"]
-        labels: {host: gpu}
+        labels: {host: deceptron}
+      - targets: ["host.docker.internal:8001"]
+        labels: {host: support}
 
   # The compose PostgreSQL (pipeline and Prefect databases), from inside the compose network.
   - job_name: postgres
@@ -18,4 +20,6 @@ scrape_configs:
   - job_name: dcgm
     static_configs:
       - targets: ["host.docker.internal:9400"]
-        labels: {host: gpu}
+        labels: {host: deceptron}
+      - targets: ["host.docker.internal:9401"]
+        labels: {host: support}

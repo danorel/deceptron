@@ -17,7 +17,7 @@ discovery.relabel "gpu" {
   }
   rule {
     target_label = "host"
-    replacement  = "gpu"
+    replacement  = sys.env("GPU_HOST")
   }
 }
 
