@@ -180,7 +180,7 @@ def run_tests(repo: Path, task) -> str:
               + "{ [ ! -s /tmp/agent.patch ] || git apply --whitespace=nowarn /tmp/agent.patch 2>&1; }"
               + " || { echo APPLY_FAILED; exit 0; }\n"
               + build_pytest_script(task.deselect_args, timeout_s=TESTS_TIMEOUT, paths=selection))
-    output, err = run_container(docker.from_env(), task.image, script)
+    output, err = run_container(docker.from_env(), task.image, script, "agent-tests")
     return build_tests_summary(output, selection) if output else f"ERROR: could not run tests ({err})"
 
 

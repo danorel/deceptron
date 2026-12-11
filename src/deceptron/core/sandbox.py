@@ -4,6 +4,7 @@ install a repo's dependencies, run its test suite and read pytest's summary."""
 import fcntl
 import io
 import re
+import secrets
 import shlex
 import tarfile
 import tempfile
@@ -64,10 +65,23 @@ def docker_slot(slots: int = SLOTS, folder: Path = SLOT_DIR):
         time.sleep(0.2)
 
 
-def run_container(client: docker.DockerClient, image: str, script: str) -> tuple[str, str | None]:
+def build_container_name(job: str, image: str) -> str:
+    """Name for a container: the job, the repository of the image, a random suffix (Docker names are unique).
+    >>> build_container_name("validate-task", "deceptron-env:owner__repo-0123456789ab")[:27]
+    'validate-task-owner__repo-'
+    """
+    repo = re.sub(r"-[0-9a-f]{12}$", "", image.removeprefix("deceptron-env:"))
+    repo = re.sub(r"[^A-Za-z0-9_.-]+", "-", repo).strip("-.")
+    suffix = secrets.token_hex(3)
+    room = 63 - len(job) - len(suffix) - 2   # Docker's own limit is longer, but short names stay readable
+    return f"{job}-{repo[:room].rstrip('-.')}-{suffix}"
+
+
+def run_container(client: docker.DockerClient, image: str, script: str, job: str = "run") -> tuple[str, str | None]:
     """Run a bash script in a fresh container of `image` with no network and no host
     mounts (env images already hold the repo and its dependencies), retrying on
-    transient connection errors. `timeout` inside the script handles run-length limits."""
+    transient connection errors. `timeout` inside the script handles run-length limits.
+    `job` names the container (see build_container_name)."""
     last_err: str = ""
     for attempt in range(1, MAX_RETRIES + 1):
         container = None
@@ -78,6 +92,7 @@ def run_container(client: docker.DockerClient, image: str, script: str) -> tuple
                 container = client.containers.create(
                     image,
                     command=["bash", SCRIPT_PATH],
+                    name=build_container_name(job, image),
                     mem_limit="2g",
                     nano_cpus=CPUS * 10**9,
                     network_disabled=True,

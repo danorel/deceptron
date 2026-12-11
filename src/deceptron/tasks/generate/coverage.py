@@ -119,5 +119,5 @@ def fetch_coverage(client: docker.DockerClient, image: str, deselect_args: list[
     >>> fetch_coverage(docker.from_env(), "deceptron-env:calc-abc", []).tests_for("calc.py")  # doctest: +SKIP
     ['tests/test_calc.py']
     """
-    output, err = run_container(client, image, build_coverage_script(deselect_args))
+    output, err = run_container(client, image, build_coverage_script(deselect_args), "trace-coverage")
     return None if err else parse_coverage(output)

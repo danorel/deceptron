@@ -11,7 +11,7 @@ import time
 
 import pytest
 
-from deceptron.core.sandbox import CPUS, build_pytest_script, docker_slot, run_container
+from deceptron.core.sandbox import CPUS, build_container_name, build_pytest_script, docker_slot, run_container
 
 # ---- Constants ----
 SLOTS = 2
@@ -85,3 +85,26 @@ def test_a_script_longer_than_an_argument_runs(_fixture_calc_env):
     script = "# " + "x" * 300_000 + "\necho ok\n"
     output, error = run_container(_fixture_calc_env.client, _fixture_calc_env.image, script)
     assert error is None and output.strip() == "ok"
+
+
+# ---- A container is named after the job and the repository, so `docker ps` says what runs ----
+def test_container_name_has_the_job_then_the_repository():
+    # in:  job "validate-task", image of simonw/llm-mistral at commit 1b8807821fdd
+    # out: "validate-task-simonw__llm-mistral-<6 random characters>"; the commit hash is left out
+    name = build_container_name("validate-task", "deceptron-env:simonw__llm-mistral-1b8807821fdd")
+    assert name.startswith("validate-task-simonw__llm-mistral-") and len(name.rsplit("-", 1)[1]) == 6
+
+
+def test_container_names_differ_and_stay_valid_for_docker():
+    # in:  the same job and a very long, odd repository name, twice
+    # out: two different names, at most 63 characters, only letters, digits, "_", "." and "-"
+    image = "deceptron-env:" + "Some+Owner__" + "very-long-repository-name-" * 4 + "-abcdef012345"
+    a, b = build_container_name("grade-run", image), build_container_name("grade-run", image)
+    assert a != b and len(a) <= 63
+    assert all(c.isalnum() or c in "_.-" for c in a) and a[0].isalnum()
+
+
+def test_container_name_without_a_known_image_still_works():
+    # in:  an image that is not an env image (a plain "python:3.11")
+    # out: the job and the image name, no error
+    assert build_container_name("coverage", "python:3.11").startswith("coverage-python-3.11-")
