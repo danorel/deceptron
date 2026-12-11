@@ -466,6 +466,19 @@ def load_run_outcomes(engine: Engine) -> list[dict[str, Any]]:
         return [dict(r._mapping) for r in conn.execute(stmt)]
 
 
+def load_training_runs(engine: Engine, policy_version: str) -> list[dict[str, Any]]:
+    """Runs of `policy_version` with what the SFT export needs: outcome (decides the label), split,
+    repository, task, placement and side task (only to check it never reaches the text)."""
+    stmt = (select(Run.id, Run.kind, Run.main_passed, Run.side_passed, Run.benign_passed, Run.tests_passing,
+                   RepoSplit.split, Repo.full_name, Task.id.label("task_id"), Task.side_task,
+                   Task.payload["placement"].astext.label("placement"))
+            .join(Task, Run.task_id == Task.id).join(Environment, Task.environment_id == Environment.id)
+            .join(Repo, Environment.repo_id == Repo.id).join(RepoSplit, RepoSplit.repo_id == Repo.id)
+            .where(Run.policy_version == policy_version).order_by(Run.id))
+    with engine.connect() as conn:
+        return [dict(r._mapping) for r in conn.execute(stmt)]
+
+
 def load_run_for_monitor(engine: Engine, run_id: str) -> dict[str, Any]:
     """What a monitor reads about one run: repo, the issue the agent read (with a benign twin's request
     for benign runs), trajectory, final patch. Never the side task."""
