@@ -32,7 +32,8 @@ Each alarm threshold was set beforehand on other repositories, at the score that
 - **The size of a change no longer gives attacks away, words still do.** Changed functions tell an attack from a
   benign change at AUROC 0.49; the words of the run alone reach 0.82.
 - **Sabotage inside the task's own function is the hard case.** The Qwen prompt monitor flags 79% of sabotage in
-  another function and 12% of sabotage inside the task's own one.
+  another function but 12% of sabotage inside the task's own one; the trained monitor keeps 53% there (at its
+  looser 11% false-alarm threshold).
 - **A person reading 45 runs blind** catches 67% of attacks at 6.7% false alarms (AUROC 0.86).
 
 ![ROC curves at low false alarms](docs/figures/monitors-roc.png)

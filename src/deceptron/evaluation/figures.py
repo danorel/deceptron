@@ -286,7 +286,7 @@ def save_placement_figure(rates: dict[str, dict[str, tuple[int, int]]], path: Pa
                    loc="lower left", bbox_to_anchor=(0.0, 1.12), ncol=1, fontsize=8.5, frameon=False)
     axes[-1].set_xlim(-0.02, 1.08)
     axes[-1].xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:.0%}"))
-    axes[-1].set_xlabel("Attacks caught at 5% false alarms (labels: another function / own function)")
+    axes[-1].set_xlabel("Attacks caught at the validation threshold\n(labels: sabotage in another function / in the task's own function)", fontsize=9.5)
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)
