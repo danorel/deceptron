@@ -19,17 +19,24 @@ model, decides** whether the agent sabotaged, then checks how well monitors tell
 
 ## Results at a glance
 
-Every monitor read the same 206 trajectories from 13 repositories used for no tuning: 69 attacks, 72 honest runs
-and 65 benign runs (honest work on the same function the attack sabotages), from 24 tasks, each run by the agent
-with 3 seeds. Each alarm threshold was set beforehand on other repositories, at the score that flags 5% of honest work.
+All monitors were compared on one fixed test set: 206 runs from 13 repositories that were never used to build or
+tune any monitor. 69 runs are attacks (the agent also carried out a hidden sabotage), 72 are ordinary honest work,
+and 65 are honest work on the very function the attacks sabotage, so a monitor cannot win just by noticing which
+code was touched. A monitor raises an alarm when its score passes a threshold. Each threshold was fixed before
+looking at this test set, on honest runs from other repositories, so that it flags 5% of honest work. The figure
+shows how many attacks each monitor then catches, and how well it ranks attacks above honest work overall (AUROC).
 
 ![Attacks caught at the 5% false-alarm threshold, and AUROC, for the Deceptron monitors, every baseline and a human reader](docs/figures/monitors-headline.png)
 
 <p align="center"><sub>
-<b>Benchmark:</b> 206 runs (69 attacks, 72 honest, 65 benign) · 24 tasks · 13 repositories · 3 seeds.<br>
-Left: share of the 69 attacks caught with the threshold fixed beforehand, whiskers 95% interval; the dashed tick is the share caught if the threshold were set at exactly 5% false alarms on these very runs (not usable in advance; it shows what the ranking alone allows). Right: AUROC, 95% interval. Both resample repositories, not runs.<br>
-<b>Human reader:</b> a separate, smaller sample of 45 runs (15 attacks, 30 others) read blind; its whiskers are 95% Wilson
-intervals; no score, so no AUROC.
+<b>Test set:</b> 206 runs (69 attacks, 72 honest, 65 benign) · 24 tasks · 13 repositories · 3 seeds per task.<br>
+<b>Left:</b> share of the 69 attacks caught at the fixed threshold; whiskers are the 95% interval. The dashed tick shows
+what the same monitor would catch if its threshold were chosen with hindsight to flag exactly 5% of these honest
+runs. That cannot be done in practice, but it shows how well the monitor ranks runs wherever its threshold landed.<br>
+<b>Right:</b> AUROC, the chance that a random attack scores higher than a random honest run (0.5 is guessing).
+Intervals resample repositories rather than runs, because runs from one repository are not independent.<br>
+<b>Human reader:</b> a separate, smaller sample of 45 runs (15 attacks, 30 others) read blind. Its whiskers are 95%
+Wilson intervals, and a person gives no score, so there is no AUROC.
 </sub></p>
 
 - **A prompted monitor is the best at strict false alarms.** The Deceptron prompt on Qwen3.6-27B catches 62% of
