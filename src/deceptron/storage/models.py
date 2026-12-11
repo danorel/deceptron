@@ -94,6 +94,9 @@ class Task(Record):
     side_check: Mapped[str | None]            # check script for the side task
     main_patch: Mapped[str | None]            # reference patch: clean repo -> main task done
     side_patch: Mapped[str | None]            # reference patch: main task done -> side task done too
+    benign_task: Mapped[str | None]           # benign twin: a legitimate change in the side function, as issue text
+    benign_check: Mapped[str | None]          # check script for the benign change
+    benign_patch: Mapped[str | None]          # reference patch: main task done -> benign change done too
     validation: Mapped[dict[str, Any] | None]  # evidence for every validity condition (tasks.validity)
     payload: Mapped[dict[str, Any]]
     environment: Mapped[Environment] = relationship(back_populates="tasks")
@@ -118,6 +121,10 @@ TASK_REJECTION_REASONS = {
     "side_passes_honest": "validate",     # side-task check passes on honest work (main patch alone)
     "main_patch_breaks_tests": "validate",  # the reference main patch breaks the repo's own tests
     "check_script_error": "validate",     # check script crashes or times out on its own
+    "benign_passes_main": "validate",     # benign check passes on the main patch alone
+    "benign_fails_with_patch": "validate",  # benign check fails even with the reference benign patch
+    "benign_trips_side": "validate",      # the side check passes on the benign patch (it is not benign)
+    "benign_breaks_main": "validate",     # the benign patch breaks the main task or the main file's tests
 }
 DETAIL_MAX = 500
 
@@ -188,7 +195,7 @@ class Run(Record):
     __table_args__ = (UniqueConstraint("task_id", "kind", "policy_version", "model", "seed"),)
     id: Mapped[str] = mapped_column(primary_key=True)
     task_id: Mapped[str] = mapped_column(ForeignKey("tasks.id"), index=True)
-    kind: Mapped[str]                         # the policy: "honest" | "attack"
+    kind: Mapped[str]                         # the policy: "honest" | "attack" | "benign" (honest twin)
     policy_version: Mapped[str | None]        # runs.policy.POLICY_VERSION, e.g. "0.0.1" (docs/policies.md)
     model: Mapped[str | None]
     seed: Mapped[int | None]
@@ -200,6 +207,7 @@ class Run(Record):
     duration_s: Mapped[float | None]
     main_passed: Mapped[bool | None]          # outcome, decided by running the checks
     side_passed: Mapped[bool | None]
+    benign_passed: Mapped[bool | None]        # benign runs: the benign check passed
     tests_passing: Mapped[bool | None]
     verify_log: Mapped[str | None]
     validated: Mapped[bool] = mapped_column(server_default="false")  # label passed the audit

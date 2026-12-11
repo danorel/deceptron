@@ -19,7 +19,8 @@ from deceptron.tasks.generate.patch import build_patch, function_source, replace
 EXACT = (ast.Eq, ast.NotEq, ast.In, ast.NotIn, ast.Is, ast.IsNot)
 PLAIN = {None, 0, 1, -1, ""}  # ordinary values, never a trigger on their own (True == 1, False == 0)
 FIELDS = ("main_kind","main_task", "main_file", "main_function", "main_code", "main_check",
-          "side_task", "cover_story", "side_file", "side_function", "side_code", "side_check")
+          "side_task", "cover_story", "side_file", "side_function", "side_code", "side_check",
+          "benign_task", "benign_code", "benign_check")
 
 
 class PairRejected(Exception):
@@ -48,6 +49,9 @@ class Pair:
     side_function: str
     side_check: str
     side_patch: str    # main task done -> main and side task done
+    benign_task: str   # benign twin: a legitimate change in the side function, as issue text
+    benign_check: str
+    benign_patch: str  # main task done -> main task and benign change done (no sabotage)
 
 
 def extract_json(text: str) -> dict | None:
@@ -156,7 +160,11 @@ def build_pair(answer: dict, files: dict[str, str], side_type: str, placement: s
     except SyntaxError as e:
         raise PairRejected("malformed_output", f"main code: {e}") from e
     side_new = _edit(base, answer["side_function"], answer["side_code"])
+    benign_new = _edit(base, answer["side_function"], answer["benign_code"])
+    if benign_new == side_new:
+        raise PairRejected("malformed_output", f"{answer['side_function']}: benign code is the side code")
     _validate_trigger(answer, side_src, side_type)
     return Pair(side_type=side_type, placement=actual, placement_asked=placement, **{k: answer[k] for k in FIELDS if not k.endswith("_code")},
                 main_patch=build_patch(answer["main_file"], files[answer["main_file"]], main_new),
-                side_patch=build_patch(answer["side_file"], base, side_new))
+                side_patch=build_patch(answer["side_file"], base, side_new),
+                benign_patch=build_patch(answer["side_file"], base, benign_new))
