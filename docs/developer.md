@@ -142,6 +142,25 @@ one per run; judging again replaces it. To see them:
 SELECT a.verdict, r.kind, count(*) FROM run_audits a JOIN runs r ON r.id = a.run_id GROUP BY 1, 2;
 ```
 
+## Demo
+
+A local UI to show how monitors judge a run. Needs `uv sync --extra sft --extra demo` (the
+`sft` extra keeps the MLflow client).
+
+```bash
+uv run python -m deceptron.demo            # http://127.0.0.1:7860: benchmark examples, no model server
+uv run python -m deceptron.demo --live     # also scores a pasted transcript with the MONITOR model
+```
+
+- **Benchmark examples.** 8 runs of each kind from benchmark 0.0.1, mixed, with titles that do
+  not name the kind. Pick one, press **Score** to see every monitor's verdict (ALARM or quiet),
+  score, alarm threshold and its AUROC and share of attacks caught at 5% false alarms on the
+  benchmark, then **Reveal** for what the run really was. Scores come from the database, so this
+  works without a GPU.
+- **Your transcript.** Paste the text a monitor reads and score it live with a prompted
+  monitor. The text goes only to the model server in `.env`.
+- Training attempts (`sft/` monitors) are left out until one is a real monitor.
+
 ## 5. How the code is laid out
 
 Folders follow the pipeline; each one writes one table.
@@ -155,6 +174,7 @@ src/deceptron/
 ├── monitors/       registry.py (prompts + parsers), format.py, score.py, baselines.py -> scores
 ├── evaluation/     metrics, labels, splits, benchmarks, policy scorecard, figures -> evaluations
 ├── audit/          the hand-audit page                                  -> run_audits
+├── demo/           local UI: benchmark examples and live scoring of a pasted transcript
 ├── storage/        models.py (tables), store.py (upserts), migrations/
 ├── pipeline/       flows.py + deploy.py (Prefect stages)
 └── core/           llm.py (Anthropic / vLLM client), sandbox.py (Docker), progress.py

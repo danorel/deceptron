@@ -27,6 +27,10 @@ dependencies = [
 sft = [
     "mlflow-skinny==3.18.1",
 ]
+# The demo UI (`uv sync --extra demo`, deceptron.demo).
+demo = [
+    "gradio==6.33.0",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
