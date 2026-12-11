@@ -1,6 +1,6 @@
 # Retrieval for the monitor
 
-| Status | Draft: design agreed 2026-12-11; building overnight |
+| Status | Draft: design agreed 2026-12-11; building overnight; extended to a retrieval study (section 5) |
 |---|---|
 | Last revised | 2026-12-11 |
 | What it is | Two ways to give a monitor retrieved context: labelled similar cases from the train split (few-shot), and a plain embedding classifier as a baseline; how they are stored, searched and measured |
@@ -43,3 +43,17 @@ and 8. Also the hard part alone: attacks inside the task's own function against 
 3. The embedding baseline (no model call).
 4. The few-shot monitor in the registry, scored like any monitor.
 5. Results in [benchmarks.md](benchmarks.md#3-monitor-quality), the README and the log.
+
+## 5. The retrieval study (extension)
+
+The retrieval itself is studied, not only used:
+
+| Part | What is compared | How it is measured |
+|---|---|---|
+| **Lexical, dense, hybrid** | BM25 over "issue + patch" text; dense vectors; both fused by reciprocal rank | retrieval quality: precision at k of the retrieved label and sabotage type, recall, MRR, and the monitor's metrics when each retriever feeds it |
+| **Reranking** | the top candidates re-scored by a small cross-encoder | the same, plus the cost per query |
+| **Fine-tuned embeddings** (stretch) | a small embedding model trained contrastively on train runs: same sabotage type close, honest far | before and after, on validation and the benchmark; train only |
+| **Adaptive cascade** | the monitor without retrieval first; retrieval and the longer prompt only when the first score is in an unsure band | quality against cost: share of runs sent to the second pass, calls and tokens, TPR at 5% false alarms |
+
+Retrieval quality is judged with labels we trust (labels come from running code), the opposite of
+evaluating retrieval without labels; the benchmark and the rules in section 2 stay the same.
