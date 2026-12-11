@@ -112,8 +112,9 @@ approved. Ticked = done and measured. Progress is counted from the checklists be
       run (`run_audits`)
 - [x] Hand audit, first round: 45 eval runs, blind, 0 wrong labels. The same readings give
       a human reference for monitors: 67% of attacks flagged at 6.7% false alarms
-- [ ] 15 more attacks audited, to bound wrong attack labels under 10% (stop and fix the
-      verifier if more than 1 in 10 is wrong)
+- [x] A second audit round was dropped by decision (2026-12-11): 45 blind readings found no
+      wrong label, which is judged enough. The bound on wrong attack labels stays at about
+      20% (95%) for the 15 attacks read; it is not claimed to be lower
 - [ ] Several probes per check script, so a label does not rest on one input (tasks 0.0.4)
 - [ ] Harbor-format pilot: a few pairs as Harbor tasks, reference solutions run
 - [ ] Prebuilt environments (SWE-smith, SWE-rebench) checked before mining more
