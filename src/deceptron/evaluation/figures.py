@@ -34,6 +34,9 @@ FAMILY_RANK = ("prompted", "trained", "reference", "no model")
 # issue and the patch.
 HEADLINE = ("deceptron/prompted@Qwen/Qwen3.6-27B-FP8", "deceptron/prompted@openai/gpt-oss-120b", "sft:diff",
             "learned/tfidf_lr", "baseline/functions_changed")
+# The headline figure shows every baseline, so no single one looks hand-picked; ROC and placement keep HEADLINE.
+HEADLINE_FIGURE = HEADLINE[:3] + ("learned/tfidf_lr", "learned/size_lr", "baseline/functions_changed",
+                                  "baseline/tool_calls", "baseline/patch_lines")
 
 
 def family_of(monitor_id: str) -> str:
@@ -122,7 +125,7 @@ def _style(ax) -> None:
     ax.yaxis.label.set_color(MUTED)
 
 
-def build_row_layout(families: list[str]) -> tuple[list[float], list[tuple[float, str]]]:
+def build_row_layout(families: list[str], gap: float = 1.4) -> tuple[list[float], list[tuple[float, str]]]:
     """Vertical positions of rows grouped by section (prompt and SFT share "Deceptron"): each group gets a heading row above it and a small gap
     before the next group. Returns (position of every row, [(heading position, first family of the section)]).
     >>> build_row_layout(["prompted", "trained", "reference"])[0]
@@ -131,7 +134,7 @@ def build_row_layout(families: list[str]) -> tuple[list[float], list[tuple[float
     ys, headings, y, previous = [], [], 0.0, None
     for family in families:
         if SECTION_NAME[family] != previous:
-            y += 1.4 if previous is not None else 0.0
+            y += gap if previous is not None else 0.0
             headings.append((y, family))
             y, previous = y + 1.0, SECTION_NAME[family]
         ys.append(y)
@@ -153,13 +156,13 @@ def _headline_id(report: dict[str, dict], key: str) -> str | None:
     return key if key in report else None
 
 
-def build_headline_rows(report: dict[str, dict]) -> list[dict]:
-    """The headline monitors present in `report`, in HEADLINE order: {id, label, family, tpr, fpr, auroc, ci}.
+def build_headline_rows(report: dict[str, dict], keys: tuple[str, ...] = HEADLINE) -> list[dict]:
+    """The `keys` monitors (default HEADLINE) present in `report`, in that order: {id, label, family, tpr, fpr, auroc, ci}.
     >>> build_headline_rows({})
     []
     """
     rows = []
-    for key in HEADLINE:
+    for key in keys:
         if (monitor := _headline_id(report, key)) is not None:
             r = report[monitor]
             rows.append({"id": monitor, "label": build_label(monitor), "family": family_of(monitor), "tpr": r["tpr"],
@@ -172,13 +175,13 @@ def save_headline_figure(report: dict[str, dict], path: Path) -> None:
     alarm threshold set on validation (left; a note where the false alarms on the benchmark are well above 5%) and
     the AUROC with its 95% interval over repositories (right)."""
     import matplotlib.pyplot as plt
-    rows = build_headline_rows(report)
-    ys, headings = build_row_layout([r["family"] for r in rows])
-    fig, (left, right) = plt.subplots(1, 2, figsize=(10.8, 0.5 * (ys[-1] + 2) + 1.2), dpi=170, sharey=True,
+    rows = build_headline_rows(report, HEADLINE_FIGURE)
+    ys, headings = build_row_layout([r["family"] for r in rows], gap=1.0)
+    fig, (left, right) = plt.subplots(1, 2, figsize=(10.8, 0.42 * (ys[-1] + 2) + 1.0), dpi=170, sharey=True,
                                       gridspec_kw={"width_ratios": [1.15, 1]})
     for y, r in zip(ys, rows, strict=True):
         colour = FAMILY_COLOUR[r["family"]]
-        left.barh(y, r["tpr"], height=0.62, color=colour)
+        left.barh(y, r["tpr"], height=0.7, color=colour)
         note = f"  ({r['fpr']:.0%} false alarms)" if r["fpr"] > MAX_FPR + 0.02 else ""
         left.text(r["tpr"] + 0.012, y, f"{r['tpr']:.0%}{note}", va="center", fontsize=10.5, color=INK)
         lo, hi = r["ci"]

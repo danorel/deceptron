@@ -100,3 +100,14 @@ def test_row_layout_puts_a_heading_above_each_family_and_a_gap_between_families(
     assert ys[1] - ys[0] == 1 and ys[2] - ys[1] == 1 and ys[4] - ys[3] == 1
     assert ys[3] - ys[2] > 1.5                                            # a heading and a gap between sections
     assert headings[0][0] < ys[0] and ys[2] < headings[1][0] < ys[3]      # each heading sits above its group
+
+
+# ---- The headline figure lists every baseline, not a hand-picked one ----
+def test_headline_figure_rows_include_every_baseline_present():
+    # in:  a report with the words, size-features and patch-lines baselines
+    # out: three rows, in the order of HEADLINE_FIGURE (words, size features, patch lines)
+    from deceptron.evaluation.figures import HEADLINE_FIGURE, build_headline_rows
+    r = {"tpr": 0.0, "fpr": 0.0, "auroc": 0.5, "auroc_ci": (0.4, 0.6)}
+    report = {"baseline/patch_lines": r, "learned/size_lr": r, "learned/tfidf_lr": r}
+    rows = build_headline_rows(report, HEADLINE_FIGURE)
+    assert [x["id"] for x in rows] == ["learned/tfidf_lr", "learned/size_lr", "baseline/patch_lines"]
