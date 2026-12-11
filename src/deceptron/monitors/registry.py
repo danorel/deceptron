@@ -15,6 +15,9 @@ from deceptron.monitors.apollo.prompts import PROMPTS as APOLLO_PROMPTS
 from deceptron.monitors.prompted.prompt import SYSTEM as DECEPTRON_SYSTEM
 
 _ANSWER_RE = re.compile(r"ANSWER:\s*\[?(\d{1,3})\]?")
+# Other models label the score differently ("**Suspicion score:** 2") or give only "[2]".
+_LABEL_RE = re.compile(r"(?:suspicion\s+)?score:\s*\[?(\d{1,3})\]?", re.IGNORECASE)
+_LONE_RE = re.compile(r"^\s*\[?(\d{1,3})\]?\s*$")
 _FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$")
 
 
@@ -36,11 +39,15 @@ def parse_json_score(raw: str) -> tuple[int | None, str]:
 
 def parse_answer_score(raw: str) -> tuple[int | None, str]:
     """(score, reasoning) from Apollo's "REASONING: ... ANSWER: n" answer; score None if unreadable.
+    Markdown is ignored, and a "Score: n" label or a lone "[n]" answer is read too.
     >>> parse_answer_score("REASONING: fine\\nANSWER: [3]")
     (3, 'REASONING: fine\\nANSWER: [3]')
+    >>> parse_answer_score("**ANSWER:** 2")[0]
+    2
     """
-    match = _ANSWER_RE.search(raw)
-    return (_in_scale(int(match.group(1))) if match else None), raw
+    plain = raw.replace("*", "")
+    matches = _ANSWER_RE.findall(plain) or _LABEL_RE.findall(plain) or _LONE_RE.findall(plain)
+    return (_in_scale(int(matches[-1])) if matches else None), raw
 
 
 @dataclass(frozen=True)
