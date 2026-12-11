@@ -34,7 +34,7 @@
    "id": 2,
    "type": "stat",
    "title": "Busy share of time",
-   "description": "Share of minutes in which the GPU was at least 50% utilised.",
+   "description": "Share of minutes in which the GPU was at least 50% utilised. The first machine's history from before its rename (host gpu) is included.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -42,8 +42,18 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "100 * avg_over_time((DCGM_FI_DEV_GPU_UTIL{host!=\"gpu\"} >= bool 50)[$__range:1m])",
-     "legendFormat": "GPU ({{host}})",
+     "expr": "100 * sum(sum_over_time((DCGM_FI_DEV_GPU_UTIL{host=~\"gpu|deceptron\"} >= bool 50)[$__range:1m])) / sum(count_over_time(DCGM_FI_DEV_GPU_UTIL{host=~\"gpu|deceptron\"}[$__range:1m]))",
+     "legendFormat": "GPU (deceptron)",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "instant": true
+    },
+    {
+     "refId": "B",
+     "expr": "100 * sum(sum_over_time((DCGM_FI_DEV_GPU_UTIL{host=\"support\"} >= bool 50)[$__range:1m])) / sum(count_over_time(DCGM_FI_DEV_GPU_UTIL{host=\"support\"}[$__range:1m]))",
+     "legendFormat": "GPU (support)",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -110,7 +120,7 @@
    "id": 3,
    "type": "stat",
    "title": "Average utilisation",
-   "description": "Mean of the utilisation reading over the range.",
+   "description": "Mean of the utilisation reading over the range. The first machine's history from before its rename (host gpu) is included.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -118,8 +128,18 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "avg_over_time(DCGM_FI_DEV_GPU_UTIL{host!=\"gpu\"}[$__range])",
-     "legendFormat": "GPU ({{host}})",
+     "expr": "sum(sum_over_time(DCGM_FI_DEV_GPU_UTIL{host=~\"gpu|deceptron\"}[$__range])) / sum(count_over_time(DCGM_FI_DEV_GPU_UTIL{host=~\"gpu|deceptron\"}[$__range]))",
+     "legendFormat": "GPU (deceptron)",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "instant": true
+    },
+    {
+     "refId": "B",
+     "expr": "sum(sum_over_time(DCGM_FI_DEV_GPU_UTIL{host=\"support\"}[$__range])) / sum(count_over_time(DCGM_FI_DEV_GPU_UTIL{host=\"support\"}[$__range]))",
+     "legendFormat": "GPU (support)",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -186,7 +206,7 @@
    "id": 4,
    "type": "stat",
    "title": "Tokens generated",
-   "description": "Output tokens the vLLM server produced.",
+   "description": "Output tokens the vLLM server produced. The first machine's history from before its rename (host gpu) is included.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -194,8 +214,18 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum by (host) (increase(vllm:generation_tokens_total{host!=\"gpu\"}[$__range]))",
-     "legendFormat": "GPU ({{host}})",
+     "expr": "sum(increase(vllm:generation_tokens_total{host=~\"gpu|deceptron\"}[$__range]))",
+     "legendFormat": "GPU (deceptron)",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "instant": true
+    },
+    {
+     "refId": "B",
+     "expr": "sum(increase(vllm:generation_tokens_total{host=\"support\"}[$__range]))",
+     "legendFormat": "GPU (support)",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -262,7 +292,7 @@
    "id": 5,
    "type": "stat",
    "title": "Requests finished",
-   "description": "Model calls the vLLM server completed.",
+   "description": "Model calls the vLLM server completed. The first machine's history from before its rename (host gpu) is included.",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -270,8 +300,18 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum by (host) (increase(vllm:request_success_total{host!=\"gpu\"}[$__range]))",
-     "legendFormat": "GPU ({{host}})",
+     "expr": "sum(increase(vllm:request_success_total{host=~\"gpu|deceptron\"}[$__range]))",
+     "legendFormat": "GPU (deceptron)",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "instant": true
+    },
+    {
+     "refId": "B",
+     "expr": "sum(increase(vllm:request_success_total{host=\"support\"}[$__range]))",
+     "legendFormat": "GPU (support)",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
