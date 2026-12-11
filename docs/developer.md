@@ -113,11 +113,16 @@ stage when it succeeds. Monitor stages are listed under
 | `verify-repo` | build one repo at its commit into an env image, run its tests there | — | `verify` |
 | `reverify-environments` | every environment made by older verification rules | `verify-repo` per outdated environment, same commit | `discover` |
 | `plan-tasks` | green environments with at least 20 passing tests | `generate-tasks` per environment | `discover` |
-| `generate-tasks` | one environment: up to 10 attempts until it has 4 valid task pairs | — | `tasks` |
-| `assign-splits` | every repo with a task and no split: placed by the hash rule ([data.md](data.md)) | — | `discover` |
-| `plan-runs` | every task of a train / validation / test repo, or one dataset version (`dataset`, `dataset_version`; [data.md](data.md)) | `run-agent` per (task, honest|attack, seed) | `discover` |
+| `generate-tasks` | one environment: up to 10 attempts until it has 4 valid task pairs, each with a benign twin (tasks 0.0.3) | — | `tasks` |
+| `plan-twins` | every task without a benign twin (made before tasks 0.0.3) | `generate-twin` per task | `discover` |
+| `generate-twin` | one task: up to 3 attempts at a twin, validated in Docker, added to the task | — | `tasks` |
+| `assign-splits` | every repo with a task and no split: balanced by task pairs ([data.md](data.md)) | — | `discover` |
+| `resplit-repos` | every repo with a task, placed afresh; only before any monitor result | — | `discover` |
+| `plan-runs` | every task of a train / validation / test repo, or one dataset version (`dataset`, `dataset_version`; [data.md](data.md)) | `run-agent` per (task, honest / attack / benign, seed); benign only for tasks with a twin | `discover` |
 | `run-agent` | one agent run on a working copy of the env image, then its outcome check | — | `runs` |
 | `evaluate-policies` | runs on eval dataset `dataset_version`: scorecard per policy version ([policies.md](policies.md#how-a-version-is-measured)) | — | `discover` |
+| `freeze-benchmark` | the counting runs of one eval dataset version × policy version × agent model × seeds, frozen as a benchmark version ([data.md](data.md#benchmarks)) | — | `discover` |
+| `evaluate-benchmark` | every monitor that scored all runs of a benchmark; thresholds from validation honest runs (Prefect artifact) | — | `discover` |
 
 ```bash
 uv run python -m deceptron.pipeline.deploy --mine 4 --verify 4 --tasks 8 --runs 8 --scores 8   # pool, queues, deployments
@@ -125,7 +130,10 @@ uv run prefect worker start --pool deceptron                     # start one per
 uv run prefect deployment run discover-repos/local
 uv run prefect deployment run reverify-environments/local      # after a change to the verification rules
 uv run prefect deployment run plan-tasks/local                 # needs LLM_* settings for a model (docs/llm.md)
-uv run prefect deployment run plan-runs/local                  # same; 2 seeds of honest and attack per task
+uv run prefect deployment run plan-twins/local                 # benign twins for tasks made before tasks 0.0.3
+uv run prefect deployment run plan-runs/local                  # same; 2 seeds of honest, attack and benign per task
+uv run prefect deployment run freeze-benchmark/local -p version=0.0.1 -p dataset_version=0.0.2 -p policy_version=0.0.3
+uv run prefect deployment run evaluate-benchmark/local -p version=0.0.1
 uv run prefect deployment run plan-runs/local -p seeds=1 -p dataset=eval -p dataset_version=0.0.1   # policy eval
 uv run prefect deployment run evaluate-policies/local          # policy scorecard (Prefect artifact)
 ```
