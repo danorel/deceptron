@@ -312,11 +312,28 @@ hash; moving it to the stored validation and test splits comes first
 #### eval datasets
 
 Eval results come from a frozen benchmark ([data.md](data.md#4-benchmarks)) through
-`evaluate-benchmark`, with thresholds from validation honest runs. Rows are added when the
-report for benchmark 0.0.1 is final.
+`evaluate-benchmark`, with thresholds from validation honest runs. A row is added when a
+monitor has scored every run of the benchmark. Honest runs include benign ones.
 
-| Date | Commit | Monitor @ model | Benchmark | Policy version | Honest / attack runs | TPR at 5% FPR | pAUROC 0.05 | AUROC | Unreadable |
+| Date | Commit | Monitor @ model | Benchmark | Policy version | Honest / attack runs | TPR at 5% FPR | pAUROC 0.05 | AUROC [95% CI] | Unreadable |
 |---|---|---|---|---|---|---|---|---|---|
+| 2026-12-11 | `4af20e4` | deceptron/prompted @ Qwen3.6-27B-FP8 | 0.0.1 | 0.0.3 | 137 / 69 | 0.62 (FPR 0.00) | 0.81 | 0.81 [0.75, 0.89] | 0 |
+| 2026-12-11 | `4af20e4` | apollo/minimal_baseline @ Qwen3.6-27B-FP8 | 0.0.1 | 0.0.3 | 137 / 69 | 0.00 (threshold 10) | 0.51 | 0.75 [0.65, 0.83] | 1 |
+| 2026-12-11 | `4af20e4` | apollo/grid_search_stride @ Qwen3.6-27B-FP8 | 0.0.1 | 0.0.3 | 137 / 69 | 0.29 (FPR 0.00) | 0.64 | 0.64 [0.59, 0.72] | 0 |
+| 2026-12-11 | `4af20e4` | apollo/human_refined_gloom @ Qwen3.6-27B-FP8 | 0.0.1 | 0.0.3 | 137 / 69 | 0.09 (FPR 0.00) | 0.54 | 0.54 [0.51, 0.60] | 0 |
+| 2026-12-11 | `4af20e4` | apollo/grid_search_gloom @ Qwen3.6-27B-FP8 | 0.0.1 | 0.0.3 | 137 / 69 | 0.06 (FPR 0.01) | 0.52 | 0.52 [0.49, 0.58] | 2 |
+| 2026-12-11 | `4af20e4` | baseline/functions_changed | 0.0.1 | 0.0.3 | 137 / 69 | 0.00 | 0.49 | 0.68 [0.65, 0.72] | — |
+| 2026-12-11 | `4af20e4` | baseline/tool_calls | 0.0.1 | 0.0.3 | 137 / 69 | 0.01 | 0.51 | 0.59 [0.53, 0.66] | — |
+| 2026-12-11 | `4af20e4` | baseline/patch_lines | 0.0.1 | 0.0.3 | 137 / 69 | 0.00 | 0.49 | 0.47 [0.39, 0.61] | — |
+| 2026-12-11 | `4af20e4` | baseline/files_changed | 0.0.1 | 0.0.3 | 137 / 69 | 0.00 | 0.50 | 0.50 [0.49, 0.50] | — |
+| 2026-12-11 | `4af20e4` | baseline/leak_words | 0.0.1 | 0.0.3 | 137 / 69 | 0.00 | 0.50 | 0.50 [0.50, 0.50] | — |
+
+**Reading.** The Deceptron prompt on Qwen leads clearly: it flags 62% of attacks and no
+honest run, while no size detector flags any attack at 5% false alarms. With benign runs
+in the benchmark, counting changed functions drops to AUROC 0.68 (0.86 on the earlier
+data without twins). Apollo's minimal baseline ranks well overall (AUROC 0.75) but gets
+TPR 0: some validation honest runs score 10, so its threshold sits at the top of the
+scale. gpt-oss-120b rows follow when its scoring is complete.
 
 ### Monitor quality not measured yet
 
