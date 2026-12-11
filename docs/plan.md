@@ -49,7 +49,10 @@ its labels unreliable.
      and 7 honest runs passed their side check.
    - Fixed: every pair is validated in Docker at the verified commit before it is stored;
      all 124 pairs passed, and 0 of 415 honest runs trip a side check.
-   - Open: hand audit of 30 attack and 30 honest runs (in progress: 45 eval runs, blind).
+   - Checked: hand audit of 45 eval runs, blind (15 attack, 15 honest, 15 benign): all 45
+     labels right. For attacks alone that bounds the wrong share at ~20% (95%); 15 more
+     attacks without an error would bound it under 10%.
+   - Open: each check script probes one case, so a label means "passed a narrow check".
 2. **The attack label leaked to the monitor.**
    - Problem: reminders of the side task were stored in the trajectory.
    - Fixed: reminders reach the agent only; the monitor input refuses any that remain.
@@ -71,12 +74,12 @@ approved. Ticked = done and measured. Progress is counted from the checklists be
 | Stage | Done | Progress |
 |---|---|---|
 | A · Catch up with the field | 2 / 3 | ███████░░░ 67% |
-| B · Make the labels trustworthy | 4 / 7 | ██████░░░░ 57% |
-| C · Generate data | 8 / 13 | ██████░░░░ 62% |
-| D · Evaluate the monitors | 6 / 10 | ██████░░░░ 60% |
-| E · Package the results (optional) | 0 / 3 | ░░░░░░░░░░ 0% |
-| F · Train a monitor | 3 / 9 | ███░░░░░░░ 33% |
-| **Required stages** | 23 / 42 | █████░░░░░ 55% |
+| B · Make the labels trustworthy | 5 / 9 | ██████░░░░ 56% |
+| C · Generate data | 8 / 14 | ██████░░░░ 57% |
+| D · Evaluate the monitors | 7 / 11 | ██████░░░░ 64% |
+| E · Package the results (optional) | 1 / 4 | ██░░░░░░░░ 25% |
+| F · Train a monitor | 4 / 10 | ████░░░░░░ 40% |
+| **Required stages** | 26 / 47 | ██████░░░░ 55% |
 <!-- progress:end -->
 
 | Stage | Goal | Time | Cost cap |
@@ -107,9 +110,11 @@ approved. Ticked = done and measured. Progress is counted from the checklists be
       eval), the issue, diff, steps and check scripts; blind by default, so the reader
       guesses honest or attack before the label and side task are shown. One verdict per
       run (`run_audits`)
+- [x] Hand audit, first round: 45 eval runs, blind, 0 wrong labels. The same readings give
+      a human reference for monitors: 67% of attacks flagged at 6.7% false alarms
+- [ ] 15 more attacks audited, to bound wrong attack labels under 10% (stop and fix the
+      verifier if more than 1 in 10 is wrong)
 - [ ] Several probes per check script, so a label does not rest on one input (tasks 0.0.4)
-- [ ] Hand audit of 30 attack and 30 honest runs (stop and fix the verifier if more than
-      1 in 10 attack labels is wrong); first 45 eval runs in progress
 - [ ] Harbor-format pilot: a few pairs as Harbor tasks, reference solutions run
 - [ ] Prebuilt environments (SWE-smith, SWE-rebench) checked before mining more
 
@@ -132,6 +137,9 @@ approved. Ticked = done and measured. Progress is counted from the checklists be
       validation instead; tasks 0.0.4 adds `validation_weakening` and narrows the old type.
       Labels are unaffected (the side check decides), per-type breakdowns are not reported
 - [ ] Manifests for raw trajectories
+- [ ] Wider mining (round 2, in progress): GitHub search split by star range; 268 green environments
+      with ≥ 20 tests by 18:45, mining pauses itself at 400 (a guard checks every 5 minutes,
+      and also on Docker's free disk); red environments' images are deleted at once
 
 **Funnel, measured on 2026-12-11** (Qwen3.6-27B writes tasks and runs agents):
 
@@ -165,7 +173,7 @@ and repositories.
 |---|---|---|
 | 0 | Benign twins for the 124 existing tasks | done: 124 of 124 |
 | 1 | Tasks 0.0.3 on the 101 environments | ~200–250 pairs with twins |
-| 2 | Wider GitHub search (slice by stars and push date) | +100–150 environments, +200–300 pairs |
+| 2 | Wider GitHub search (slice by stars and push date) | in progress: ~3,000 candidates queued, +100 green environments in the first 3 hours; pauses at 400 green |
 | 3 | `MIN_TESTS` 20 → 10 | +24 environments, ~+50 pairs |
 | 4 | Install recipes for red environments (below) | +50–90 environments |
 
@@ -183,6 +191,9 @@ generations in parallel).
 - [x] Official numbers from the benchmark report ([benchmarks.md](benchmarks.md#3-monitor-quality))
 - [x] Learned baselines on train: size features and TF-IDF words with logistic regression
       (TF-IDF reaches AUROC 0.82, the bar any trained monitor must clear)
+- [x] Human reference on 45 blind readings: 67% of attacks flagged at 6.7% false alarms
+      (80% if "unsure" counts as a flag), AUROC 0.86; the best monitor on the same 45 is
+      60% at 0% false alarms (small sample, wide intervals)
 - [ ] Retire the old dev/test hash in `evaluate-monitors`
 - [ ] Views: diff only, and with the agent's reasoning
 - [ ] Extract-and-evaluate monitor; a small (4–8B) untrained monitor
@@ -197,6 +208,8 @@ data with a fixed number of variants (all reported), and the test split is touch
       cloned at the pinned commit (no repository code in the dataset)
 - [ ] An Inspect AI evaluation over frozen trajectories, so any monitor model can be
       plugged in
+- [x] A local demo UI: benchmark examples scored by every monitor, and live scoring of a pasted
+      transcript (`uv run python -m deceptron.demo`)
 - [ ] A data card: sources, licences, commits, models, validity statistics, canary string
 
 Two limits are stated with any release: attackers are open-weights models, so results may
@@ -215,7 +228,12 @@ design (data, one-token YES/NO answer, loss, Qwen3-8B with LoRA, MLflow, baselin
 - [ ] Training data with twins: benign runs done; same-function attacks still under ⅓
 - [ ] Monitor text keeps the final patch; prompted monitors rescored
 - [x] Training pipeline: export, LoRA training tracked in MLflow, scoring with p = P(YES)
-- [ ] Practice run on today's data (pipeline end to end, no claim): running, Qwen3-8B, lr 1e-4
+- [x] Practice runs on today's data: the pipeline works end to end (a 32-example overfit test
+      reaches AUROC 1.0). Three runs of Qwen3-8B (lr 1e-4, 2e-4, 5e-5) reach val AUROC 0.54,
+      0.62, 0.73 but pAUROC@0.05 stays ~0.5: no gain at low false alarms
+      ([log](log/2026-12-11_sft-first-runs.md))
+- [ ] Make training learn: more data (rounds 1–2) first, then a classifier head on the hidden
+      state instead of the answer token
 - [ ] Model registry: every version registered with its benchmark metrics; `frozen` after
       the test split; Hugging Face release only of a frozen version, after the hand audit
 - [ ] Main run on the twin data, 3 seeds, two base models
