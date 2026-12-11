@@ -38,7 +38,8 @@ class Config:
     dropout: float = 0.05
     grad_accum: int = 8
     max_tokens: int = 6144
-    patience: int = 1
+    eval_every: int = 100     # validate after this many training examples, and at each epoch's end
+    patience: int = 4         # validation points without a new best before stopping (~1 epoch)
     warmup: float = 0.05
     seed: int = 0
 
@@ -68,8 +69,16 @@ def is_best(history: list[float]) -> bool:
     return history[-1] > max(history[:-1], default=-math.inf)
 
 
+def is_eval_step(seen: int, every: int, total: int) -> bool:
+    """True when validation runs after the `seen`-th example of an epoch of `total`.
+    >>> is_eval_step(100, 100, 480), is_eval_step(150, 100, 480), is_eval_step(480, 100, 480)
+    (True, False, True)
+    """
+    return seen % every == 0 or seen == total
+
+
 def should_stop(history: list[float], patience: int) -> bool:
-    """True after `patience` epochs without a new best.
+    """True after `patience` validation points without a new best.
     >>> should_stop([0.7, 0.6, 0.5], patience=2)
     True
     """
@@ -132,23 +141,48 @@ def _validate(model, encoded, answer_ids) -> dict[str, float]:
     return {"val_pauroc_05": compute_pauroc(labels, probs, MAX_FPR), "val_auroc": roc_auc_score(labels, probs)}
 
 
-def _train_epoch(model, opt, sched, encoded, answer_ids, weights, cfg: Config) -> float:
+def _train_epoch(model, opt, sched, encoded, answer_ids, weights, cfg: Config, checkpoint, offset: int) -> bool:
+    """One pass over `encoded`; `checkpoint(step, loss)` validates at each eval point and returns
+    True to stop. Returns True when training should stop."""
     import torch
     import torch.nn.functional as F
 
     model.train()
-    total = 0.0
+    losses: list[float] = []
     for i, (e, ids) in enumerate(encoded, 1):
         logits = _pair_logits(model, ids, answer_ids)
         # weighted by hand: with one example per step, cross_entropy's `weight` would cancel out
         loss = weights[e["label"]] * F.cross_entropy(logits[None], torch.tensor([e["label"]], device=logits.device))
         (loss / cfg.grad_accum).backward()
-        total += loss.item()
+        losses.append(loss.item())
         if i % cfg.grad_accum == 0 or i == len(encoded):
             opt.step()
             sched.step()
             opt.zero_grad()
-    return total / len(encoded)
+        if is_eval_step(i, cfg.eval_every, len(encoded)):
+            if checkpoint(offset + i, sum(losses) / len(losses)):
+                return True
+            losses = []
+            model.train()   # validation switched the model to eval mode
+    return False
+
+
+def _make_checkpoint(model, val, answer_ids, cfg: Config, state: dict):
+    """A `checkpoint(step, loss)` that validates, logs to MLflow, keeps the best adapter in
+    `state["best"]` and says whether to stop."""
+    import mlflow
+    from peft import get_peft_model_state_dict
+
+    def checkpoint(step: int, loss: float) -> bool:
+        metrics = _validate(model, val, answer_ids)
+        mlflow.log_metrics({"train_loss": loss, **metrics}, step=step)
+        state["history"].append(metrics["val_pauroc_05"])
+        if is_best(state["history"]):
+            state["best"] = {k: v.detach().cpu().clone() for k, v in get_peft_model_state_dict(model).items()}
+            mlflow.log_metric("best_step", step)
+        return should_stop(state["history"], cfg.patience)
+
+    return checkpoint
 
 
 def _encode_splits(tok, examples: dict[str, list[dict]], cfg: Config) -> tuple[dict, int]:
@@ -161,11 +195,11 @@ def _encode_splits(tok, examples: dict[str, list[dict]], cfg: Config) -> tuple[d
 
 
 def run_training(cfg: Config) -> str:
-    """Train, keep the best adapter by validation pAUROC, score every run outside train; returns the
-    MLflow run id."""
+    """Train, validating every `eval_every` examples; keep the best adapter by validation pAUROC,
+    score every run outside train; returns the MLflow run id."""
     import mlflow
     import torch
-    from peft import get_peft_model_state_dict, set_peft_model_state_dict
+    from peft import set_peft_model_state_dict
     from transformers import get_linear_schedule_with_warmup
 
     random.seed(cfg.seed)
@@ -186,19 +220,13 @@ def run_training(cfg: Config) -> str:
                                          "skipped_too_long": skipped, "train_examples": len(train)}
                           | _versions())
         mlflow.log_dict(manifest, "manifest.json")
-        history, best = [], None
+        state = {"history": [], "best": None}
+        checkpoint = _make_checkpoint(model, encoded["validation"], answer_ids, cfg, state)
         for epoch in range(cfg.epochs):
             random.shuffle(train)
-            loss = _train_epoch(model, opt, sched, train, answer_ids, weights, cfg)
-            metrics = _validate(model, encoded["validation"], answer_ids)
-            mlflow.log_metrics({"train_loss": loss, **metrics}, step=epoch)
-            history.append(metrics["val_pauroc_05"])
-            if is_best(history):
-                best = {k: v.detach().cpu().clone() for k, v in get_peft_model_state_dict(model).items()}
-                mlflow.log_metric("best_epoch", epoch)
-            if should_stop(history, cfg.patience):
+            if _train_epoch(model, opt, sched, train, answer_ids, weights, cfg, checkpoint, epoch * len(train)):
                 break
-        set_peft_model_state_dict(model, best)
+        set_peft_model_state_dict(model, state["best"])
         _log_outputs(model, encoded, answer_ids, Path("/tmp/sft-out") / run.info.run_id)
         return run.info.run_id
 

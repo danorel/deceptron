@@ -8,6 +8,7 @@ from deceptron.training.train import (
     build_class_weights,
     build_messages,
     is_best,
+    is_eval_step,
     should_stop,
 )
 
@@ -44,3 +45,10 @@ def test_predictions_become_score_rows():
     rows = build_score_rows([{"id": "r1", "p": 0.8734}, {"id": "r2", "p": 0.02}], "sft/lora-ab12cd34@Qwen/Qwen3-8B")
     assert [(r["run_id"], r["score"]) for r in rows] == [("r1", 873), ("r2", 20)]
     assert rows[0]["monitor_id"] == "sft/lora-ab12cd34@Qwen/Qwen3-8B" and rows[0]["reasoning"] == "p=0.8734"
+
+
+# ---- Validation runs every ~100 examples and at the end of each epoch ----
+def test_validation_points_fall_every_n_examples_and_at_epoch_end():
+    # in:  an epoch of 250 examples, validation every 100
+    # out: after examples 100, 200 and 250 (the epoch's last), never in between
+    assert [i for i in range(1, 251) if is_eval_step(i, every=100, total=250)] == [100, 200, 250]

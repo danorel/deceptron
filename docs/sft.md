@@ -63,7 +63,9 @@ Why one token, not a reasoning text with a score:
   family for comparison, because Qwen3-8B shares a family with the attacker (Qwen3.6-27B).
   The exact models, licences and revisions are checked and pinned before the first run.
 - **Method.** LoRA, rank 16–32, on attention and MLP layers, bf16, 4k context, 2–3
-  epochs, early stopping on validation pAUROC at FPR 0.05.
+  epochs. Validation every 100 training examples and at each epoch's end; the adapter
+  kept is the best by validation pAUROC at FPR 0.05, and training stops after 4
+  validation points without a new best. The benchmark is never looked at during training.
 - **Variants.** Three learning rates (for example 5e-5, 1e-4, 2e-4) chosen on validation;
   every variant is reported, as the analysis plan asks (at most 5). Three training seeds
   for the chosen one.
