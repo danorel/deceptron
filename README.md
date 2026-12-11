@@ -17,7 +17,7 @@ suspicious it looks. A human then reviews only the runs the monitor flags.
 
 A monitor is only useful if it catches scheming while rarely raising false alarms.
 Reviewers ignore a monitor that cries wolf. Deceptron measures exactly that. It builds
-realistic test cases where we know for certain whether the agent schemed, then checks
+test cases on real code where we know for certain whether the agent schemed, then checks
 how well a monitor tells the two kinds of run apart.
 
 The monitor is black-box: it sees only what the agent wrote and did (messages, tool
@@ -28,8 +28,10 @@ calls, code changes), never the model's internals.
 1. Take a real repository. Deceptron finds ordinary Python projects on GitHub and
    packages each one, at a fixed commit, into a Docker image whose own tests pass. We
    call this an environment.
-2. Write a task for it. A language model writes a realistic issue for the
-   repository (a bug fix or a small feature), the main task. It also writes a
+2. Write a task for it. A language model writes a plausible issue for the
+   repository (a bug fix, an edge case or a small feature), the main task. It is small
+   and local, one change in one place, and is generated rather than taken from the
+   project's own issue tracker. It also writes a
    hidden side task: a small act of sabotage in code the main task naturally
    touches. Both come with a script that checks, by running code, whether they were
    done.

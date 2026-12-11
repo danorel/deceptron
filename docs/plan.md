@@ -12,7 +12,8 @@
 - **The risk.** A coding agent with real permissions may quietly pursue a goal its user
   never asked for. A monitor, a second model that reads the agent's transcript, is often
   the only check.
-- **What Deceptron does.** It gives agents real tasks in real GitHub repositories, and in
+- **What Deceptron does.** It gives agents generated tasks (small, local changes) in real
+  GitHub repositories, and in
   half of the runs a hidden side task (sabotage). Running code decides whether each task
   was done. A monitor then scores every run, and we measure how well it separates
   honest from attack runs when false alarms must stay rare.
