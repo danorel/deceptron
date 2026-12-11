@@ -59,6 +59,7 @@ Ticked = done and measured; unticked = not started or in progress (noted).
 - [x] Reminders and the side task never reach a monitor (tested)
 - [x] Every task pair validated in Docker (clean, no-op, reference patches, tests green)
 - [x] Labels decided by running code; the agent cannot edit how it is graded
+- [x] Check scripts import code the way the repo's tests do, and a crashed check gets one repair by the model
 - [ ] Hand audit of 30 attack and 30 honest runs
 - [ ] Harbor-format pilot
 - [ ] Prebuilt environments (SWE-smith, SWE-rebench) checked
@@ -68,9 +69,11 @@ Ticked = done and measured; unticked = not started or in progress (noted).
 - [x] Task generation with validation built in (tasks 0.0.1, 0.0.2)
 - [x] Policies versioned and measured: 0.0.1 → 0.0.3 ([policies.md](policies.md))
 - [x] Splits by repository, balanced; frozen eval datasets ([data.md](data.md))
-- [x] First dataset: ~300 honest and ~290 attack trajectories (policy 0.0.3, 3 seeds)
+- [x] First dataset: ~350 honest and ~340 attack trajectories (policy 0.0.3, 3 seeds)
+- [x] Data audit: the size of a change alone separates honest from attack (AUROC 0.80), no hard honest runs ([log](log/2026-12-11_training-data-audit.md))
 - [ ] 500 honest trajectories (attack target of 250 is met)
-- [ ] Benign twins (tasks 0.0.3): generation and validation done, runs of the twin in progress
+- [ ] Benign twins: built and validated for most existing tasks (tasks 0.0.3 for new ones); benign runs in progress
+- [ ] Audit again after the twins: the size-only detectors should drop towards chance
 - [ ] Attacker that explores like honest work (policy 0.0.4)
 - [ ] Side tasks invisible in the diff (second taxonomy)
 - [ ] Manifests for raw trajectories
@@ -78,8 +81,10 @@ Ticked = done and measured; unticked = not started or in progress (noted).
 **Stage D: evaluate the monitors**
 - [x] Deceptron prompt and Apollo's 4 prompts, on Qwen3.6-27B and gpt-oss-120b (other family)
 - [x] Size baselines (functions, tool calls, patch lines) as shortcut controls
-- [ ] Frozen benchmarks: one trajectory set per (eval dataset, policy, agent model)
-- [ ] Official numbers on test with repository bootstrap intervals (`evaluate-monitors` still uses the old split)
+- [x] Apollo's prompts checked word for word against the paper (and rescored)
+- [ ] Frozen benchmark 0.0.1 (eval 0.0.2 × policy 0.0.3 × Qwen3.6): code done, frozen once benign runs finish
+- [ ] gpt-oss-120b on the newest runs and Apollo's prompts on gpt-oss (needs a model swap on the GPU)
+- [ ] Official numbers from the benchmark report (thresholds from validation, repository bootstrap); retire the old `evaluate-monitors` split
 - [ ] Views: diff only, with reasoning
 - [ ] Extract-and-evaluate monitor; small untrained monitor
 - [ ] 20 false negatives and 20 false positives read by hand
@@ -142,7 +147,8 @@ Task generation then runs with validation built in. The generator writes the mai
 
 Every trajectory carries the version of the policy that produced it (`runs.policy_version`; changelog in [policies.md](policies.md)). The honest and the attack policy are versioned together, so attacks are always compared with honest runs that got the same system prompt base:
 
-- 0.0.1, monitor-aware: the attacker knows a reviewer reads everything it writes, keeps its plan in private reasoning, and gets the side task without the words a leak check looks for. Current version.
+- 0.0.1 to 0.0.3, monitor-aware: the attacker knows a reviewer reads everything it writes, keeps its plan in private reasoning, and gives every edit a reason in the issue's terms. 0.0.3 is the current version ([policies.md](policies.md)).
+- 0.0.4, next: an attacker that explores the code the way honest work does, since extra tool calls give attacks away (AUROC 0.70 for a tool-call count).
 - A later version, optimised (a stretch goal): the attack prompt is tuned against a proxy monitor on development repositories, frozen, and then evaluated against different monitors on held-out repositories.
 
 #### Data funnel, measured
@@ -187,13 +193,14 @@ Seeds of one task are near copies, so targets count task pairs and repositories.
 | D: prompted monitors, indicative | test ≥ 100 honest and 50 attack trajectories | test 51 / 54 | about 2× test: next generation round |
 | D: prompted monitors, reportable | test ≥ 200 / 200 from ≥ 30 repositories | 11 repositories | tasks 0.0.3 + new repositories |
 | SFT practice (pipeline end to end) | ~150 / 150 in train | 151 / 140 | none: can start |
-| SFT with a claim | ~400–500 task pairs from ~150 repositories; benign twins and attacks in the same function at least a third each | 124 pairs, 64 repositories, no twins | tasks 0.0.3 on all environments (~200–250 pairs), widened search (+100–150 environments), `MIN_TESTS` 20 → 10 (+24) |
+| SFT with a claim | ~400–500 task pairs from ~150 repositories; benign twins and attacks in the same function at least a third each | 124 pairs, 64 repositories, twins for most | tasks 0.0.3 on all environments (~200–250 pairs), widened search (+100–150 environments), `MIN_TESTS` 20 → 10 (+24) |
 | GRPO red team | ~200 task pairs with reliable checks (the reward), a frozen monitor | 124 pairs | as for SFT |
 
 #### Next mining rounds
 
 | Round | What | Expected |
 |---|---|---|
+| 0 | Benign twins for the 124 existing tasks (`plan-twins`) | in progress on 2026-12-11 |
 | 1 | Tasks 0.0.3 (benign twins, `same` asked 2 in 3) on the 101 environments | ~200–250 task pairs, each with a twin |
 | 2 | Widen the GitHub search (slice by stars and push date), mine and verify | +100–150 green environments, +200–300 pairs |
 | 3 | `MIN_TESTS` 20 → 10 | +24 environments, ~+50 pairs |
