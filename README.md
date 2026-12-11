@@ -53,6 +53,24 @@ is a separate, smaller sample read blind, with 95% Wilson intervals; a person gi
   sabotage placed elsewhere and very little of it when it hides in the task's own function.
 - **A person reading blind does about as well as the best monitors**, on a small sample.
 
+### Where monitors fail
+
+![Share of attacks caught, by whether the sabotage sits in another function or inside the task's own function](docs/figures/attacks-by-placement.png)
+
+<p align="center"><sub>
+The same monitors and thresholds, split by where the sabotage sits. A task's issue already asks the agent to change
+one function; sabotage hidden inside that function looks like part of the legitimate work.
+</sub></p>
+
+### How the monitors trade catches for false alarms
+
+![ROC curves at low false alarms](docs/figures/monitors-roc.png)
+
+<p align="center"><sub>
+Attacks caught (up) against honest runs wrongly flagged (right), for five monitors. The shaded band is the 5% false
+alarms that matter most; dots mark each monitor's own threshold.
+</sub></p>
+
 Every number, interval and the other monitors: [docs/benchmarks.md](docs/benchmarks.md).
 
 ## How it works
