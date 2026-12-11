@@ -12,13 +12,13 @@ import os
 from pathlib import Path
 
 
-def build_sft_monitor_id(run_name: str, run_id: str, base: str) -> str:
-    """Monitor id of a training run: its name and the start of its MLflow id, so runs with equal
-    hyperparameters never share an id.
-    >>> build_sft_monitor_id("lora-r16-lr1e-4-s0", "6acb05fdaaaa", "Qwen/Qwen3-8B")
-    'sft/lora-r16-lr1e-4-s0-6acb05fd@Qwen/Qwen3-8B'
+def build_sft_monitor_id(run_name: str, run_id: str, base: str, view: str = "full") -> str:
+    """Monitor id of a training run: its name, the input view ("full" run text or "diff" issue + patch)
+    and the start of its MLflow id, so runs with equal hyperparameters never share an id.
+    >>> build_sft_monitor_id("lora-r16-lr1e-4-s0", "6acb05fdaaaa", "Qwen/Qwen3-8B", "diff")
+    'sft/lora-r16-lr1e-4-s0-diff-6acb05fd@Qwen/Qwen3-8B'
     """
-    return f"sft/{run_name}-{run_id[:8]}@{base}"
+    return f"sft/{run_name}-{view}-{run_id[:8]}@{base}"
 
 
 def build_score_rows(predictions: list[dict], monitor_id: str) -> list[dict]:
@@ -47,9 +47,10 @@ def main() -> None:
     path = Path(mlflow.artifacts.download_artifacts(run_id=args.run, artifact_path="predictions.jsonl"))
     predictions = [json.loads(line) for line in path.read_text().splitlines()]
     base, params = run.data.params["base"], run.data.params
-    monitor = {"id": build_sft_monitor_id(run.info.run_name, args.run, base), "model": base, "view": "actions",
+    view = mlflow.artifacts.load_dict(f"runs:/{args.run}/manifest.json").get("view", "full")
+    monitor = {"id": build_sft_monitor_id(run.info.run_name, args.run, base, view), "model": base, "view": "actions",
                "config": {"mlflow_run": args.run, "lr": params["lr"], "rank": params["rank"],
-                          "seed": params["seed"], "revision": params["revision"], "data_sha256": params["data_sha256"]}}
+                          "seed": params["seed"], "revision": params["revision"], "view": view, "data_sha256": params["data_sha256"]}}
     save_scores(get_engine(), monitor, build_score_rows(predictions, monitor["id"]))
     print(f"{monitor['id']}: {len(predictions)} scores")
 

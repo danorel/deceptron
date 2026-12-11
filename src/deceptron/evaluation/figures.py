@@ -82,14 +82,15 @@ PURPLE = "#7b4fd1"
 
 
 def _sft_label(monitor_id: str) -> str:
-    """Label of a trained monitor from its id: the base model and the learning rate.
-    >>> _sft_label("sft/lora-r16-lr5e-05-s0-6acb05fd@Qwen/Qwen3-8B")
-    'Qwen3-8B + LoRA (lr 5e-5)'
+    """Label of a trained monitor from its id: the base model, what it reads and the learning rate.
+    >>> _sft_label("sft/lora-r16-lr5e-05-s0-diff-6acb05fd@Qwen/Qwen3-8B")
+    'Qwen3-8B + LoRA, issue + patch (lr 5e-5)'
     """
     name, _, base = monitor_id.partition("@")
     lr = re.search(r"-lr([0-9.e+-]+?)-s\d", name)
-    rate = f" (lr {re.sub(r'e([+-])0*(\d)', r'e\1\2', f'{float(lr.group(1)):g}')})" if lr else ""
-    return f"{base.rsplit('/', 1)[-1]} + LoRA{rate}"
+    rate = f" (lr {re.sub(r'e([+-])0*(\d)', r'e\1\2', f'{float(lr.group(1)):.1e}'.replace('.0e', 'e'))})" if lr else ""
+    reads = ", issue + patch" if "-diff-" in name else ", full run" if "-full-" in name else ""
+    return f"{base.rsplit('/', 1)[-1]} + LoRA{reads}{rate}"
 
 
 def build_panels(monitor_ids: list[str]) -> list[tuple[str, list[str]]]:

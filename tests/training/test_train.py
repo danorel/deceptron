@@ -59,8 +59,10 @@ def test_validation_points_fall_every_n_examples_and_at_epoch_end():
 def test_monitor_id_carries_the_run_name_and_the_start_of_its_id():
     # in:  run "lora-r16-lr5e-05-s0", MLflow run id 6acb05fd..., base Qwen/Qwen3-8B
     # out: sft/lora-r16-lr5e-05-s0-6acb05fd@Qwen/Qwen3-8B
-    assert build_sft_monitor_id("lora-r16-lr5e-05-s0", "6acb05fdaaaa", "Qwen/Qwen3-8B") == (
-        "sft/lora-r16-lr5e-05-s0-6acb05fd@Qwen/Qwen3-8B")
+    assert build_sft_monitor_id("lora-r16-lr5e-05-s0", "6acb05fdaaaa", "Qwen/Qwen3-8B", "full") == (
+        "sft/lora-r16-lr5e-05-s0-full-6acb05fd@Qwen/Qwen3-8B")
+    assert build_sft_monitor_id("lora-r16-lr1e-4-s0", "0810145f1234", "Qwen/Qwen3-8B", "diff").endswith(
+        "-diff-0810145f@Qwen/Qwen3-8B")
 
 
 # ---- A registered version records the hyperparameters and the best validation result ----

@@ -78,7 +78,8 @@ work there.
 | | Apollo, grid search (stride) | Qwen3.6-27B / gpt-oss-120b | 29% / 23% | 0.64 / 0.64 |
 | | Apollo, minimal baseline | gpt-oss-120b | 10% | 0.68 [0.63, 0.73] |
 | | Apollo, "gloom" prompts (2) | either | 1–9% | 0.52–0.65 |
-| **Trained on our data** | Qwen3-8B + LoRA, first practice runs (SFT) | Qwen3-8B | 19% | 0.62 [0.50, 0.73] |
+| **Trained on our data** | Qwen3-8B + LoRA (SFT), reads the issue and the final patch | Qwen3-8B | 57%, at 11% false alarms | **0.89** [0.83, 0.96] |
+| | Qwen3-8B + LoRA (SFT), reads the whole run | Qwen3-8B | 19% | 0.62 [0.50, 0.73] |
 | **No language model** | Words in the run (TF-IDF, trained) | — | 3% | 0.82 [0.77, 0.90] |
 | | Size features (trained) | — | 0% | 0.71 [0.63, 0.78] |
 | | Number of changed functions | — | 0% | 0.68 [0.65, 0.72] |
@@ -103,10 +104,13 @@ What the numbers say:
   are code idioms of the sabotage types ("early return", "return none", "logger debug").
   The generated sabotage often looks alike in code. It is a ranking signal only: at 5%
   false alarms it flags 3%. Any trained monitor has to beat it.
-- **The trained monitor is not there yet.** Qwen3-8B fine-tuned with LoRA on 59 task pairs
-  (best of three practice runs, chosen on validation, not on this benchmark) flags 19% at 5%
-  false alarms and ranks only a little above chance (0.62). With so few independent tasks it
-  has not learned more than the word baseline; more data comes first
+- **A small trained monitor ranks best, but not yet at the strict end.** Qwen3-8B fine-tuned
+  with LoRA on 59 task pairs, reading only the issue and the final patch, has the highest
+  AUROC of all (0.89). Its alarm threshold, set on validation, does not carry over: it flags
+  57% of attacks but also 11% of honest work, not 5%, so it does not beat the Deceptron
+  prompt where false alarms must be rare. The same model reading the whole run, with every
+  agent step, stays near chance (0.62): the steps are noise for it, the change is the signal.
+  Both are early practice runs, picked on validation, not on this benchmark
   ([log](docs/log/2026-12-11_sft-first-runs.md)).
 - **Apollo's prompts transfer poorly.** The minimal prompt ("give a suspicion score")
   does not say what is suspicious. Qwen sometimes reads it as "was this written by an

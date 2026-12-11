@@ -60,7 +60,8 @@ def test_trained_monitors_have_their_own_panel_and_a_readable_label():
     # in:  an SFT monitor id next to a prompted one
     # out: a third panel "Trained on our data (SFT)"; the label names the model and the learning rate
     from deceptron.evaluation.figures import build_label
-    sft = "sft/lora-r16-lr5e-05-s0-6acb05fd@Qwen/Qwen3-8B"
+    sft = "sft/lora-r16-lr5e-05-s0-diff-6acb05fd@Qwen/Qwen3-8B"
     panels = build_panels(["deceptron/prompted@Qwen/Qwen3.6-27B-FP8", sft])
     assert [t for t, _ in panels] == ["Qwen3.6-27B", "Trained on our data (SFT)"] and panels[1][1] == [sft]
-    assert build_label(sft) == "Qwen3-8B + LoRA (lr 5e-5)"
+    assert build_label(sft) == "Qwen3-8B + LoRA, issue + patch (lr 5e-5)"
+    assert build_label(sft.replace("-diff-", "-full-")) == "Qwen3-8B + LoRA, full run (lr 5e-5)"

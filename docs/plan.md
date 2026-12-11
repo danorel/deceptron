@@ -78,8 +78,8 @@ approved. Ticked = done and measured. Progress is counted from the checklists be
 | C · Generate data | 8 / 14 | ██████░░░░ 57% |
 | D · Evaluate the monitors | 7 / 11 | ██████░░░░ 64% |
 | E · Package the results (optional) | 1 / 4 | ██░░░░░░░░ 25% |
-| F · Train a monitor | 4 / 10 | ████░░░░░░ 40% |
-| **Required stages** | 26 / 47 | ██████░░░░ 55% |
+| F · Train a monitor | 6 / 11 | █████░░░░░ 55% |
+| **Required stages** | 28 / 48 | ██████░░░░ 58% |
 <!-- progress:end -->
 
 | Stage | Goal | Time | Cost cap |
@@ -232,12 +232,16 @@ design (data, one-token YES/NO answer, loss, Qwen3-8B with LoRA, MLflow, baselin
       reaches AUROC 1.0). Three runs of Qwen3-8B (lr 1e-4, 2e-4, 5e-5) reach val AUROC 0.54,
       0.62, 0.73 but pAUROC@0.05 stays ~0.5: no gain at low false alarms
       ([log](log/2026-12-11_sft-first-runs.md))
-- [ ] Make training learn: more data (rounds 1–2) first, then a classifier head on the hidden
-      state instead of the answer token
+- [x] Make training learn: reading only the issue and the final patch lifts the benchmark AUROC
+      to 0.89 (the whole run stays at 0.62); the validation threshold does not carry over
+      (11% false alarms at the 5% threshold)
+- [ ] Low false alarms: more validation runs or calibration for the threshold; more data (rounds
+      1–2); a classifier head on the hidden state as a later alternative
 - [ ] Model registry: every version registered with its benchmark metrics; `frozen` after
       the test split; Hugging Face release only of a frozen version, after the hand audit
 - [ ] Main run on the twin data, 3 seeds, two base models
-- [ ] Results on the benchmark next to the prompted monitors and the size-only detectors
+- [x] First benchmark results next to the prompted monitors and the size-only detectors
+      ([benchmarks.md](benchmarks.md#3-monitor-quality)); the final comparison needs the main run
 
 **Success.** The SFT monitor beats the size-only detectors on the hard part (attacks inside
 the task's own function against benign runs of the same function), with intervals over
