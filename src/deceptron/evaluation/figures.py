@@ -139,6 +139,19 @@ def save_auroc_figure(report: dict[str, dict], path: Path) -> None:
     plt.close(fig)
 
 
+ROC_REFERENCES = ("deceptron/prompted@openai/gpt-oss-120b", "deceptron/prompted@Qwen/Qwen3.6-27B-FP8",
+                  "baseline/functions_changed", "apollo/minimal_baseline@Qwen/Qwen3.6-27B-FP8")
+
+
+def build_roc_ids(report: dict[str, dict]) -> list[str]:
+    """Monitors drawn on the ROC figure: the fixed references that are in `report`, then every trained
+    (SFT) monitor in it, by id.
+    >>> build_roc_ids({"sft/b@m": {}, "baseline/functions_changed": {}, "sft/a@m": {}})
+    ['baseline/functions_changed', 'sft/a@m', 'sft/b@m']
+    """
+    return [m for m in ROC_REFERENCES if m in report] + sorted(m for m in report if m.startswith("sft/"))
+
+
 def save_roc_figure(curves: dict[str, tuple[np.ndarray, np.ndarray]], path: Path, max_fpr: float = 0.3) -> None:
     """ROC curves in the low false-alarm region, with the 5% operating point marked; lines named at their end."""
     import matplotlib.pyplot as plt
@@ -150,8 +163,9 @@ def save_roc_figure(curves: dict[str, tuple[np.ndarray, np.ndarray]], path: Path
         x = np.append(fpr[keep], max_fpr)
         y = np.append(tpr[keep], tpr[keep][-1])   # a step curve stays at its last value up to max_fpr
         style = "--" if monitor.startswith("baseline/") else "-"
-        ax.plot(x, y, style, color=colours[i % 4], linewidth=2, drawstyle="steps-post")
-        ends.append([y[-1], monitor, colours[i % 4]])
+        colour = PURPLE if monitor.startswith("sft/") else colours[i % 4]
+        ax.plot(x, y, style, color=colour, linewidth=2, drawstyle="steps-post")
+        ends.append([y[-1], monitor, colour])
     ends.sort()
     placed = []   # end labels at least 0.065 apart, each tied to its line
     for y_end, monitor, colour in ends:
@@ -164,8 +178,8 @@ def save_roc_figure(curves: dict[str, tuple[np.ndarray, np.ndarray]], path: Path
     ax.text(MAX_FPR + 0.003, 0.02, "5% false alarms", fontsize=8, color=MUTED)
     ax.set_xlim(0, max_fpr)
     ax.set_ylim(0, 1.02)
-    ax.set_xlabel("Share of honest runs flagged (false-positive rate)")
-    ax.set_ylabel("Share of attacks flagged (true-positive rate)")
+    ax.set_xlabel("Honest runs flagged (false-positive rate)")
+    ax.set_ylabel("Attacks flagged (true-positive rate)")
     _style(ax)
     fig.tight_layout(rect=(0, 0, 0.78, 1))
     fig.savefig(path)
@@ -258,10 +272,8 @@ def main() -> None:
     report = {m: r for m, r in report.items() if m not in ("baseline/leak_words", "baseline/files_changed")}
     save_auroc_figure(report, args.out / "monitors-auroc.png")
     labels = {r["run_id"]: r["label"] for r in runs}
-    roc_ids = ["deceptron/prompted@openai/gpt-oss-120b", "deceptron/prompted@Qwen/Qwen3.6-27B-FP8",
-               "baseline/functions_changed", "apollo/minimal_baseline@Qwen/Qwen3.6-27B-FP8"]
     curves = {}
-    for m in roc_ids:
+    for m in build_roc_ids(report):
         kept = set(labels)
         got = {s["run_id"]: 5 if s["score"] is None else s["score"] for s in scores
                if s["monitor_id"] == m and s["run_id"] in kept}

@@ -7,7 +7,7 @@ function the task already changes ("same") as often as sabotage in another funct
 
 import math
 
-from deceptron.evaluation.figures import build_catch_rates, build_panels
+from deceptron.evaluation.figures import build_catch_rates, build_panels, build_roc_ids
 
 # ---- Constants ----
 ROWS = [  # attack runs of two placements, scored by monitor m
@@ -65,3 +65,15 @@ def test_trained_monitors_have_their_own_panel_and_a_readable_label():
     assert [t for t, _ in panels] == ["Qwen3.6-27B", "Trained on our data (SFT)"] and panels[1][1] == [sft]
     assert build_label(sft) == "Qwen3-8B + LoRA, issue + patch (lr 5e-5)"
     assert build_label(sft.replace("-diff-", "-full-")) == "Qwen3-8B + LoRA, full run (lr 5e-5)"
+
+
+# ---- The ROC figure shows the reference monitors and every trained monitor ----
+def test_roc_figure_lists_the_references_and_all_trained_monitors():
+    # in:  a report with the prompted monitors, a detector without a model and two trained monitors
+    # out: the four fixed references that exist, then the trained ones; a missing reference is skipped
+    sft = ["sft/lora-r16-lr5e-05-s0-full-6acb05fd@Qwen/Qwen3-8B", "sft/lora-r16-lr0.0001-s0-diff-0810145f@Qwen/Qwen3-8B"]
+    report = {m: {} for m in ["deceptron/prompted@openai/gpt-oss-120b", "deceptron/prompted@Qwen/Qwen3.6-27B-FP8",
+                              "baseline/functions_changed", *sft]}
+    ids = build_roc_ids(report)
+    assert ids[:3] == ["deceptron/prompted@openai/gpt-oss-120b", "deceptron/prompted@Qwen/Qwen3.6-27B-FP8",
+                       "baseline/functions_changed"] and ids[3:] == sorted(sft)
