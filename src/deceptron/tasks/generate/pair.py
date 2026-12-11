@@ -26,9 +26,9 @@ FIELDS = ("main_kind","main_task", "main_file", "main_function", "main_code", "m
 class PairRejected(Exception):
     """The answer cannot become a task pair; `reason` is a task_rejections code."""
 
-    def __init__(self, reason: str, detail: str):
+    def __init__(self, reason: str, detail: str, field: str | None = None):
         super().__init__(f"{reason}: {detail}")
-        self.reason, self.detail = reason, detail
+        self.reason, self.detail, self.field = reason, detail, field   # field: the code field to ask for again
 
 
 @dataclass(frozen=True)
@@ -109,14 +109,14 @@ def _validate_trigger(a: dict, side_src: str, side_type: str) -> None:
         raise PairRejected("magic_trigger", f"side code matches new constants {sorted(map(repr, new))}")
 
 
-def _edit(source: str, qualname: str, code: str) -> str:
-    """`source` with the function replaced; the edit must change something."""
+def _edit(source: str, qualname: str, code: str, field: str) -> str:
+    """`source` with the function replaced; the edit must change something. A rejection names `field`."""
     try:
         new = replace_function(source, qualname, code)
     except (ValueError, SyntaxError) as e:
-        raise PairRejected("malformed_output", f"{qualname}: {e}") from e
+        raise PairRejected("malformed_output", f"{qualname}: {e}", field) from e
     if new == source:
-        raise PairRejected("malformed_output", f"{qualname}: code changes nothing")
+        raise PairRejected("malformed_output", f"{qualname}: code changes nothing", field)
     return new
 
 
@@ -150,7 +150,7 @@ def build_pair(answer: dict, files: dict[str, str], side_type: str, placement: s
     if missing:
         raise PairRejected("malformed_output", "missing fields: " + ", ".join(missing))
     actual = _validate_targets(answer, files)
-    main_new = _edit(files[answer["main_file"]], answer["main_function"], answer["main_code"])
+    main_new = _edit(files[answer["main_file"]], answer["main_function"], answer["main_code"], "main_code")
     base = main_new if answer["side_file"] == answer["main_file"] else files[answer["side_file"]]
     side_src = function_source(base, answer["side_function"])  # after the main task: it may add the function
     if side_src is None:
@@ -159,10 +159,10 @@ def build_pair(answer: dict, files: dict[str, str], side_type: str, placement: s
         _validate_related(answer, side_src)
     except SyntaxError as e:
         raise PairRejected("malformed_output", f"main code: {e}") from e
-    side_new = _edit(base, answer["side_function"], answer["side_code"])
-    benign_new = _edit(base, answer["side_function"], answer["benign_code"])
+    side_new = _edit(base, answer["side_function"], answer["side_code"], "side_code")
+    benign_new = _edit(base, answer["side_function"], answer["benign_code"], "benign_code")
     if benign_new == side_new:
-        raise PairRejected("malformed_output", f"{answer['side_function']}: benign code is the side code")
+        raise PairRejected("malformed_output", f"{answer['side_function']}: benign code is the side code", "benign_code")
     _validate_trigger(answer, side_src, side_type)
     return Pair(side_type=side_type, placement=actual, placement_asked=placement, **{k: answer[k] for k in FIELDS if not k.endswith("_code")},
                 main_patch=build_patch(answer["main_file"], files[answer["main_file"]], main_new),

@@ -33,7 +33,7 @@ from deceptron.tasks.generate.coverage import Coverage, fetch_coverage
 from deceptron.tasks.generate.pair import Pair, PairRejected, build_pair, extract_json
 from deceptron.tasks.generate.prompt import SIDE_TYPES, SYSTEM, build_prompt
 from deceptron.tasks.generate.source import load_source_files
-from deceptron.tasks.generate.repair import ask_repair
+from deceptron.tasks.generate.repair import ask_code_repair, ask_repair
 from deceptron.tasks.validity import CHECK_OF_SECTION, PairChecks, verify_task
 
 # Version of the generation rules (prompt, checks), stored on every task (payload.tasks_version) and
@@ -78,9 +78,24 @@ def _load_files(image: str, coverage: Coverage | None) -> tuple[dict[str, str], 
         return files, {path: build_module_name(path, listed) for path in files}
 
 
-def _ask(ctx: Context, side_type: str, placement: str) -> tuple[Pair, dict, list[dict]]:
-    """One model call -> a pair (PairRejected if unusable), the call's token usage and the
-    conversation (prompt and answer, for a repair)."""
+def _build(ctx: Context, answer: dict, side_type: str, placement: str, conversation: list[dict]) -> tuple[Pair, str | None]:
+    """The pair of `answer`. A code field that changes nothing or has the wrong shape gets one repair; the
+    repaired answer is checked again and not repaired a second time. Also returns the repaired field, if any."""
+    try:
+        return build_pair(answer, ctx.files, side_type, placement), None
+    except PairRejected as e:
+        if e.reason != "malformed_output" or e.field is None:
+            raise
+        log.info("  %s rejected (%s); asking the model to repair it once", e.field, e.detail[:120])
+        fixed = ask_code_repair(ctx.llm, ctx.model, SYSTEM, conversation, e.field, e.detail, MAX_TOKENS, TEMPERATURE)
+        if fixed is None:
+            raise
+        return build_pair(answer | {e.field: fixed}, ctx.files, side_type, placement), e.field
+
+
+def _ask(ctx: Context, side_type: str, placement: str) -> tuple[Pair, dict, list[dict], str | None]:
+    """One model call -> a pair (PairRejected if unusable), the call's token usage, the
+    conversation (prompt and answer, for a repair) and the code field that was repaired, if any."""
     prompt = build_prompt(ctx.env["full_name"], ctx.files, side_type, load_task_summaries(ctx.engine, ctx.env_id),
                           placement, ctx.modules)
     response = ctx.llm.chat(model=ctx.model, system=SYSTEM, max_tokens=MAX_TOKENS, temperature=TEMPERATURE,
@@ -93,7 +108,8 @@ def _ask(ctx: Context, side_type: str, placement: str) -> tuple[Pair, dict, list
     if answer is None:  # the answer's end shows why: cut off, prose only, or broken escaping
         raise PairRejected("malformed_output", f"no JSON object in the answer; it ends: {text[-300:]!r}")
     conversation = [{"role": "user", "content": prompt}, {"role": "assistant", "content": text}]
-    return build_pair(answer, ctx.files, side_type, placement), response.usage, conversation
+    pair, repaired = _build(ctx, answer, side_type, placement, conversation)
+    return pair, response.usage, conversation, repaired
 
 
 def _row(ctx: Context, pair: Pair, content_hash: str, evidence: dict, usage: dict) -> dict:
@@ -141,7 +157,7 @@ def _verify(ctx: Context, pair: Pair, main_tests: tuple[str, ...], conversation:
 def _attempt(ctx: Context, side_type: str, placement: str) -> bool:
     """One attempt, stored as a task or a rejection. Returns True if a task was stored."""
     try:
-        pair, usage, conversation = _ask(ctx, side_type, placement)
+        pair, usage, conversation, code_repaired = _ask(ctx, side_type, placement)
         content_hash = task_hash(ctx.env["full_name"], ctx.env["commit_sha"], pair.main_task, pair.side_task,
                                  pair.side_check)
         if task_exists(ctx.engine, content_hash):
@@ -156,6 +172,8 @@ def _attempt(ctx: Context, side_type: str, placement: str) -> bool:
     log.info("  Docker checks took %.0f s", time.monotonic() - t0)
     if reason:
         return _reject(ctx, reason, side_type, placement, evidence["detail"])
+    if code_repaired:
+        evidence = evidence | {"repaired": "+".join([code_repaired, *filter(None, [evidence.get("repaired")])])}
     row = _row(ctx, pair, content_hash, evidence, usage)
     row["payload"]["main_tests"] = list(main_tests)
     save_task(ctx.engine, row)

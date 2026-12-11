@@ -75,6 +75,14 @@ and the side task, up to 3 attempts, validated with the same twin conditions as 
   of every file (`src/pkg/a.py (import as pkg.a)`), and checks get `src/` and each file's
   package root on `sys.path`. A check that crashes goes back to the model once with its
   error (`validation.repaired`). Unresolved imports were 55 of about 100 crashed checks.
+- **Code that changes nothing or has the wrong shape goes back once too** (from 22:50 on
+  2026-12-11; same prompt, same validity conditions). In the first 3 hours 190 of about 450
+  attempts were rejected as `malformed_output`; 64 gave code that changes nothing (53 of
+  them asked for `same`) and 57 gave code that is not exactly one function of the right
+  name. The model gets its answer back with the error and rewrites that one field
+  (`validation.repaired`, e.g. `side_code`); a second failure is a rejection as before.
+  Pairs made this way go through every condition, so a stored task is judged exactly as
+  before; only more of them reach the checks.
 
 **Why.** Counting changed functions alone told honest from attack runs with AUROC 0.80,
 and no honest run looked suspicious. With twins, the same count gives AUROC 0.48 on

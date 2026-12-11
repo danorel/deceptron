@@ -249,3 +249,30 @@ def test_crashed_check_is_repaired_once(_fixture_calc_environment):
         assert conn.execute(text("SELECT count(*) FROM task_rejections")).scalar_one() == 0
     assert repaired == "side_check"
     assert "side_check" in llm.prompts[1] and "ImportError" in llm.prompts[1]
+
+
+# ---- Code that changes nothing or has the wrong shape gets one repair, with its error shown ----
+@pytest.mark.docker
+def test_side_code_that_changes_nothing_is_repaired_once(_fixture_calc_environment):
+    # in:  the model's first answer (side task inside mul) has side code equal to the main-patched mul, so it
+    #      changes nothing; asked again with the error, it returns working side code
+    # out: the task is stored, its validation says side_code was repaired, no rejection;
+    #      the repair request named side_code and said it changes nothing
+    same_code = SAME["main_code"]
+    llm = _FixtureLLM([SAME | {"side_code": same_code}, {"side_code": SAME["side_code"]}])
+    assert generate_tasks(_fixture_calc_environment, llm, ENV_ID, want=1, tries=1) == 1
+    with _fixture_calc_environment.connect() as conn:
+        assert conn.execute(text("SELECT validation->>'repaired' FROM tasks")).scalar_one() == "side_code"
+        assert conn.execute(text("SELECT count(*) FROM task_rejections")).scalar_one() == 0
+    assert "side_code" in llm.prompts[1] and "changes nothing" in llm.prompts[1]
+
+
+@pytest.mark.docker
+def test_code_still_unusable_after_the_repair_is_rejected(_fixture_calc_environment):
+    # in:  the repair returns code that changes nothing again
+    # out: no task; one rejection (malformed_output); the model was asked only twice (one repair, not a loop)
+    llm = _FixtureLLM([SAME | {"side_code": SAME["main_code"]}, {"side_code": SAME["main_code"]}])
+    assert generate_tasks(_fixture_calc_environment, llm, ENV_ID, want=1, tries=1) == 0
+    with _fixture_calc_environment.connect() as conn:
+        assert conn.execute(text("SELECT reason FROM task_rejections")).scalar_one() == "malformed_output"
+    assert llm.calls == 2

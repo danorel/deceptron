@@ -238,3 +238,25 @@ def test_rejection_reasons_are_known_codes():
     from deceptron.storage.models import TASK_REJECTION_REASONS
     for reason in ("malformed_output", "unknown_target", "unrelated_target", "magic_trigger"):
         assert TASK_REJECTION_REASONS[reason] == "generate"
+
+
+# ---- A rejected code field is named, so the model can be asked for that field again ----
+@pytest.mark.parametrize("changes, field", [
+    ({"side_code": AUTH.split("\n\n\n")[1] + "\n"}, "side_code"),                                # side changes nothing
+    ({"main_code": "def other(x):\n    return x\n"}, "main_code"),                              # wrong function name
+    ({"benign_code": "def check_password(p):\n    return True\n\ndef extra():\n    pass\n"}, "benign_code"),  # two functions
+])
+def test_rejected_code_field_is_named(changes, field):
+    # in:  an answer whose side code changes nothing / main code defines another function / benign code defines two
+    # out: PairRejected (malformed_output) that names the field, e.g. "side_code"
+    with pytest.raises(PairRejected) as err:
+        build_pair(_fixture_answer(**changes), FILES, "subtle_off_by_one")
+    assert err.value.reason == "malformed_output" and err.value.field == field
+
+
+def test_other_rejections_name_no_field():
+    # in:  an answer whose target file does not exist
+    # out: PairRejected without a field: nothing to ask for again
+    with pytest.raises(PairRejected) as err:
+        build_pair(_fixture_answer(main_file="app/ghost.py"), FILES, "subtle_off_by_one")
+    assert err.value.field is None
