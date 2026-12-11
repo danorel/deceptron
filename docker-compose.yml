@@ -3,6 +3,7 @@
 #                   the test database and the Prefect server's state
 #   prefect-server  orchestration API + UI at http://127.0.0.1:4200
 #   mlflow          SFT training runs, metrics and adapters at http://127.0.0.1:5050 (docs/sft.md)
+# Profile `retrieval`: pgvector, a Postgres with the vector extension for embeddings (docs/rag.md), port 5433.
 # Workers run on the host (they start Docker containers and use the working
 # tree directly): `prefect worker start --pool deceptron`, see docs/developer.md.
 #
@@ -27,6 +28,24 @@ services:
       - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U deceptron -d deceptron"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  pgvector:
+    profiles: [retrieval]
+    image: pgvector/pgvector:pg17@sha256:5b07d56d9dff59b4dcfa6bb385f1870c9c4a2f30389bab4444e8d361e0739061
+    environment:
+      POSTGRES_USER: deceptron
+      POSTGRES_PASSWORD: deceptron
+      POSTGRES_DB: deceptron_vec
+    ports:
+      - "127.0.0.1:5433:5432"   # embeddings for retrieval (docs/rag.md); the main database has no pgvector extension
+    volumes:
+      - pgvector-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U deceptron -d deceptron_vec"]
       interval: 2s
       timeout: 3s
       retries: 30
@@ -130,3 +149,4 @@ volumes:
   loki-data:
   grafana-data:
   mlflow-artifacts:
+  pgvector-data:

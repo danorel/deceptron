@@ -8,11 +8,13 @@ out="${3:?local folder for the embeddings}"
 shift 3
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 name="embed-$(date +%Y%m%d-%H%M%S)"
+# GPU=1 uses the GPU (a little free memory next to the model server); the default is the CPU
+gpu="-e CUDA_VISIBLE_DEVICES="; [ "${GPU:-0}" = 1 ] && gpu="--gpus all"
 ssh "$host" "mkdir -p ~/deceptron-train/src ~/deceptron-train/embed-$name/out"
 rsync -a --delete --exclude __pycache__ "$root/src/" "$host:deceptron-train/src/"
 rsync -a --delete "$data/" "$host:deceptron-train/embed-$name/data/"
 ssh "$host" "docker run --rm --name $name --entrypoint python3 -v ~/hf-cache:/root/.cache/huggingface \
-  -v ~/deceptron-train/src:/work/src:ro -v ~/deceptron-train/embed-$name:/job -e PYTHONPATH=/work/src -e CUDA_VISIBLE_DEVICES= \
+  -v ~/deceptron-train/src:/work/src:ro -v ~/deceptron-train/embed-$name:/job -e PYTHONPATH=/work/src $gpu \
   deceptron-train -m deceptron.retrieval.embed --data /job/data --out /job/out $*"
 mkdir -p "$out" && rsync -a "$host:deceptron-train/embed-$name/out/" "$out/"
 echo "embeddings in $out"

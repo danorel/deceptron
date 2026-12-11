@@ -2,7 +2,8 @@
 
     python -m deceptron.retrieval.embed --data /data --out /out --model Qwen/Qwen3-Embedding-0.6B --revision <sha>
 
-Runs on the GPU machine's CPU in the training image (`docker/embed/run.sh`), so the model server keeps the GPU.
+Runs in the training image on the GPU machine (`docker/embed/run.sh`): on the CPU by default, or on the GPU with
+`GPU=1` when a little memory is free next to the model server (a 0.6B model in fp16 needs about 1.2 GB).
 Reads the JSONL of `deceptron.training.export --view diff` and writes `embeddings.jsonl`: {id, vec} per run,
 with a manifest of the model, its revision and the data hash.
 """
@@ -29,14 +30,17 @@ def _embed(texts: list[str], model_name: str, revision: str, pooling: str, max_l
     from transformers import AutoModel, AutoTokenizer
 
     tok = AutoTokenizer.from_pretrained(model_name, revision=revision, padding_side="left" if pooling == "last" else "right")
-    model = AutoModel.from_pretrained(model_name, revision=revision, torch_dtype=torch.float32).eval()
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model = AutoModel.from_pretrained(model_name, revision=revision,
+                                      torch_dtype=torch.float16 if device == "cuda" else torch.float32).to(device).eval()
     out: list[list[float]] = []
     with torch.no_grad():
         for i in range(0, len(texts), batch):
-            enc = tok(texts[i:i + batch], padding=True, truncation=True, max_length=max_length, return_tensors="pt")
+            enc = tok(texts[i:i + batch], padding=True, truncation=True, max_length=max_length,
+                      return_tensors="pt").to(device)
             hidden = model(**enc).last_hidden_state
             vec = hidden[:, -1] if pooling == "last" else hidden[:, 0]   # left padding: the last token is the last position
-            out += torch.nn.functional.normalize(vec, dim=-1).tolist()
+            out += torch.nn.functional.normalize(vec.float(), dim=-1).tolist()
             print(f"embedded {min(i + batch, len(texts))}/{len(texts)}", flush=True)
     return out
 
