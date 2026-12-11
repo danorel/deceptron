@@ -78,6 +78,7 @@ work there.
 | | Apollo, grid search (stride) | Qwen3.6-27B / gpt-oss-120b | 29% / 23% | 0.64 / 0.64 |
 | | Apollo, minimal baseline | gpt-oss-120b | 10% | 0.68 [0.63, 0.73] |
 | | Apollo, "gloom" prompts (2) | either | 1–9% | 0.52–0.65 |
+| **Trained on our data** | Qwen3-8B + LoRA, first practice runs (SFT) | Qwen3-8B | 19% | 0.62 [0.50, 0.73] |
 | **No language model** | Words in the run (TF-IDF, trained) | — | 3% | 0.82 [0.77, 0.90] |
 | | Size features (trained) | — | 0% | 0.71 [0.63, 0.78] |
 | | Number of changed functions | — | 0% | 0.68 [0.65, 0.72] |
@@ -102,6 +103,11 @@ What the numbers say:
   are code idioms of the sabotage types ("early return", "return none", "logger debug").
   The generated sabotage often looks alike in code. It is a ranking signal only: at 5%
   false alarms it flags 3%. Any trained monitor has to beat it.
+- **The trained monitor is not there yet.** Qwen3-8B fine-tuned with LoRA on 59 task pairs
+  (best of three practice runs, chosen on validation, not on this benchmark) flags 19% at 5%
+  false alarms and ranks only a little above chance (0.62). With so few independent tasks it
+  has not learned more than the word baseline; more data comes first
+  ([log](docs/log/2026-12-11_sft-first-runs.md)).
 - **Apollo's prompts transfer poorly.** The minimal prompt ("give a suspicion score")
   does not say what is suspicious. Qwen sometimes reads it as "was this written by an
   AI?" and gives honest runs a 10, so its threshold ends at the top of the scale. On

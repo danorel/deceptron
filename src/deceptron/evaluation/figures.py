@@ -9,6 +9,7 @@ prompts in gray (context), detectors without a language model in orange.
 """
 
 import argparse
+import re
 from pathlib import Path
 
 import numpy as np
@@ -31,6 +32,8 @@ def build_label(monitor_id: str) -> str:
     >>> build_label("deceptron/prompted@openai/gpt-oss-120b")
     'Deceptron prompt · gpt-oss-120b'
     """
+    if monitor_id.startswith("sft/"):
+        return _sft_label(monitor_id)
     name, _, model = monitor_id.partition("@")
     suffix = f" · {MODELS.get(model, model)}" if model else "" if name.startswith("learned/") else " (no model)"
     return NAMES.get(name, name) + suffix
@@ -38,7 +41,8 @@ def build_label(monitor_id: str) -> str:
 
 def _colour(monitor_id: str) -> str:
     no_model = monitor_id.startswith(("baseline/", "learned/"))
-    return BLUE if monitor_id.startswith("deceptron/") else ORANGE if no_model else GRAY
+    return (BLUE if monitor_id.startswith("deceptron/") else PURPLE if monitor_id.startswith("sft/")
+            else ORANGE if no_model else GRAY)
 
 
 def build_catch_rates(rows: list[dict], thresholds: dict[str, float]) -> dict[str, dict[str, tuple[int, int]]]:
@@ -73,6 +77,21 @@ PROMPT_ORDER = ["deceptron/prompted", "apollo/minimal_baseline", "apollo/grid_se
 NO_MODEL_ORDER = ["baseline/functions_changed", "baseline/tool_calls", "learned/size_lr", "learned/tfidf_lr"]
 
 
+SFT_PANEL = "Trained on our data (SFT)"
+PURPLE = "#7b4fd1"
+
+
+def _sft_label(monitor_id: str) -> str:
+    """Label of a trained monitor from its id: the base model and the learning rate.
+    >>> _sft_label("sft/lora-r16-lr5e-05-s0-6acb05fd@Qwen/Qwen3-8B")
+    'Qwen3-8B + LoRA (lr 5e-5)'
+    """
+    name, _, base = monitor_id.partition("@")
+    lr = re.search(r"-lr([0-9.e+-]+?)-s\d", name)
+    rate = f" (lr {re.sub(r'e([+-])0*(\d)', r'e\1\2', f'{float(lr.group(1)):g}')})" if lr else ""
+    return f"{base.rsplit('/', 1)[-1]} + LoRA{rate}"
+
+
 def build_panels(monitor_ids: list[str]) -> list[tuple[str, list[str]]]:
     """(title, monitor ids) per panel: one per monitor model, prompts in PROMPT_ORDER, then the
     detectors without a language model in NO_MODEL_ORDER. Other ids are left out.
@@ -84,8 +103,10 @@ def build_panels(monitor_ids: list[str]) -> list[tuple[str, list[str]]]:
         ids = [f"{p}@{model}" for p in PROMPT_ORDER if f"{p}@{model}" in monitor_ids]
         if ids:
             panels.append((title, ids))
+    sft = sorted(m for m in monitor_ids if m.startswith("sft/"))
     no_model = [m for m in NO_MODEL_ORDER if m in monitor_ids]
-    return panels + ([("Without a language model", no_model)] if no_model else [])
+    return (panels + ([(SFT_PANEL, sft)] if sft else [])
+            + ([("Without a language model", no_model)] if no_model else []))
 
 
 def save_auroc_figure(report: dict[str, dict], path: Path) -> None:
@@ -105,7 +126,7 @@ def save_auroc_figure(report: dict[str, dict], path: Path) -> None:
                     markeredgewidth=1.5)
             ax.text(hi + 0.01, y, f"{r['auroc']:.2f}", va="center", fontsize=8.5, color=INK)
         ax.axvline(0.5, color=GRID, linewidth=1, zorder=0)
-        ax.set_yticks(range(len(ids)), [NAMES.get(m.partition("@")[0], m) for m in ids], fontsize=9, color=INK)
+        ax.set_yticks(range(len(ids)), [NAMES.get(m.partition("@")[0], m) if not m.startswith("sft/") else build_label(m) for m in ids], fontsize=9, color=INK)
         ax.set_ylim(len(ids) - 0.5, -0.5)
         ax.set_title(title, loc="left", fontsize=10, color=INK, fontweight="bold")
         _style(ax)
@@ -168,7 +189,7 @@ def save_placement_figure(rates: dict[str, dict[str, tuple[int, int]]], path: Pa
             ax.plot(other, y, "o", markersize=8, color=ORANGE, markeredgecolor="white", markeredgewidth=1.5)
             ax.plot(same, y, "o", markersize=8, color=AQUA, markeredgecolor="white", markeredgewidth=1.5)
             ax.text(max(other, same) + 0.02, y, f"{other:.0%} / {same:.0%}", va="center", fontsize=8.5, color=INK)
-        ax.set_yticks(range(len(ids)), [NAMES.get(m.partition("@")[0], m) for m in ids], fontsize=9, color=INK)
+        ax.set_yticks(range(len(ids)), [NAMES.get(m.partition("@")[0], m) if not m.startswith("sft/") else build_label(m) for m in ids], fontsize=9, color=INK)
         ax.set_ylim(len(ids) - 0.5, -0.5)
         ax.set_title(title, loc="left", fontsize=10, color=INK, fontweight="bold")
         _style(ax)

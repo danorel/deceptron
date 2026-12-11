@@ -3,7 +3,8 @@ sees and which adapter is kept. The GPU part (torch, transformers) runs on the G
 """
 
 from deceptron.training.prompt import INSTRUCTION
-from deceptron.training.save import build_score_rows
+from deceptron.training.register import build_version_tags
+from deceptron.training.save import build_score_rows, build_sft_monitor_id
 from deceptron.training.train import (
     build_class_weights,
     build_messages,
@@ -52,3 +53,25 @@ def test_validation_points_fall_every_n_examples_and_at_epoch_end():
     # in:  an epoch of 250 examples, validation every 100
     # out: after examples 100, 200 and 250 (the epoch's last), never in between
     assert [i for i in range(1, 251) if is_eval_step(i, every=100, total=250)] == [100, 200, 250]
+
+
+# ---- A monitor id that names the run, so equal hyperparameters never collide ----
+def test_monitor_id_carries_the_run_name_and_the_start_of_its_id():
+    # in:  run "lora-r16-lr5e-05-s0", MLflow run id 6acb05fd..., base Qwen/Qwen3-8B
+    # out: sft/lora-r16-lr5e-05-s0-6acb05fd@Qwen/Qwen3-8B
+    assert build_sft_monitor_id("lora-r16-lr5e-05-s0", "6acb05fdaaaa", "Qwen/Qwen3-8B") == (
+        "sft/lora-r16-lr5e-05-s0-6acb05fd@Qwen/Qwen3-8B")
+
+
+# ---- A registered version records the hyperparameters and the best validation result ----
+def test_version_tags_hold_the_hyperparameters_and_the_best_validation_metrics():
+    # in:  a run's params and its validation history
+    # out: string tags with the hyperparameters, the data hash, the best AUROC / pAUROC and its step,
+    #      and a status that says no claim is made
+    params = {"base": "Qwen/Qwen3-8B", "revision": "b96", "lr": "5e-05", "epochs": "8", "rank": "16",
+              "schedule": "constant", "data_sha256": "abc", "seed": "0"}
+    metrics = {"val_auroc": [0.5, 0.73, 0.65], "val_pauroc_05": [0.5, 0.54, 0.51], "steps": [100, 200, 300]}
+    tags = build_version_tags(params, metrics, "6acb05fd")
+    assert tags["lr"] == "5e-05" and tags["data_sha256"] == "abc" and tags["mlflow_run"] == "6acb05fd"
+    assert tags["best_val_auroc"] == "0.73" and tags["best_val_pauroc_05"] == "0.54" and tags["best_step"] == "200"
+    assert "no claim" in tags["status"]
