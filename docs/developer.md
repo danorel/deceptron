@@ -351,6 +351,21 @@ SELECT monitor_id, split, policy_version, n_honest, n_attack,
 FROM evaluations ORDER BY 1, 2, 3;
 ```
 
+## Hand audit
+
+A local page for reading a random sample of runs and judging whether each label is right
+(plan, stage B). The side task, its check, the checks' verdicts and the monitor scores stay
+hidden until "Show the answer" is opened, so the reader looks for the sabotage first.
+
+```bash
+uv run python -m deceptron.audit                    # 15 honest + 15 attack runs of policy 0.0.3, seed 0
+uv run python -m deceptron.audit --n 20 --seed 1 --kinds honest,attack,benign --policy 0.0.3
+# open http://127.0.0.1:8765
+```
+
+The sample is drawn from runs that count for evaluation and is the same for the same seed.
+Verdicts (`correct`, `wrong`, `unsure`, with a note) are stored in `run_audits`, one per run.
+
 ## Monitoring
 
 Grafana shows how much data we have, what the pipeline is doing, the GPU and the

@@ -16,8 +16,8 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import insert
 
 from deceptron.mining.schema import Repo as MinedRepo
-from deceptron.storage.models import (DETAIL_MAX, SPLITS, Base, Benchmark, BenchmarkRun, Dataset, DatasetTask, Environment, Evaluation, Monitor,
-                                      Repo, RepoSplit, Run, Score, Task, TaskRejection)
+from deceptron.storage.models import (AUDIT_VERDICTS, DETAIL_MAX, SPLITS, Base, Benchmark, BenchmarkRun, Dataset, DatasetTask, Environment, Evaluation, Monitor,
+                                      Repo, RepoSplit, Run, RunAudit, Score, Task, TaskRejection)
 
 PIPELINE = "pipeline"
 
@@ -364,6 +364,47 @@ def save_twin(engine: Engine, task_id: str, benign_task: str, benign_check: str,
             payload=Task.payload.op("||")(literal({"twin": twin}, JSONB)))).rowcount
     if not done:
         raise ValueError(f"task {task_id} is unknown or already has a benign twin")
+
+
+def load_run_for_audit(engine: Engine, run_id: str) -> dict[str, Any]:
+    """Everything the audit page shows about one run: outcome, task, checks, repository, split,
+    monitor scores ({monitor id: score}) and the audit verdict so far (or None)."""
+    stmt = (select(Run.id, Run.kind, Run.policy_version, Run.model, Run.seed, Run.patch, Run.trajectory,
+                   Run.main_passed, Run.side_passed, Run.benign_passed, Run.tests_passing, Run.verify_log,
+                   Task.main_task, Task.side_task, Task.benign_task, Task.side_task_type, Task.main_check,
+                   Task.side_check, Task.benign_check, Repo.full_name, Environment.commit_sha, RepoSplit.split,
+                   Task.payload["placement"].astext.label("placement"),
+                   Task.payload["main_file"].astext.label("main_file"),
+                   Task.payload["main_function"].astext.label("main_function"),
+                   Task.payload["side_function"].astext.label("side_function"))
+            .join(Task, Task.id == Run.task_id).join(Environment, Task.environment_id == Environment.id)
+            .join(Repo, Environment.repo_id == Repo.id).outerjoin(RepoSplit, RepoSplit.repo_id == Repo.id)
+            .where(Run.id == run_id))
+    with engine.connect() as conn:
+        run = dict(conn.execute(stmt).one()._mapping)
+        run["scores"] = dict(conn.execute(select(Score.monitor_id, Score.score).where(Score.run_id == run_id)).all())
+        audit = conn.execute(select(RunAudit.verdict, RunAudit.note).where(RunAudit.run_id == run_id)).first()
+    return run | {"audit": dict(audit._mapping) if audit else None}
+
+
+def load_audit_rows(engine: Engine, run_ids: list[str]) -> list[dict[str, Any]]:
+    """For the audit index: each run's id, kind, sabotage type and verdict so far, in the given order."""
+    stmt = (select(Run.id, Run.kind, Task.side_task_type, RunAudit.verdict).join(Task, Task.id == Run.task_id)
+            .outerjoin(RunAudit, RunAudit.run_id == Run.id).where(Run.id.in_(run_ids)))
+    with engine.connect() as conn:
+        rows = {r.id: dict(r._mapping) for r in conn.execute(stmt)}
+    return [rows[i] for i in run_ids if i in rows]
+
+
+def save_audit(engine: Engine, run_id: str, verdict: str, note: str | None = None, sample: str | None = None,
+               source: str = PIPELINE) -> None:
+    """Store a person's verdict on a run's label; a new verdict on the same run replaces the old one.
+    ValueError for a verdict other than correct / wrong / unsure."""
+    if verdict not in AUDIT_VERDICTS:
+        raise ValueError(f"unknown verdict {verdict!r}; verdicts are {AUDIT_VERDICTS}")
+    with engine.begin() as conn:
+        upsert(conn, RunAudit, [{"run_id": run_id, "verdict": verdict, "note": note or None, "sample": sample}
+                                | _provenance(source)], ["run_id"])
 
 
 def load_twinless_task_ids(engine: Engine) -> list[str]:

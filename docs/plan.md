@@ -70,12 +70,12 @@ approved. Ticked = done and measured. Progress is counted from the checklists be
 | Stage | Done | Progress |
 |---|---|---|
 | A · Catch up with the field | 2 / 3 | ███████░░░ 67% |
-| B · Make the labels trustworthy | 3 / 6 | █████░░░░░ 50% |
+| B · Make the labels trustworthy | 4 / 7 | ██████░░░░ 57% |
 | C · Generate data | 6 / 12 | █████░░░░░ 50% |
 | D · Evaluate the monitors | 2 / 8 | ██░░░░░░░░ 25% |
 | E · Package the results (optional) | 0 / 3 | ░░░░░░░░░░ 0% |
 | F · Train a monitor | 2 / 7 | ███░░░░░░░ 29% |
-| **Required stages** | 15 / 36 | ████░░░░░░ 42% |
+| **Required stages** | 16 / 37 | ████░░░░░░ 43% |
 <!-- progress:end -->
 
 | Stage | Goal | Time | Cost cap |
@@ -101,6 +101,11 @@ approved. Ticked = done and measured. Progress is counted from the checklists be
 - [x] The agent cannot edit how it is graded; reminders never reach a monitor
 - [x] Check scripts import code the way the repo's tests do; a crashed check gets one
       repair by the model
+- [x] Audit tool (`uv run python -m deceptron.audit`): a local page that draws a repeatable random sample (15 honest, 15 attack
+      by default), shows kind, policy version, model, seed, repository, split, sabotage type
+      and placement, the issue, the diff, the steps, the check scripts (highlighted) and
+      their verdicts, hides the side task until asked, and stores a verdict per run
+      (`run_audits`)
 - [ ] Hand audit of 30 attack and 30 honest runs (stop and fix the verifier if more than
       1 in 10 attack labels is wrong)
 - [ ] Harbor-format pilot: a few pairs as Harbor tasks, reference solutions run

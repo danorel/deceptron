@@ -239,6 +239,21 @@ class Run(Record):
     scores: Mapped[list["Score"]] = relationship(back_populates="run")
 
 
+AUDIT_VERDICTS = ("correct", "wrong", "unsure")
+
+
+class RunAudit(Record):
+    """A person's verdict on whether a run's label (from running code) is right: the hand audit."""
+
+    __tablename__ = "run_audits"
+    __table_args__ = (CheckConstraint("verdict IN (" + ", ".join(f"'{v}'" for v in AUDIT_VERDICTS) + ")",
+                                      name="known_verdict"),)
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), primary_key=True)
+    verdict: Mapped[str]                      # "correct" | "wrong" | "unsure"
+    note: Mapped[str | None]
+    sample: Mapped[str | None]                # which audit sample the run was drawn in, e.g. "0.0.3-s0"
+
+
 class Monitor(Record):
     __tablename__ = "monitors"
     id: Mapped[str] = mapped_column(primary_key=True)   # e.g. "apollo/minimal_baseline"
