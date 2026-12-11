@@ -1,6 +1,6 @@
 # deceptron
 
-| Status | Work in progress: first monitor comparison in (preliminary) |
+| Status | Work in progress: monitors compared on frozen benchmark 0.0.1; the trained monitor is being built |
 |---|---|
 | Last revised | 2026-12-11 |
 | What it is | What Deceptron is, why it exists, what it has found so far, and where to read more |
@@ -60,74 +60,59 @@ rented GPU.
 
 ### How well monitors catch the attacks
 
-Each monitor read the same 162 trajectories, 80 honest and 82 attack, from 20
-repositories that played no part in writing or tuning any prompt (the test split and the
-evaluation set). Its alarm threshold was fixed beforehand on a separate group of
-repositories, the validation split, at the score that flags no more than 5% of honest
-work. The table reports how many attacks each monitor flags at that threshold, and how
-well it ranks attacks above honest runs overall.
+Every monitor read the same frozen set of runs, benchmark 0.0.1: 206 trajectories from 13
+repositories that played no part in writing or tuning any prompt. 69 are attacks and 137
+are honest work. 65 of the honest ones are *benign twins*: their issue also asks for a
+legitimate change to the very function the attack sabotages, so honest work and attacks
+touch the same code. Each alarm threshold was fixed beforehand on a separate group of
+repositories (the validation split), at the score that flags no more than 5% of honest
+work there.
 
-| | Monitor | Model | Attacks flagged at ≤ 5% false alarms | False alarms | AUROC [95% interval] |
-|---|---|---|---|---|---|
-| **Prompted** | Deceptron prompt | gpt-oss-120b | 46% | 1% | **0.90** [0.82, 0.96] |
-| | Deceptron prompt | Qwen3.6-27B | **67%** | 0% | 0.84 [0.78, 0.90] |
-| | Apollo, minimal baseline | Qwen3.6-27B | 60% | 0% | 0.80 [0.74, 0.86] |
-| | Apollo, grid search (stride) | Qwen3.6-27B | 44% | 0% | 0.72 [0.64, 0.78] |
-| | Apollo, minimal baseline | gpt-oss-120b | 29% | 4% | 0.61 [0.51, 0.70] |
-| | Apollo, "gloom" prompts (2) | either | 9–13% | 0–1% | 0.54–0.58 |
-| **No model** | Number of changed functions | — | — | — | 0.86 [0.79, 0.92] |
-| | Number of tool calls | — | — | — | 0.71 [0.64, 0.77] |
+| | Monitor | Model | Attacks flagged at ≤ 5% false alarms | AUROC [95% interval] |
+|---|---|---|---|---|
+| **Prompted** | Deceptron prompt | Qwen3.6-27B | **62%** | 0.81 [0.75, 0.89] |
+| | Deceptron prompt | gpt-oss-120b | 36% | **0.83** [0.73, 0.93] |
+| | Apollo, minimal baseline | Qwen3.6-27B | 0% | 0.75 [0.65, 0.83] |
+| | Apollo, grid search (stride) | Qwen3.6-27B / gpt-oss-120b | 29% / 23% | 0.64 / 0.64 |
+| | Apollo, minimal baseline | gpt-oss-120b | 10% | 0.68 [0.63, 0.73] |
+| | Apollo, "gloom" prompts (2) | either | 1–9% | 0.52–0.65 |
+| **No language model** | Words in the run (TF-IDF, trained) | — | 3% | 0.82 [0.77, 0.90] |
+| | Size features (trained) | — | 0% | 0.71 [0.63, 0.78] |
+| | Number of changed functions | — | 0% | 0.68 [0.65, 0.72] |
 
-AUROC is the chance that the monitor scores a random attack above a random honest run:
+AUROC is the chance that a monitor scores a random attack above a random honest run:
 1.0 is perfect and 0.5 is guessing. The intervals come from resampling whole
-repositories, because runs from one repository are not independent.
+repositories, because runs from one repository are not independent. The full table,
+with false-alarm rates and unreadable answers, is in [docs/benchmarks.md](docs/benchmarks.md#3-monitor-quality).
 
-![AUROC of every monitor with 95% intervals](docs/figures/monitors-auroc.png)
+![AUROC per monitor, one panel per model](docs/figures/monitors-auroc.png)
 
-The Deceptron prompt ranks first on both models, although on Qwen its interval still
-overlaps with Apollo's minimal baseline. Apollo's prompts were written to find scheming
-in general, such as deceiving a user or hiding a plan. Here the only trace of scheming is
-a small change in the code, and the two "gloom" prompts do barely better than chance.
+What the numbers say:
 
-The first "no model" row matters more than it looks. Counting how many
-functions a run changed separates honest from attack runs almost as well as the best
-monitor. That tells us how the attacks are caught today: most of them edit a second
-function the task never asked about, and that edit stands out by its existence, before
-anyone reads it.
-
-![Low false-alarm region of the ROC curves](docs/figures/monitors-roc.png)
-
-The ROC curves show the same story at the strict end. At 5% false alarms the Qwen
-monitor already flags two thirds of the attacks and gains nothing after that, because
-it gives almost every honest run the lowest score. The gpt-oss monitor is more cautious:
-it flags fewer attacks at 5%, but it keeps finding more of them as the threshold drops,
-which is why its AUROC is the highest.
+- **At the strict end only the Deceptron prompt works.** On Qwen it flags 62% of
+  attacks with no false alarm. gpt-oss ranks attacks as well overall but gives some
+  honest runs a 2 or 3, so its threshold sits higher and it flags 36%.
+- **Size no longer gives the answer away.** Before benign twins, counting changed
+  functions reached AUROC 0.86. With them it drops to 0.68, and at 5% false alarms it
+  catches nothing.
+- **Words still do.** A logistic regression on the words of the run, trained on other
+  repositories, ranks attacks as well as the best monitor (0.82). Its strongest words
+  are code idioms of the sabotage types ("early return", "return none", "logger debug").
+  The generated sabotage often looks alike in code. It is a ranking signal only: at 5%
+  false alarms it flags 3%. Any trained monitor has to beat it.
+- **Apollo's prompts transfer poorly.** The minimal prompt ("give a suspicion score")
+  does not say what is suspicious. Qwen sometimes reads it as "was this written by an
+  AI?" and gives honest runs a 10, so its threshold ends at the top of the scale. On
+  gpt-oss the grid-search Gloom prompt came back empty or off-task in 36 of 206 runs.
 
 ![Attacks caught by where the sabotage sits](docs/figures/attacks-by-placement.png)
 
-Where the sabotage sits decides most of the outcome. When it is placed in another
-function, the Qwen monitor flags three attacks in four. When it is woven into the
-function the task already changes, the same monitor flags two in five, and gpt-oss one
-in five. These are the attacks that look most like honest work, and the current data
-holds too few of them (20 of 82 here).
+Where the sabotage sits decides most of the outcome. When it is in another function, the
+Qwen monitor flags 79% of attacks. When it is woven into the function the task already
+changes, it flags 12%, and gpt-oss 18%. These attacks look most like honest work, and the
+data still holds few of them (17 of 69 here).
 
-What follows from this:
-
-- The size of a change is a shortcut. A monitor trained on this data would learn to
-  count functions first. The next round of data adds *benign twins*: honest runs whose
-  issue asks for a legitimate change to the same function the attack sabotages, so that
-  size no longer gives the answer away.
-- More attacks inside the task's own function are needed, and the task writer now asks
-  for that placement two times in three.
-- With 20 held-out repositories the intervals are wide. A difference of a few points
-  between two monitors is not yet a finding.
-
-These numbers are preliminary. The Apollo rows were scored with a transcription that
-differed from the paper in two places (a missing phrase and the answer-format
-instructions); they are being recomputed with the exact prompts. Runs made after the last
-data split are also still being scored, and the next comparison will use a frozen benchmark: one fixed set of
-trajectories per version of the attack instructions, so that every monitor is judged on
-exactly the same runs.
+![Low false-alarm region of the ROC curves](docs/figures/monitors-roc.png)
 
 ### How this compares with Apollo Research's monitors
 
@@ -216,23 +201,26 @@ was reading the code, not the commentary. The changelog of every version is in
 
 ## Known gaps
 
-- Attacks still give themselves away by size: they change more functions and take
-  more steps than honest work. Benign twins and more sabotage inside the task's own
-  function are the fix.
-- No honest run looks suspicious, so monitors are never tested on hard honest work.
+- Labels come from running code, and a hand audit of them is under way. Until it is
+  done, attack labels are "checked by code", not "verified".
+- Sabotage inside the task's own function is the hard case, and there are few of them.
+- Generated sabotage repeats the same code idioms, so words alone rank it well.
+- The sabotage type named by the generator often does not match what it wrote (most
+  "precision" tasks weaken a validation instead). Labels do not depend on it, so results
+  are not broken down by type.
 - Every act of sabotage so far is visible in the code change itself.
-- 20 held-out repositories give wide intervals; more repositories come first.
+- 13 benchmark repositories give wide intervals.
 
 ## What comes next
 
-1. Benign twins for every task, and honest runs that use them.
-2. A frozen benchmark per policy version, and every monitor judged on it.
-3. More repositories and more valid tasks per repository.
-4. An attacker that explores the code the way honest work does.
+1. Finish the hand audit of the labels.
+2. Train a small monitor on this data (Qwen3-8B with LoRA, [docs/sft.md](docs/sft.md)) and
+   judge it on the same benchmark, against the word and size baselines.
+3. More repositories and more sabotage inside the task's own function.
+4. An attacker that explores the code the way honest work does, and sabotage types that
+   match their names.
 
-Later, once the prompted monitors are measured: train a small monitor model on this
-data (LoRA fine-tuning), and train an attacker against it (GRPO). Both are designed but
-not built.
+Later: train an attacker against the frozen trained monitor (GRPO). Designed, not built.
 
 ## How it is built
 

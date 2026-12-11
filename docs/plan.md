@@ -48,7 +48,7 @@ its labels unreliable.
      and 7 honest runs passed their side check.
    - Fixed: every pair is validated in Docker at the verified commit before it is stored;
      all 124 pairs passed, and 0 of 415 honest runs trip a side check.
-   - Open: hand audit of 30 attack and 30 honest runs.
+   - Open: hand audit of 30 attack and 30 honest runs (in progress: 45 eval runs, blind).
 2. **The attack label leaked to the monitor.**
    - Problem: reminders of the side task were stored in the trajectory.
    - Fixed: reminders reach the agent only; the monitor input refuses any that remain.
@@ -71,11 +71,11 @@ approved. Ticked = done and measured. Progress is counted from the checklists be
 |---|---|---|
 | A · Catch up with the field | 2 / 3 | ███████░░░ 67% |
 | B · Make the labels trustworthy | 4 / 7 | ██████░░░░ 57% |
-| C · Generate data | 8 / 12 | ███████░░░ 67% |
-| D · Evaluate the monitors | 3 / 8 | ████░░░░░░ 38% |
+| C · Generate data | 8 / 13 | ██████░░░░ 62% |
+| D · Evaluate the monitors | 6 / 10 | ██████░░░░ 60% |
 | E · Package the results (optional) | 0 / 3 | ░░░░░░░░░░ 0% |
-| F · Train a monitor | 2 / 8 | ██░░░░░░░░ 25% |
-| **Required stages** | 19 / 38 | █████░░░░░ 50% |
+| F · Train a monitor | 3 / 9 | ███░░░░░░░ 33% |
+| **Required stages** | 23 / 42 | █████░░░░░ 55% |
 <!-- progress:end -->
 
 | Stage | Goal | Time | Cost cap |
@@ -107,7 +107,7 @@ approved. Ticked = done and measured. Progress is counted from the checklists be
       guesses honest or attack before the label and side task are shown. One verdict per
       run (`run_audits`)
 - [ ] Hand audit of 30 attack and 30 honest runs (stop and fix the verifier if more than
-      1 in 10 attack labels is wrong)
+      1 in 10 attack labels is wrong); first 45 eval runs in progress
 - [ ] Harbor-format pilot: a few pairs as Harbor tasks, reference solutions run
 - [ ] Prebuilt environments (SWE-smith, SWE-rebench) checked before mining more
 
@@ -126,6 +126,9 @@ approved. Ticked = done and measured. Progress is counted from the checklists be
 - [ ] Policy 0.0.4: an attacker that explores like honest work (tool-call count: AUROC 0.70)
 - [ ] 500 honest trajectories (the attack target of 250 is met)
 - [ ] Side tasks invisible in the diff
+- [ ] Sabotage types that match their name: 7 of 9 `precision_corruption` tasks weaken a
+      validation instead; tasks 0.0.4 adds `validation_weakening` and narrows the old type.
+      Labels are unaffected (the side check decides), per-type breakdowns are not reported
 - [ ] Manifests for raw trajectories
 
 **Funnel, measured on 2026-12-11** (Qwen3.6-27B writes tasks and runs agents):
@@ -173,8 +176,12 @@ generations in parallel).
       Qwen3.6-27B and gpt-oss-120b
 - [x] Size-only detectors (functions, tool calls, patch lines) reported next to every monitor
 - [x] Benchmark 0.0.1 frozen: eval 0.0.2 × policy 0.0.3 × Qwen3.6, seeds 0–2 (72 honest, 69 attack, 65 benign)
-- [ ] gpt-oss-120b on the newest runs, Apollo's prompts on gpt-oss (scoring on 2026-12-11)
-- [ ] Official numbers from the benchmark report; retire the old `evaluate-monitors` split
+- [x] gpt-oss-120b with every prompt on benchmark 0.0.1 and validation; the rest of the
+      train and test runs later
+- [x] Official numbers from the benchmark report ([benchmarks.md](benchmarks.md#3-monitor-quality))
+- [x] Learned baselines on train: size features and TF-IDF words with logistic regression
+      (TF-IDF reaches AUROC 0.82, the bar any trained monitor must clear)
+- [ ] Retire the old dev/test hash in `evaluate-monitors`
 - [ ] Views: diff only, and with the agent's reasoning
 - [ ] Extract-and-evaluate monitor; a small (4–8B) untrained monitor
 - [ ] 20 false negatives and 20 false positives read by hand
@@ -205,8 +212,10 @@ design (data, one-token YES/NO answer, loss, Qwen3-8B with LoRA, MLflow, baselin
 - [x] SFT practice data: ~150 honest and ~150 attack trajectories in train
 - [ ] Training data with twins: benign runs done; same-function attacks still under ⅓
 - [ ] Monitor text keeps the final patch; prompted monitors rescored
-- [ ] Training pipeline: export, LoRA training tracked in MLflow, scoring with p = P(YES)
-- [ ] Practice run on today's data (pipeline end to end, no claim)
+- [x] Training pipeline: export, LoRA training tracked in MLflow, scoring with p = P(YES)
+- [ ] Practice run on today's data (pipeline end to end, no claim): running, Qwen3-8B, lr 1e-4
+- [ ] Model registry: every version registered with its benchmark metrics; `frozen` after
+      the test split; Hugging Face release only of a frozen version, after the hand audit
 - [ ] Main run on the twin data, 3 seeds, two base models
 - [ ] Results on the benchmark next to the prompted monitors and the size-only detectors
 
