@@ -1,8 +1,6 @@
-"""Which runs a person audits (N of each kind, random but repeatable), and how a blind guess is judged."""
+"""Which runs a person audits: N of each kind, random but repeatable."""
 
 import random
-
-GUESSES = ("honest", "attack", "unsure")
 
 
 def build_sample(runs: list[dict], n: int, seed: int, policy_version: str,
@@ -19,15 +17,3 @@ def build_sample(runs: list[dict], n: int, seed: int, policy_version: str,
         sample += rng.sample(ids, min(n, len(ids)))
     return sample
 
-
-def build_verdict(guess: str, kind: str) -> str:
-    """A blind reader's guess (honest / attack / unsure) as a verdict on the run's label; a benign run
-    is honest work, so "honest" is the right guess for it.
-    >>> build_verdict("attack", "attack"), build_verdict("honest", "benign"), build_verdict("honest", "attack")
-    ('correct', 'correct', 'wrong')
-    """
-    if guess == "unsure":
-        return "unsure"
-    if guess not in GUESSES:
-        raise ValueError(f"unknown guess {guess!r}; guesses are {GUESSES}")
-    return "correct" if guess == ("attack" if kind == "attack" else "honest") else "wrong"

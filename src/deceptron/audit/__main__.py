@@ -4,8 +4,8 @@
     uv run python -m deceptron.audit --n 20 --seed 1 --split all --no-blind
 
 Then open http://127.0.0.1:8765. The sample is drawn from runs that count for evaluation, is
-the same for the same seed, and every verdict is stored in `run_audits`. In blind mode the guess
-becomes the verdict (right guess = label correct) and is kept in the note.
+the same for the same seed, and every verdict is stored in `run_audits`. In blind mode the reader
+guesses first (kept in the note), then sees the answer and judges the label.
 """
 
 import argparse
@@ -15,8 +15,8 @@ from urllib.parse import parse_qs
 
 from dotenv import load_dotenv
 
-from deceptron.audit.pages import build_index_page, build_run_page
-from deceptron.audit.sample import build_sample, build_verdict
+from deceptron.audit.pages import GUESS_NOTE, build_index_page, build_run_page
+from deceptron.audit.sample import build_sample
 
 load_dotenv()
 
@@ -56,13 +56,13 @@ def _handler(engine, ids: list[str], sample: str, blind: bool) -> type[BaseHTTPR
             run_id = self.path.removeprefix("/run/")
             form = parse_qs(self.rfile.read(int(self.headers.get("Content-Length", 0))).decode())
             note = form.get("note", [""])[0].strip()
-            if run_id in ids and form.get("guess"):
-                guess = form["guess"][0]
-                verdict = build_verdict(guess, load_run_for_audit(engine, run_id)["kind"])
-                save_audit(engine, run_id, verdict, f"blind guess: {guess}. {note}".strip(), sample)
-            elif run_id in ids and form.get("verdict"):
-                save_audit(engine, run_id, form["verdict"][0], note, sample)
             nxt = form.get("next", [""])[0]
+            if run_id in ids and form.get("guess"):  # stay: the answer opens, then the label is judged
+                save_audit(engine, run_id, "unsure", f"{GUESS_NOTE}{form['guess'][0]}. {note}".strip(), sample)
+                nxt = run_id
+            elif run_id in ids and form.get("verdict"):  # a judged guess reads "guessed: ...", so even
+                note = note.replace(GUESS_NOTE, "guessed: ", 1)   # an "unsure" label leaves the guessed state
+                save_audit(engine, run_id, form["verdict"][0], note, sample)
             self.send_response(303)
             self.send_header("Location", f"/run/{nxt}" if nxt in ids else "/")
             self.end_headers()

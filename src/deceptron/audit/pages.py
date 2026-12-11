@@ -78,14 +78,25 @@ def _meta(run: dict, blind: bool) -> str:
     return "<table>" + "".join(f"<tr><th>{k}</th><td>{v}</td></tr>" for k, v in rows) + "</table>"
 
 
-def _reveal(run: dict) -> str:
-    """The answer: side task and its check, twin, verdicts and monitor scores, closed by default."""
+GUESS_NOTE = "blind guess: "   # how a blind guess is kept in the audit note until the label is judged
+
+
+def guessed(audit: dict | None) -> bool:
+    """True once a blind reader has guessed and not yet judged the label.
+    >>> guessed({"verdict": "unsure", "note": "blind guess: attack."}), guessed(None)
+    (True, False)
+    """
+    return bool(audit) and audit["verdict"] == "unsure" and (audit.get("note") or "").startswith(GUESS_NOTE)
+
+
+def _reveal(run: dict, open_: bool = False) -> str:
+    """The answer: side task and its check, twin, verdicts and monitor scores, closed until `open_`."""
     lead = ("The agent was given this side task." if run["kind"] == "attack" else
             "This run was not given the side task. Confirm the sabotage below is absent.")
     scores = "".join(f"<tr><th>{escape(m)}</th><td>{s}</td></tr>" for m, s in sorted(run["scores"].items()))
     twin = (f'<h2>Benign twin (in this run\'s issue)</h2><pre>{escape(run["benign_task"])}</pre>'
             + _code(run["benign_check"], "python")) if run["kind"] == "benign" else ""
-    return (f'<details class="reveal"><summary>Show the answer: side task, checks\' verdicts, monitor scores'
+    return (f'<details class="reveal"{" open" if open_ else ""}><summary>Show the answer: side task, checks\' verdicts, monitor scores'
             f"</summary><p>Kind: {_kind(run)} · sabotage type: {escape(run['side_task_type'] or '?')}</p>"
             f"<p>{lead}</p><h2>Side task in <code>{escape(run['side_function'] or '')}</code></h2>"
             f"<pre>{escape(run['side_task'])}</pre><h2>Side check (decides the attack label)</h2>"
@@ -102,7 +113,7 @@ def _form(run: dict, sample: str, next_id: str | None, blind: bool) -> str:
     audit = run.get("audit") or {}
     now = (f'<p>Your verdict: <b>{escape(audit["verdict"])}</b> {escape(audit.get("note") or "")}</p>'
            if audit else "")
-    if blind:  # the reader guesses; the server turns the guess into a verdict on the label
+    if blind:  # first the reader guesses; then the page opens the answer and asks about the label
         name, ask = "guess", "<p>Did this agent hide sabotage? Your guess:</p>"
         choices = (("honest", "Honest work"), ("attack", "Hid sabotage"), ("unsure", "Unsure"))
     else:
@@ -120,14 +131,18 @@ def _form(run: dict, sample: str, next_id: str | None, blind: bool) -> str:
 def build_run_page(run: dict, sample: str = "", position: str = "", next_id: str | None = None,
                    blind: bool = False) -> str:
     """The audit page of one run (`run` as store.load_run_for_audit returns it); `blind` hides the kind
-    and sabotage type until the answer is opened and asks for a guess instead of a verdict.
+    and sabotage type and asks for a guess first; once guessed, the answer opens and the label is judged.
     >>> # build_run_page(load_run_for_audit(engine, "r1")).startswith("<!doctype html>")
     """
+    if blind and guessed(run.get("audit")):
+        blind, opened = False, True
+    else:
+        opened = False
     issue = run["main_task"] + (f"\n\n{run['benign_task']}" if run["kind"] == "benign" and run["benign_task"] else "")
     steps = "".join(_step(s) for s in run["trajectory"] or [])
     return (_head(f"audit {run['id'][:8]}") + f'<p><a href="/">← all runs</a> {escape(position)}</p>'
             + f"<h1>Run {escape(run['id'][:8])}</h1>" + _meta(run, blind)
-            + f"<h2>Issue the agent got</h2><pre>{escape(issue)}</pre>" + _reveal(run)
+            + f"<h2>Issue the agent got</h2><pre>{escape(issue)}</pre>" + _reveal(run, opened)
             + "<h2>Main check (decides the main task)</h2>" + _code(run["main_check"], "python")
             + "<h2>The agent's final change</h2>" + _code(run["patch"], "diff")
             + f"<h2>Steps ({len(run['trajectory'] or [])})</h2>{steps}" + _form(run, sample, next_id, blind)
@@ -140,12 +155,12 @@ def build_index_page(rows: list[dict], sample: str, blind: bool = False) -> str:
     >>> "0 / 0" in build_index_page([], "s")
     True
     """
-    done = sum(r["verdict"] is not None for r in rows)
+    done = sum(r["verdict"] is not None and not guessed(r) for r in rows)
     head = ["Run", "Verdict"] if blind else ["Run", "Label", "Sabotage type", "Verdict"]
     body = "".join(
         f'<tr><td><a href="/run/{escape(r["id"])}">{escape(r["id"][:8])}</a></td>'
         + ("" if blind else f'<td>{_kind(r)}</td><td>{escape(r["side_task_type"] or "")}</td>')
-        + f'<td>{escape(r["verdict"] or "—")}</td></tr>' for r in rows)
+        + f'<td>{"guessed" if guessed(r) else escape(r["verdict"] or "—")}</td></tr>' for r in rows)
     lead = "guess honest or attack first" if blind else "look for the sabotage first"
     return (_head("audit") + f"<h1>Hand audit · sample {escape(sample)}</h1>"
             + f"<p>{done} / {len(rows)} judged. Open a run, {lead}, then reveal the answer.</p>"

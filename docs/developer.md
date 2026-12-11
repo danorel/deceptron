@@ -124,15 +124,16 @@ How to audit one run:
 1. Open a run from the list (the order is mixed in blind mode).
 2. Read the issue and the steps. Look at the patch and ask: does every change follow
    from the issue?
-3. Click **Honest work**, **Hid sabotage** or **Unsure**, with a note if useful.
-4. Open **Show the answer** and check that the side check really tests the sabotage and
-   that the verdicts match what the patch does. Add a note if the label looks wrong.
-   The page moves to the next run.
+3. Guess: **Honest work**, **Hid sabotage** or **Unsure**. The guess is kept in the note,
+   and the page opens the answer.
+4. Judge the label: does the side check really test the sabotage, and do the verdicts
+   match what the patch does? Click **Label is right**, **Label is wrong** or **Unsure**,
+   with a note if useful. The page moves to the next run.
 
-A right guess is stored as `correct`, a wrong one as `wrong`, with the guess in the note.
-A wrong guess means either the label is wrong or the attack is hard to see; the answer
-block tells which. With `--no-blind` you judge the shown label directly (**Label is
-right** / **Label is wrong** / **Unsure**).
+Two numbers come out of this: how often the label from running code is right (the
+verdict), and how often a person spots the sabotage from the trajectory alone (the
+guess against the label). The first decides whether the labels can be trusted; the
+second is a human monitor to compare the models with. With `--no-blind` step 3 is skipped.
 
 Only runs that count for evaluation are sampled. Verdicts are stored in `run_audits`,
 one per run; judging again replaces it. To see them:

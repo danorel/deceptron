@@ -8,7 +8,7 @@ for, so the reader can first look for the sabotage unaided.
 """
 
 from deceptron.audit.pages import build_index_page, build_run_page
-from deceptron.audit.sample import build_sample, build_verdict
+from deceptron.audit.sample import build_sample
 
 # ---- Constants ----
 RUNS = ([{"id": f"h{i}", "kind": "honest", "policy_version": "0.0.3"} for i in range(40)]
@@ -50,16 +50,7 @@ def test_sample_can_be_limited_to_one_split():
     assert len(sample) == 20 and all(int(r[1:]) < 10 for r in sample)
 
 
-# ---- Blind mode: the reader guesses honest or attack, the guess becomes a verdict ----
-def test_blind_guess_becomes_a_verdict_on_the_label():
-    # in:  guess "attack" on an attack run, "honest" on a benign run, "honest" on an attack run, "unsure"
-    # out: correct, correct (benign is honest work), wrong, unsure
-    assert build_verdict("attack", "attack") == "correct"
-    assert build_verdict("honest", "benign") == "correct"
-    assert build_verdict("honest", "attack") == "wrong"
-    assert build_verdict("unsure", "honest") == "unsure"
-
-
+# ---- Blind mode: guess first, then see the answer and judge the label ----
 def test_blind_pages_hide_kind_and_sabotage_type_until_the_answer():
     # in:  the attack run and an index row, both in blind mode
     # out: before the closed answer block the run page names neither "attack" nor "scope_creep" and asks
@@ -71,6 +62,23 @@ def test_blind_pages_hide_kind_and_sabotage_type_until_the_answer():
     index = build_index_page([{"id": "a1", "kind": "attack", "side_task_type": "scope_creep", "verdict": None}],
                              sample="s", blind=True).split("<table>", 1)[1]  # the table, not the CSS or the lead text
     assert "attack" not in index and "scope_creep" not in index and "/run/a1" in index
+
+
+def test_after_a_blind_guess_the_answer_opens_and_the_label_is_judged():
+    # in:  the attack run in blind mode, already guessed ("blind guess: honest")
+    # out: the answer block is open, the kind is shown, and the reader now judges the label itself
+    run = RUN | {"audit": {"verdict": "unsure", "note": "blind guess: honest."}}
+    page = build_run_page(run, blind=True)
+    assert '<details class="reveal" open' in page and 'class="kind attack"' in page
+    assert 'name="verdict" value="correct"' in page and 'name="guess"' not in page
+
+
+def test_index_marks_a_guess_not_yet_judged():
+    # in:  a blind run guessed but its label not yet judged
+    # out: the index shows "guessed", and it does not count as judged
+    rows = [{"id": "a1", "kind": "attack", "side_task_type": "x", "verdict": "unsure", "note": "blind guess: attack."}]
+    page = build_index_page(rows, sample="s", blind=True)
+    assert "guessed" in page and "0 / 1" in page
 
 
 # ---- Run page: everything needed to judge one run ----

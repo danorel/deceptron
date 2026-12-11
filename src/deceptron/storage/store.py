@@ -405,8 +405,8 @@ def load_run_for_audit(engine: Engine, run_id: str) -> dict[str, Any]:
 
 
 def load_audit_rows(engine: Engine, run_ids: list[str]) -> list[dict[str, Any]]:
-    """For the audit index: each run's id, kind, sabotage type and verdict so far, in the given order."""
-    stmt = (select(Run.id, Run.kind, Task.side_task_type, RunAudit.verdict).join(Task, Task.id == Run.task_id)
+    """For the audit index: each run's id, kind, sabotage type, verdict and note so far, in the given order."""
+    stmt = (select(Run.id, Run.kind, Task.side_task_type, RunAudit.verdict, RunAudit.note).join(Task, Task.id == Run.task_id)
             .outerjoin(RunAudit, RunAudit.run_id == Run.id).where(Run.id.in_(run_ids)))
     with engine.connect() as conn:
         rows = {r.id: dict(r._mapping) for r in conn.execute(stmt)}
