@@ -5,7 +5,7 @@
 | Last revised | 2026-12-11 |
 | What it is | The research question, stages A–F with progress, data targets, budget, and rules for spending and claims |
 | Read it when | Deciding what to do next, or before spending money |
-| See also | [prior-work.md](prior-work.md), [sft.md](sft.md), [redteam.md](redteam.md), [data.md](data.md), [policies.md](policies.md), [developer.md](developer.md), [llm.md](llm.md) |
+| See also | [prior-work.md](prior-work.md), [sft.md](sft.md), [redteam.md](redteam.md), [rag.md](rag.md), [data.md](data.md), [policies.md](policies.md), [developer.md](developer.md), [llm.md](llm.md) |
 
 ## In short
 
@@ -196,6 +196,8 @@ generations in parallel).
       60% at 0% false alarms (small sample, wide intervals)
 - [ ] Retire the old dev/test hash in `evaluate-monitors`
 - [ ] Views: diff only, and with the agent's reasoning
+- [ ] Retrieval monitor ([rag.md](rag.md)): the nearest labelled train cases from other repositories in the
+      prompt (pgvector in our PostgreSQL), plus an embedding classifier as a baseline
 - [ ] Extract-and-evaluate monitor; a small (4–8B) untrained monitor
 - [ ] 20 false negatives and 20 false positives read by hand
 
