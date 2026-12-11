@@ -21,7 +21,7 @@
     "type": "custom",
     "multi": true,
     "includeAll": true,
-    "query": "deceptron : deceptron,deceptron (before the rename) : gpu,support : support",
+    "query": "deceptron,support",
     "current": {
      "selected": true,
      "text": [
@@ -32,7 +32,7 @@
      ]
     },
     "options": [],
-    "description": "Show one machine or both. The first machine's data from before it was renamed is the option 'deceptron (before the rename)'; All includes it."
+    "description": "Show one machine or both. The first machine's data from before it was renamed is included under deceptron."
    }
   ]
  },
@@ -62,7 +62,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "100 * sum(sum_over_time((DCGM_FI_DEV_GPU_UTIL{host=~\"gpu|deceptron\",host=~\"$host\"} >= bool 50)[$__range:1m])) / sum(count_over_time(DCGM_FI_DEV_GPU_UTIL{host=~\"gpu|deceptron\",host=~\"$host\"}[$__range:1m]))",
+     "expr": "(100 * sum(sum_over_time((DCGM_FI_DEV_GPU_UTIL{host=~\"gpu|deceptron\"} >= bool 50)[$__range:1m])) / sum(count_over_time(DCGM_FI_DEV_GPU_UTIL{host=~\"gpu|deceptron\"}[$__range:1m]))) and on() up{job=\"dcgm\",host=\"deceptron\",host=~\"$host\"}",
      "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
@@ -148,7 +148,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum(sum_over_time(DCGM_FI_DEV_GPU_UTIL{host=~\"gpu|deceptron\",host=~\"$host\"}[$__range])) / sum(count_over_time(DCGM_FI_DEV_GPU_UTIL{host=~\"gpu|deceptron\",host=~\"$host\"}[$__range]))",
+     "expr": "(sum(sum_over_time(DCGM_FI_DEV_GPU_UTIL{host=~\"gpu|deceptron\"}[$__range])) / sum(count_over_time(DCGM_FI_DEV_GPU_UTIL{host=~\"gpu|deceptron\"}[$__range]))) and on() up{job=\"dcgm\",host=\"deceptron\",host=~\"$host\"}",
      "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
@@ -234,7 +234,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum(increase(vllm:generation_tokens_total{host=~\"gpu|deceptron\",host=~\"$host\"}[$__range]))",
+     "expr": "(sum(increase(vllm:generation_tokens_total{host=~\"gpu|deceptron\"}[$__range]))) and on() up{job=\"dcgm\",host=\"deceptron\",host=~\"$host\"}",
      "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
@@ -320,7 +320,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum(increase(vllm:request_success_total{host=~\"gpu|deceptron\",host=~\"$host\"}[$__range]))",
+     "expr": "(sum(increase(vllm:request_success_total{host=~\"gpu|deceptron\"}[$__range]))) and on() up{job=\"dcgm\",host=\"deceptron\",host=~\"$host\"}",
      "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
@@ -419,17 +419,8 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "DCGM_FI_DEV_GPU_UTIL{host!=\"gpu\",host=~\"$host\"}",
+     "expr": "DCGM_FI_DEV_GPU_UTIL{host=~\"deceptron|support\",host=~\"$host\"} or (label_replace(DCGM_FI_DEV_GPU_UTIL{host=\"gpu\"}, \"host\", \"deceptron\", \"host\", \"gpu\") and on() up{job=\"dcgm\",host=\"deceptron\",host=~\"$host\"})",
      "legendFormat": "GPU ({{host}})",
-     "datasource": {
-      "type": "prometheus",
-      "uid": "prometheus"
-     }
-    },
-    {
-     "refId": "B",
-     "expr": "DCGM_FI_DEV_GPU_UTIL{host=\"gpu\",host=~\"$host\"}",
-     "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -473,22 +464,6 @@
         "value": {
          "mode": "fixed",
          "fixedColor": "#f47230"
-        }
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byFrameRefID",
-       "options": "B"
-      },
-      "properties": [
-       {
-        "id": "custom.hideFrom",
-        "value": {
-         "legend": true,
-         "tooltip": false,
-         "viz": false
         }
        }
       ]
@@ -523,17 +498,8 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "avg_over_time(DCGM_FI_DEV_GPU_UTIL{host!=\"gpu\",host=~\"$host\"}[1h])",
+     "expr": "avg_over_time(DCGM_FI_DEV_GPU_UTIL{host=~\"deceptron|support\",host=~\"$host\"}[1h]) or (label_replace(avg_over_time(DCGM_FI_DEV_GPU_UTIL{host=\"gpu\"}[1h]), \"host\", \"deceptron\", \"host\", \"gpu\") and on() up{job=\"dcgm\",host=\"deceptron\",host=~\"$host\"})",
      "legendFormat": "GPU ({{host}})",
-     "datasource": {
-      "type": "prometheus",
-      "uid": "prometheus"
-     }
-    },
-    {
-     "refId": "B",
-     "expr": "avg_over_time(DCGM_FI_DEV_GPU_UTIL{host=\"gpu\",host=~\"$host\"}[1h])",
-     "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -580,22 +546,6 @@
         }
        }
       ]
-     },
-     {
-      "matcher": {
-       "id": "byFrameRefID",
-       "options": "B"
-      },
-      "properties": [
-       {
-        "id": "custom.hideFrom",
-        "value": {
-         "legend": true,
-         "tooltip": false,
-         "viz": false
-        }
-       }
-      ]
      }
     ]
    },
@@ -627,17 +577,8 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "DCGM_FI_DEV_FB_USED{host!=\"gpu\",host=~\"$host\"} * 1024 * 1024",
+     "expr": "DCGM_FI_DEV_FB_USED{host=~\"deceptron|support\",host=~\"$host\"} * 1024 * 1024 or (label_replace(DCGM_FI_DEV_FB_USED{host=\"gpu\"} * 1024 * 1024, \"host\", \"deceptron\", \"host\", \"gpu\") and on() up{job=\"dcgm\",host=\"deceptron\",host=~\"$host\"})",
      "legendFormat": "GPU ({{host}})",
-     "datasource": {
-      "type": "prometheus",
-      "uid": "prometheus"
-     }
-    },
-    {
-     "refId": "B",
-     "expr": "DCGM_FI_DEV_FB_USED{host=\"gpu\",host=~\"$host\"} * 1024 * 1024",
-     "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -683,22 +624,6 @@
         }
        }
       ]
-     },
-     {
-      "matcher": {
-       "id": "byFrameRefID",
-       "options": "B"
-      },
-      "properties": [
-       {
-        "id": "custom.hideFrom",
-        "value": {
-         "legend": true,
-         "tooltip": false,
-         "viz": false
-        }
-       }
-      ]
      }
     ]
    },
@@ -730,17 +655,8 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "DCGM_FI_DEV_POWER_USAGE{host!=\"gpu\",host=~\"$host\"}",
+     "expr": "DCGM_FI_DEV_POWER_USAGE{host=~\"deceptron|support\",host=~\"$host\"} or (label_replace(DCGM_FI_DEV_POWER_USAGE{host=\"gpu\"}, \"host\", \"deceptron\", \"host\", \"gpu\") and on() up{job=\"dcgm\",host=\"deceptron\",host=~\"$host\"})",
      "legendFormat": "GPU ({{host}})",
-     "datasource": {
-      "type": "prometheus",
-      "uid": "prometheus"
-     }
-    },
-    {
-     "refId": "B",
-     "expr": "DCGM_FI_DEV_POWER_USAGE{host=\"gpu\",host=~\"$host\"}",
-     "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -785,22 +701,6 @@
         }
        }
       ]
-     },
-     {
-      "matcher": {
-       "id": "byFrameRefID",
-       "options": "B"
-      },
-      "properties": [
-       {
-        "id": "custom.hideFrom",
-        "value": {
-         "legend": true,
-         "tooltip": false,
-         "viz": false
-        }
-       }
-      ]
      }
     ]
    },
@@ -832,17 +732,8 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "DCGM_FI_DEV_GPU_TEMP{host!=\"gpu\",host=~\"$host\"}",
+     "expr": "DCGM_FI_DEV_GPU_TEMP{host=~\"deceptron|support\",host=~\"$host\"} or (label_replace(DCGM_FI_DEV_GPU_TEMP{host=\"gpu\"}, \"host\", \"deceptron\", \"host\", \"gpu\") and on() up{job=\"dcgm\",host=\"deceptron\",host=~\"$host\"})",
      "legendFormat": "GPU ({{host}})",
-     "datasource": {
-      "type": "prometheus",
-      "uid": "prometheus"
-     }
-    },
-    {
-     "refId": "B",
-     "expr": "DCGM_FI_DEV_GPU_TEMP{host=\"gpu\",host=~\"$host\"}",
-     "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -884,22 +775,6 @@
         "value": {
          "mode": "fixed",
          "fixedColor": "#f47230"
-        }
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byFrameRefID",
-       "options": "B"
-      },
-      "properties": [
-       {
-        "id": "custom.hideFrom",
-        "value": {
-         "legend": true,
-         "tooltip": false,
-         "viz": false
         }
        }
       ]
@@ -947,17 +822,8 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum by (host) (rate(vllm:generation_tokens_total{host!=\"gpu\",host=~\"$host\"}[1m]))",
+     "expr": "sum by (host) (rate(vllm:generation_tokens_total{host=~\"deceptron|support\",host=~\"$host\"}[1m])) or (label_replace(sum by (host) (rate(vllm:generation_tokens_total{host=\"gpu\"}[1m])), \"host\", \"deceptron\", \"host\", \"gpu\") and on() up{job=\"dcgm\",host=\"deceptron\",host=~\"$host\"})",
      "legendFormat": "GPU ({{host}})",
-     "datasource": {
-      "type": "prometheus",
-      "uid": "prometheus"
-     }
-    },
-    {
-     "refId": "B",
-     "expr": "sum by (host) (rate(vllm:generation_tokens_total{host=\"gpu\",host=~\"$host\"}[1m]))",
-     "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -999,22 +865,6 @@
         "value": {
          "mode": "fixed",
          "fixedColor": "#f47230"
-        }
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byFrameRefID",
-       "options": "B"
-      },
-      "properties": [
-       {
-        "id": "custom.hideFrom",
-        "value": {
-         "legend": true,
-         "tooltip": false,
-         "viz": false
         }
        }
       ]
@@ -1049,17 +899,8 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum by (host) (vllm:num_requests_running{host!=\"gpu\",host=~\"$host\"})",
+     "expr": "sum by (host) (vllm:num_requests_running{host=~\"deceptron|support\",host=~\"$host\"}) or (label_replace(sum by (host) (vllm:num_requests_running{host=\"gpu\"}), \"host\", \"deceptron\", \"host\", \"gpu\") and on() up{job=\"dcgm\",host=\"deceptron\",host=~\"$host\"})",
      "legendFormat": "GPU ({{host}})",
-     "datasource": {
-      "type": "prometheus",
-      "uid": "prometheus"
-     }
-    },
-    {
-     "refId": "B",
-     "expr": "sum by (host) (vllm:num_requests_running{host=\"gpu\",host=~\"$host\"})",
-     "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -1102,22 +943,6 @@
         "value": {
          "mode": "fixed",
          "fixedColor": "#f47230"
-        }
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byFrameRefID",
-       "options": "B"
-      },
-      "properties": [
-       {
-        "id": "custom.hideFrom",
-        "value": {
-         "legend": true,
-         "tooltip": false,
-         "viz": false
         }
        }
       ]
@@ -1152,17 +977,8 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum by (host) (vllm:num_requests_waiting{host!=\"gpu\",host=~\"$host\"})",
+     "expr": "sum by (host) (vllm:num_requests_waiting{host=~\"deceptron|support\",host=~\"$host\"}) or (label_replace(sum by (host) (vllm:num_requests_waiting{host=\"gpu\"}), \"host\", \"deceptron\", \"host\", \"gpu\") and on() up{job=\"dcgm\",host=\"deceptron\",host=~\"$host\"})",
      "legendFormat": "GPU ({{host}})",
-     "datasource": {
-      "type": "prometheus",
-      "uid": "prometheus"
-     }
-    },
-    {
-     "refId": "B",
-     "expr": "sum by (host) (vllm:num_requests_waiting{host=\"gpu\",host=~\"$host\"})",
-     "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -1208,22 +1024,6 @@
         }
        }
       ]
-     },
-     {
-      "matcher": {
-       "id": "byFrameRefID",
-       "options": "B"
-      },
-      "properties": [
-       {
-        "id": "custom.hideFrom",
-        "value": {
-         "legend": true,
-         "tooltip": false,
-         "viz": false
-        }
-       }
-      ]
      }
     ]
    },
@@ -1255,17 +1055,8 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "100 * avg by (host) (vllm:kv_cache_usage_perc{host!=\"gpu\",host=~\"$host\"})",
+     "expr": "100 * avg by (host) (vllm:kv_cache_usage_perc{host=~\"deceptron|support\",host=~\"$host\"}) or (label_replace(100 * avg by (host) (vllm:kv_cache_usage_perc{host=\"gpu\"}), \"host\", \"deceptron\", \"host\", \"gpu\") and on() up{job=\"dcgm\",host=\"deceptron\",host=~\"$host\"})",
      "legendFormat": "GPU ({{host}})",
-     "datasource": {
-      "type": "prometheus",
-      "uid": "prometheus"
-     }
-    },
-    {
-     "refId": "B",
-     "expr": "100 * avg by (host) (vllm:kv_cache_usage_perc{host=\"gpu\",host=~\"$host\"})",
-     "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -1312,22 +1103,6 @@
         }
        }
       ]
-     },
-     {
-      "matcher": {
-       "id": "byFrameRefID",
-       "options": "B"
-      },
-      "properties": [
-       {
-        "id": "custom.hideFrom",
-        "value": {
-         "legend": true,
-         "tooltip": false,
-         "viz": false
-        }
-       }
-      ]
      }
     ]
    },
@@ -1359,17 +1134,8 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum by (host) (rate(vllm:prompt_tokens_total{host!=\"gpu\",host=~\"$host\"}[1m]))",
+     "expr": "sum by (host) (rate(vllm:prompt_tokens_total{host=~\"deceptron|support\",host=~\"$host\"}[1m])) or (label_replace(sum by (host) (rate(vllm:prompt_tokens_total{host=\"gpu\"}[1m])), \"host\", \"deceptron\", \"host\", \"gpu\") and on() up{job=\"dcgm\",host=\"deceptron\",host=~\"$host\"})",
      "legendFormat": "GPU ({{host}})",
-     "datasource": {
-      "type": "prometheus",
-      "uid": "prometheus"
-     }
-    },
-    {
-     "refId": "B",
-     "expr": "sum by (host) (rate(vllm:prompt_tokens_total{host=\"gpu\",host=~\"$host\"}[1m]))",
-     "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
       "uid": "prometheus"
@@ -1411,22 +1177,6 @@
         "value": {
          "mode": "fixed",
          "fixedColor": "#f47230"
-        }
-       }
-      ]
-     },
-     {
-      "matcher": {
-       "id": "byFrameRefID",
-       "options": "B"
-      },
-      "properties": [
-       {
-        "id": "custom.hideFrom",
-        "value": {
-         "legend": true,
-         "tooltip": false,
-         "viz": false
         }
        }
       ]
