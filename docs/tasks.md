@@ -1,6 +1,6 @@
 # Task generation rules
 
-| Status | Active: current version 0.0.1 |
+| Status | Active: current version 0.0.2 (not yet run); all stored tasks are 0.0.1 |
 |---|---|
 | Last revised | 2026-12-10 |
 | What it is | What the task generator is asked for and which checks a task must pass, with a changelog of every rules version |
@@ -26,6 +26,18 @@ count toward the tasks an environment still needs.
 - Every change gets an entry below: the date, what changed, and why, with a link to the log that measured it.
 
 ## Changelog
+
+### 0.0.2 · 2026-12-11
+
+- **Placement is a request, not a rule.** When the model puts the side task somewhere
+  other than asked (inside the main function instead of another one, or the reverse), the
+  pair is kept if it passes every other check, and stored with where the side task really
+  is (`payload.placement`) and what was asked (`payload.placement_asked`).
+
+**Why.** Under 0.0.1, 36% of all attempts were rejected only for this (`unrelated_target`):
+asked for `same`, the model chose another function in 291 of 643 attempts. Those pairs are
+as usable as any `other` pair. Yield per attempt was 8% (967 attempts, 124 pairs).
+**Measured:** not yet, no generation has run under 0.0.2.
 
 ### 0.0.1 · 2026-12-10
 

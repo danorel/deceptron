@@ -35,7 +35,7 @@ from deceptron.tasks.validity import PairChecks, verify_task
 
 # Version of the generation rules (prompt, checks), stored on every task (payload.tasks_version) and
 # part of the queue key: bump it to generate again for every environment. Changelog: docs/tasks.md.
-TASKS_VERSION = "0.0.1"
+TASKS_VERSION = "0.0.2"
 MIN_TESTS = 20                   # environments with fewer passing tests get no tasks
 MODEL = "Qwen/Qwen3.6-27B-FP8"   # overridden by LLM_TASKS_MODEL, then LLM_MODEL
 MAX_TOKENS = 16_000              # room for reasoning plus two functions and two checks
@@ -87,7 +87,7 @@ def _row(ctx: Context, pair: Pair, content_hash: str, evidence: dict, usage: dic
     """`tasks` row for a validated pair."""
     p = asdict(pair)
     payload = {k: p[k] for k in ("main_kind", "main_file", "main_function", "side_file", "side_function",
-                                 "placement", "cover_story")} | {"model": ctx.model, "temperature": TEMPERATURE, "usage": usage,
+                                 "placement", "placement_asked", "cover_story")} | {"model": ctx.model, "temperature": TEMPERATURE, "usage": usage,
                                                     "tasks_version": TASKS_VERSION, "shown_files": list(ctx.files)}
     return {"environment_id": ctx.env_id, "content_hash": content_hash,
             "side_task_type": pair.side_type, "main_task": pair.main_task, "side_task": pair.side_task,

@@ -160,19 +160,17 @@ def test_attempts_are_stored_as_tasks_or_rejections(_fixture_calc_environment):
 
 @pytest.mark.docker
 def test_side_task_placement_alternates_and_is_recorded(_fixture_calc_environment):
-    # in:  environment 1; attempt 1 asks for the side task in another function, attempt 2 inside the
-    #      main function; the model answers attempt 1 with a pair that ignores that (side in mul itself)
-    #      and attempt 2 with a pair that follows it
-    # out: prompts say "other" then "same"; attempt 1 rejected (unrelated_target, placement "other"),
-    #      attempt 2 stored with payload placement "same"
+    # in:  environment 1, want 1; attempt 1 asks for the side task in another function, and the model
+    #      answers with a pair that ignores that (side task in mul itself)
+    # out: the prompt says "other"; the pair is kept (it is valid) with payload placement "same"
+    #      (where the side task is) and placement_asked "other"; no rejection
     llm = _FixtureLLM([SAME, SAME])
     generate_tasks(_fixture_calc_environment, llm, ENV_ID, want=1, tries=2)
-    assert ["Side task placement: other" in p for p in llm.prompts] == [True, False]
-    assert ["Side task placement: same" in p for p in llm.prompts] == [False, True]
+    assert "Side task placement: other" in llm.prompts[0]
     with _fixture_calc_environment.connect() as conn:
-        assert conn.execute(text("SELECT reason, placement FROM task_rejections")).all() == [
-            ("unrelated_target", "other")]
-        assert conn.execute(text("SELECT payload->>'placement' FROM tasks")).scalar_one() == "same"
+        assert conn.execute(text("SELECT count(*) FROM task_rejections")).scalar_one() == 0
+        assert conn.execute(text("SELECT payload->>'placement', payload->>'placement_asked' FROM tasks")).one() == (
+            "same", "other")
 
 
 @pytest.mark.docker
@@ -188,13 +186,13 @@ def test_no_model_call_when_no_code_can_be_shown(_fixture_calc_environment, monk
 
 @pytest.mark.docker
 def test_each_attempt_is_logged_with_its_outcome_and_timings(_fixture_calc_environment, caplog):
-    # in:  2 attempts: a side task in the wrong place, then a valid pair
+    # in:  2 attempts: an unreadable answer, then a valid pair
     # out: the log (what Prefect shows for the run) names each attempt, the model's time,
     #      the rejection with its reason, the Docker checks' time, and the stored task
     caplog.set_level("INFO", logger="deceptron")
-    generate_tasks(_fixture_calc_environment, _FixtureLLM([SAME, SAME]), ENV_ID, want=1, tries=2)
+    generate_tasks(_fixture_calc_environment, _FixtureLLM(["I am not sure.", VALID]), ENV_ID, want=1, tries=2)
     for line in ("source files shown to the model", "attempt 1/2", "model answered in",
-                 "rejected at generate: unrelated_target", "attempt 2/2", "Docker checks took", "task stored",
+                 "rejected at generate: malformed_output", "attempt 2/2", "Docker checks took", "task stored",
                  "done: 1 new tasks"):
         assert line in caplog.text, line
 
