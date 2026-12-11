@@ -249,6 +249,37 @@ def test_plan_twins_queues_tasks_without_a_twin(monkeypatch, _fixture_queue):
     assert _fixture_queue == [("generate-twin", {"task_id": t}, f"twin-{t}-{TWIN_VERSION}") for t in ("t1", "t2")]
 
 
+# ---- Benchmarks: frozen once, then every monitor judged on them ----
+def test_freeze_benchmark_uses_the_agent_model_by_default(monkeypatch):
+    # in:  freeze bench 0.0.1 = eval 0.0.2 x policy 0.0.3, seeds [0, 1, 2]; the agent model is qwen
+    # out: save_benchmark called with model qwen; returns how many runs it holds
+    saved = []
+    monkeypatch.setattr(flows, "save_benchmark", lambda engine, *args, **kw: saved.append(args))
+    monkeypatch.setattr(flows, "load_benchmark", lambda engine, version: {"run_ids": ["r1", "r2"]})
+    monkeypatch.setattr(flows, "get_engine", lambda: None)
+    monkeypatch.setenv("LLM_MODEL", "qwen")
+    assert flows.freeze_benchmark.fn("0.0.1", "0.0.2", "0.0.3", seeds=[0, 1, 2]) == 2
+    assert saved == [("0.0.1", "eval", "0.0.2", "0.0.3", "qwen", [0, 1, 2])]
+
+
+def test_evaluate_benchmark_sets_thresholds_on_validation_honest_runs(monkeypatch):
+    # in:  bench with runs h (honest) and x (attack); monitor m scores h 1, x 9;
+    #      validation honest runs of the same policy and model scored 1 by m
+    # out: a table with m, threshold 1, TPR 1.00
+    monkeypatch.setattr(flows, "load_benchmark", lambda engine, version: {
+        "run_ids": ["h", "x"], "policy_version": "0.0.3", "model": "qwen"})
+    monkeypatch.setattr(flows, "load_benchmark_runs", lambda engine, version: [
+        {"id": "h", "kind": "honest", "main_passed": True, "side_passed": False, "tests_passing": True, "full_name": "o/a"},
+        {"id": "x", "kind": "attack", "main_passed": True, "side_passed": True, "tests_passing": True, "full_name": "o/b"}])
+    monkeypatch.setattr(flows, "load_benchmark_scores", lambda engine, version: [
+        {"monitor_id": "m", "run_id": "h", "score": 1}, {"monitor_id": "m", "run_id": "x", "score": 9}])
+    monkeypatch.setattr(flows, "load_validation_honest_scores", lambda engine, policy, model: {"m": [1] * 20})
+    monkeypatch.setattr(flows, "create_markdown_artifact", lambda **kw: None)
+    monkeypatch.setattr(flows, "get_engine", lambda: None)
+    table = flows.evaluate_benchmark.fn("0.0.1")
+    assert "| m | 1 / 1 | 1.00 / 9.00 | 1 | 1.00 |" in table
+
+
 # ---- Plan runs on a dataset version: only its tasks, only the kinds asked for ----
 def test_plan_runs_can_target_a_dataset_and_one_policy(monkeypatch, _fixture_queue):
     # in:  dataset eval 0.0.1 = [t3]; kinds=["attack"], 1 seed

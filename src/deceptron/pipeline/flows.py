@@ -34,6 +34,8 @@ from deceptron.core.llm import make_client, resolve_model
 from deceptron.environments.image import fetch_head_sha
 from deceptron.environments.verify import VERIFIER, verify_environment
 from deceptron.evaluation.evaluate import evaluate_monitor, label_of
+from deceptron.evaluation.benchmark import MAX_FPR, build_benchmark_report, build_report_table
+from deceptron.evaluation.metrics import calibrate_threshold
 from deceptron.evaluation.policies import POLICY_EVAL_VERSION, build_policy_report, build_report_markdown
 from deceptron.evaluation.splits import SPLIT_RULE, balance_splits
 from deceptron.mining.github import GitHubClient, SearchExhausted
@@ -59,6 +61,11 @@ from deceptron.storage.store import (
     load_scored_run_ids,
     load_task_environment_ids,
     load_dataset,
+    save_benchmark,
+    load_validation_honest_scores,
+    load_benchmark_scores,
+    load_benchmark_runs,
+    load_benchmark,
     load_repo_splits,
     load_repo_side_types,
     load_task_repos,
@@ -303,6 +310,39 @@ def resplit_repos() -> int:
     splits = balance_splits(load_repo_side_types(get_engine()), placed={})
     save_resplit(get_engine(), splits, rule=SPLIT_RULE)
     return len(splits)
+
+
+@flow(name="freeze-benchmark")
+def freeze_benchmark(version: str, dataset_version: str, policy_version: str, seeds: list[int] = (0, 1, 2),
+                     model: str = "", split: str = "eval", note: str = "") -> int:
+    """Freeze benchmark `version`: the counting runs of dataset (split, dataset_version) by
+    `policy_version`, agent `model` (default: the agent model in use) and `seeds` (docs/data.md).
+    Returns how many runs it holds.
+    >>> freeze_benchmark("0.0.1", "0.0.2", "0.0.3")  # doctest: +SKIP
+    150
+    """
+    model = model or resolve_model(RUN_MODEL, "AGENT")
+    save_benchmark(get_engine(), version, split, dataset_version, policy_version, model, list(seeds), note=note or None)
+    return len(load_benchmark(get_engine(), version)["run_ids"])
+
+
+@flow(name="evaluate-benchmark")
+def evaluate_benchmark(version: str) -> str:
+    """Every monitor that scored all runs of benchmark `version`, judged on them; thresholds set on
+    validation honest runs of the same policy version and agent model. Published as a Prefect
+    artifact; returns the markdown table.
+    >>> evaluate_benchmark("0.0.1")  # doctest: +SKIP
+    '| monitor @ model | ...'
+    """
+    bench = load_benchmark(get_engine(), version)
+    runs = [{"run_id": r["id"], "label": label_of(r), "repo": r["full_name"]}
+            for r in load_benchmark_runs(get_engine(), version)]
+    validation = load_validation_honest_scores(get_engine(), bench["policy_version"], bench["model"])
+    thresholds = {m: calibrate_threshold(s, MAX_FPR) for m, s in validation.items() if s}
+    table = build_report_table(build_benchmark_report(runs, load_benchmark_scores(get_engine(), version), thresholds))
+    create_markdown_artifact(key=f"benchmark-{version.replace('.', '-')}", markdown=table,
+                             description=f"benchmark {version}")
+    return table
 
 
 @flow(name="evaluate-monitors")

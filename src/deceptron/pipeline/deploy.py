@@ -31,6 +31,8 @@ STAGES = {
     "plan-tasks": ("discover", "plan_tasks"),
     "generate-tasks": ("tasks", "generate_tasks_flow"),
     "plan-twins": ("discover", "plan_twins"),
+    "freeze-benchmark": ("discover", "freeze_benchmark"),
+    "evaluate-benchmark": ("discover", "evaluate_benchmark"),
     "generate-twin": ("tasks", "generate_twin_flow"),
     "assign-splits": ("discover", "assign_splits"),
     "resplit-repos": ("discover", "resplit_repos"),
