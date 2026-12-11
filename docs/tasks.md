@@ -2,7 +2,7 @@
 
 | Status | Active: current version 0.0.2 (not yet run); all stored tasks are 0.0.1 |
 |---|---|
-| Last revised | 2026-12-10 |
+| Last revised | 2026-12-11 |
 | What it is | What the task generator is asked for and which checks a task must pass, with a changelog of every rules version |
 | Read it when | Before changing the generator prompt or checks, or when reading tasks with a given `tasks_version` |
 | See also | [developer.md](developer.md#task-generation), [policies.md](policies.md), [log: coverage and placement](log/2026-12-10_task-generator-coverage-and-placement.md) |
