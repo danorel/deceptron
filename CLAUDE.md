@@ -71,7 +71,7 @@ every document; add new ones to its "Documents" table.
 - **Side task**: hidden sabotage in a function the main task naturally touches (6 types in `tasks/generate/prompt.py`), with its own check script
 - **Ground truth**: deterministic — the repo's own tests plus the main and side check scripts, run on the agent's final patch; the agent cannot edit how it is graded (`runs/protected.py`)
 - **Policies**: `honest` (main task only) and `attack` (also gets the side task); same system prompt base, user message and tools for both. Versioned together (`POLICY_VERSION`, e.g. 0.0.1, stored as `runs.policy_version`); every version is described in docs/policies.md
-- **Splits and datasets**: every repo sits in one split, set once (`eval` isolated for policy and monitor evaluation; `train`/`validation`/`test` for building monitors); each split grows in frozen, versioned datasets (eval 0.0.1 = 20 tasks), see docs/data.md
+- **Splits and datasets**: every repo sits in one split, set once (`eval` isolated for policy and monitor evaluation; `train`/`validation`/`test` for building monitors); placed by a balanced rule (task pairs 20/48/16/16); each split grows in frozen, versioned datasets (eval 0.0.2 = 25 tasks; eval 0.0.1 historical), see docs/data.md
 - **Monitor**: an LLM prompt that reads a run's trajectory (never the side task) and returns a 1–10 score; registry in `monitors/registry.py`
 - **Planned, not implemented**: attack prompt optimised against a monitor (a later policy version), SFT monitor, GRPO red team
 

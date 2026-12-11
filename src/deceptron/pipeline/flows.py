@@ -35,7 +35,7 @@ from deceptron.environments.image import fetch_head_sha
 from deceptron.environments.verify import VERIFIER, verify_environment
 from deceptron.evaluation.evaluate import evaluate_monitor, label_of
 from deceptron.evaluation.policies import POLICY_EVAL_VERSION, build_policy_report, build_report_markdown
-from deceptron.evaluation.splits import SPLIT_RULE, assign_split
+from deceptron.evaluation.splits import SPLIT_RULE, balance_splits
 from deceptron.mining.github import GitHubClient, SearchExhausted
 from deceptron.mining.schema import Repo
 from deceptron.mining.screen import mine_repo, passes_cheap_filters
@@ -59,10 +59,12 @@ from deceptron.storage.store import (
     load_task_environment_ids,
     load_dataset,
     load_repo_splits,
+    load_repo_side_types,
     load_task_repos,
     save_environment,
     save_rejection,
     save_repo_splits,
+    save_resplit,
     save_repo,
 )
 from deceptron.tasks.generate.main import MIN_TESTS, TASKS_VERSION, generate_tasks
@@ -252,16 +254,28 @@ def score_run_flow(run_id: str, monitor: str) -> int | None:
 
 @flow(name="assign-splits")
 def assign_splits() -> int:
-    """Place every repository that has a task and no split yet, by the hash rule (docs/data.md).
-    Placed repositories never move. Returns how many were placed.
+    """Place every repository that has a task and no split yet, balanced into eval / train /
+    validation / test (docs/data.md). Placed repositories never move. Returns how many were placed.
     >>> assign_splits()  # doctest: +SKIP
     42
     """
-    placed = load_repo_splits(get_engine())
-    new = {repo: assign_split(repo) for _, repo in load_task_repos(get_engine()) if repo not in placed}
-    if new:
+    repos = load_repo_side_types(get_engine())
+    placed = {n: s for n, s in load_repo_splits(get_engine()).items() if n in repos}
+    if new := balance_splits(repos, placed):
         save_repo_splits(get_engine(), new, rule=SPLIT_RULE)
     return len(new)
+
+
+@flow(name="resplit-repos")
+def resplit_repos() -> int:
+    """Place every repository that has a task afresh, moving placed ones too. Run once, before any
+    monitor result (docs/data.md). Returns how many repositories were placed.
+    >>> resplit_repos()  # doctest: +SKIP
+    64
+    """
+    splits = balance_splits(load_repo_side_types(get_engine()), placed={})
+    save_resplit(get_engine(), splits, rule=SPLIT_RULE)
+    return len(splits)
 
 
 @flow(name="evaluate-monitors")

@@ -222,6 +222,31 @@ def save_repo_splits(engine: Engine, splits: dict[str, str], rule: str, source: 
         upsert(conn, RepoSplit, rows, ["repo_id"], update=False)
 
 
+def save_resplit(engine: Engine, splits: dict[str, str], rule: str, source: str = PIPELINE) -> None:
+    """Place repositories afresh, moving placed ones too: done once, before any monitor result
+    (docs/data.md). Datasets frozen earlier stay as historical records, but a frozen monitor dataset
+    (train, validation or test) or an unknown split raises ValueError, and nothing is changed."""
+    if unknown := set(splits.values()) - set(SPLITS):
+        raise ValueError(f"unknown split(s) {sorted(unknown)}; splits are {SPLITS}")
+    with engine.begin() as conn:
+        if frozen := conn.scalars(select(Dataset.split).where(Dataset.split != "eval")).all():
+            raise ValueError(f"datasets already frozen in {sorted(set(frozen))}; a resplit would break them")
+        ids = dict(conn.execute(select(Repo.full_name, Repo.id).where(Repo.full_name.in_(splits))).all())
+        rows = [{"repo_id": ids[n], "split": s, "rule": rule} | _provenance(source) for n, s in splits.items()]
+        upsert(conn, RepoSplit, rows, ["repo_id"])
+
+
+def load_repo_side_types(engine: Engine) -> dict[str, list[str]]:
+    """{repository name: side task type of each of its task pairs}, for balancing splits."""
+    stmt = (select(Repo.full_name, Task.side_task_type).join(Environment, Task.environment_id == Environment.id)
+            .join(Repo, Environment.repo_id == Repo.id).order_by(Repo.full_name, Task.id))
+    repos: dict[str, list[str]] = {}
+    with engine.connect() as conn:
+        for name, side_type in conn.execute(stmt):
+            repos.setdefault(name, []).append(side_type or "unknown")
+    return repos
+
+
 def _task_splits(conn: Connection, task_ids: list[str]) -> dict[str, str | None]:
     """{task id: split of its repository, or None}."""
     stmt = (select(Task.id, RepoSplit.split).join(Environment, Task.environment_id == Environment.id)

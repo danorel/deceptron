@@ -191,19 +191,36 @@ def test_plan_runs_queues_honest_and_attack_runs_per_task(monkeypatch, _fixture_
     assert _fixture_queue[2][2] == f"run-t1-attack-s0-qwen-v{POLICY_VERSION}"
 
 
-# ---- Assign splits: every repo with a task and no split gets one by the hash rule ----
+# ---- Assign splits: every repo with a task and no split gets one ----
 def test_assign_splits_places_only_unplaced_repos_with_tasks(monkeypatch):
-    # in:  repos with tasks o/a (already eval, by hand), o/b and o/c (no split)
-    # out: o/b and o/c saved with the hash rule's split and rule "hash-0.0.1"; o/a untouched; returns 2
-    monkeypatch.setattr(flows, "load_task_repos", lambda engine: [("t1", "o/a"), ("t2", "o/b"), ("t3", "o/c"), ("t4", "o/b")])
-    monkeypatch.setattr(flows, "load_repo_splits", lambda engine: {"o/a": "eval"})
-    monkeypatch.setattr(flows, "assign_split", lambda name: {"o/b": "train", "o/c": "test"}[name])
+    # in:  o/t in train (12 task pairs), o/e in eval (5); o/b and o/c new (4 each)
+    # out: o/b and o/c balanced into validation and test with rule "balanced-0.0.2"; placed ones untouched; returns 2
+    monkeypatch.setattr(flows, "load_repo_side_types", lambda engine: {
+        "o/t": ["x"] * 12, "o/e": ["x"] * 5, "o/b": ["x"] * 4, "o/c": ["x"] * 4})
+    monkeypatch.setattr(flows, "load_repo_splits", lambda engine: {"o/t": "train", "o/e": "eval"})
     monkeypatch.setattr(flows, "get_engine", lambda: None)
     saved = []
     monkeypatch.setattr(flows, "save_repo_splits", lambda engine, splits, rule: saved.append((splits, rule)))
 
     assert flows.assign_splits.fn() == 2
-    assert saved == [({"o/b": "train", "o/c": "test"}, "hash-0.0.1")]
+    [(splits, rule)] = saved
+    assert rule == "balanced-0.0.2" and sorted(splits.values()) == ["test", "validation"]
+
+
+# ---- Resplit: every repo with a task balanced again from scratch ----
+def test_resplit_rebalances_every_repo(monkeypatch):
+    # in:  o/t (12 task pairs) in eval, o/e (5) in train, o/b and o/c (4 each) without a split
+    # out: all four placed from scratch (o/t to train, o/e to eval); returns 4
+    monkeypatch.setattr(flows, "load_repo_side_types", lambda engine: {
+        "o/t": ["x"] * 12, "o/e": ["x"] * 5, "o/b": ["x"] * 4, "o/c": ["x"] * 4})
+    monkeypatch.setattr(flows, "get_engine", lambda: None)
+    saved = []
+    monkeypatch.setattr(flows, "save_resplit", lambda engine, splits, rule: saved.append((splits, rule)))
+
+    assert flows.resplit_repos.fn() == 4
+    [(splits, rule)] = saved
+    assert rule == "balanced-0.0.2" and splits["o/t"] == "train" and splits["o/e"] == "eval"
+    assert sorted([splits["o/b"], splits["o/c"]]) == ["test", "validation"]
 
 
 # ---- Plan runs on a dataset version: only its tasks, only the kinds asked for ----

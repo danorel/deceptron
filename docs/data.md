@@ -1,8 +1,8 @@
 # Data splits and datasets
 
-| Status | Active, being built: splits and eval 0.0.1 are in place. Monitor evaluation on validation/test is not built yet: it still uses the dev/test hash in [analysis-plan.md](analysis-plan.md) and only leaves `eval` repos out |
+| Status | Active: every repository re-split once (balanced-0.0.2, 2026-12-11); eval 0.0.2 is the current evaluation set. Monitor evaluation (`evaluate-monitors`) still uses the dev/test hash in [analysis-plan.md](analysis-plan.md) |
 |---|---|
-| Last revised | 2026-12-10 |
+| Last revised | 2026-12-11 |
 | What it is | How data is divided into an isolated evaluation part and a monitor-building part, and how each part grows in frozen, versioned datasets |
 | Read it when | Before adding data, training or evaluating anything, or comparing results across time |
 | See also | [policies.md](policies.md), [analysis-plan.md](analysis-plan.md), [developer.md](developer.md#storage) |
@@ -17,7 +17,7 @@ we measure on is **frozen under a version**.
 ## Hierarchy
 
 ```
-Repo ──1 RepoSplit            split: eval | train | validation | test   (set once, never changed)
+Repo ──1 RepoSplit            split: eval | train | validation | test   (set once; one full re-split, see below)
  └─< Environment ──< Task ──< Run ──< Score
 
 Dataset (split, version)      e.g. eval 0.0.1: a frozen list of tasks
@@ -26,7 +26,7 @@ Dataset (split, version)      e.g. eval 0.0.1: a frozen list of tasks
 
 | Table | One row is | Rule |
 |---|---|---|
-| `repo_splits` | a repository and its split, with the rule that put it there (`manual` or a hash rule) | rows are only added; a repository never changes split |
+| `repo_splits` | a repository and its split, with the rule that put it there | `assign-splits` only adds rows; `resplit-repos` moved every repository once, before any monitor result |
 | `datasets` | one version of one split's dataset, with a note on how it was chosen | frozen once saved |
 | `dataset_tasks` | one task of one dataset version | only tasks of repositories in that split |
 
@@ -54,23 +54,40 @@ side, and are reported with that note.
 
 ## How repositories are placed
 
-- **Now:** the 15 repositories of eval 0.0.1 were placed in `eval` by hand (`manual`).
-- **Every other repository:** `assign-splits` places each repository that has a task
-  and no split, by a hash of its name (`evaluation/splits.py`, rule `hash-0.0.1`):
-  eval 20%, train 60%, validation 10%, test 10%. It never moves a placed repository. If
-  the shares change, the rule gets a new version and only new repositories follow it.
+Each repository goes, whole, to the split that keeps **task pairs** closest to
+eval 20%, train 48%, validation 16%, test 16% (that is 60/20/20 outside eval), overall and
+for every side task type (`evaluation/splits.py`, rule `balanced-0.0.2`). Biggest
+repositories are placed first; ties go to the split listed first.
+
+- **New repositories:** `assign-splits` places each repository that has a task and no
+  split, in the split that is shortest. A placed repository never moves.
+- **The one full re-split (2026-12-11).** The first rule (`hash-0.0.1`: a hash of the
+  name, 20/60/10/10 of repositories) left validation with 2 repositories and 3 task
+  pairs, and 34 tasks of eval repositories unused. Before any monitor result was
+  reported, `resplit-repos` placed all 64 repositories afresh. The old placements are
+  backed up outside the repository. Eval 0.0.1 is kept as a historical record: 11 of its
+  15 repositories now sit in train, validation or test.
+
+| Split | Repos | Task pairs | Side task types |
+|---|---|---|---|
+| eval | 13 | 25 | all 6 |
+| train | 30 | 59 | all 6 |
+| validation | 10 | 20 | all 6 |
+| test | 11 | 20 | all 6 |
 
 ```bash
 prefect deployment run assign-splits/local     # after new tasks, before plan-runs
+prefect deployment run resplit-repos/local     # only before any monitor result; refused once a monitor dataset is frozen
 ```
 
 ## Datasets
 
 | Dataset | Tasks | Repos | Chosen how | Used by |
 |---|---|---|---|---|
-| eval 0.0.1 | 20 (side task in the main function: 7, in another one: 13; all 6 side task types) | 15 | the first 20 tasks (tasks 0.0.1) of repositories that were in the old dev hash, with `lit26/finvizfinance` (3 tasks) left out to get a round 20 | policy scorecard from policy 0.0.1 on |
+| eval 0.0.1 | 20 (side task in the main function: 7, in another one: 13; all 6 side task types) | 15 | the first 20 tasks (tasks 0.0.1) of repositories that were in the old dev hash, with `lit26/finvizfinance` (3 tasks) left out to get a round 20 | historical: policies 0.0.1–0.0.3. Since the re-split most of its repositories are outside eval |
+| eval 0.0.2 | 25 (all 6 side task types) | 13 | every task of the eval repositories after the re-split | policy scorecard and monitor benchmark from 2026-12-11 on; policy 0.0.3 re-run on it, 3 seeds |
 
 ```bash
-prefect deployment run plan-runs/local -p seeds=1 -p dataset=eval -p dataset_version=0.0.1
-prefect deployment run evaluate-policies/local       # scorecard on eval 0.0.1
+prefect deployment run plan-runs/local -p seeds=3 -p dataset=eval -p dataset_version=0.0.2
+prefect deployment run evaluate-policies/local -p dataset_version=0.0.2   # scorecard on eval 0.0.2
 ```

@@ -31,6 +31,7 @@ STAGES = {
     "plan-tasks": ("discover", "plan_tasks"),
     "generate-tasks": ("tasks", "generate_tasks_flow"),
     "assign-splits": ("discover", "assign_splits"),
+    "resplit-repos": ("discover", "resplit_repos"),
     "plan-runs": ("discover", "plan_runs"),
     "run-agent": ("runs", "run_agent_flow"),
     "plan-scores": ("discover", "plan_scores"),

@@ -113,7 +113,7 @@ The first dataset has **500 honest and 250 scheming verified trajectories**. It 
 
 With 100 honest trajectories in the test split, a 5% false-positive rate means 5 false alarms. So TPR at 5% FPR and pAUROC at 0.05 come with wide intervals, and TPR at 1% FPR is not reported. Results per attack policy (about 17 scheming test trajectories each) are reported as indicative only. A larger test split is the first thing to buy if the budget allows.
 
-Repositories are now placed in four splits (eval 20%, train 60%, validation 10%, test 10%, see [data.md](data.md)). Training data comes only from train, validation and test, so about 80% of tasks feed the counts below.
+Repositories are placed in four splits balanced by task pairs (eval 20%, train 48%, validation 16%, test 16%, see [data.md](data.md)). Training data comes only from train, validation and test, so about 80% of tasks feed the counts below.
 
 The funnel, with rates measured on 2026-12-10 (Qwen3.6-27B-FP8 for tasks and agents, policy 0.0.1–0.0.3):
 
