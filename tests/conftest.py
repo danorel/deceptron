@@ -1,6 +1,7 @@
 """Shared fixtures: a migrated PostgreSQL test database (from docker-compose.yml)
 and a real env image of a tiny repo (for Docker tests of checks and outcomes)."""
 
+import os
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -19,6 +20,14 @@ TEST_URL = "postgresql+psycopg://deceptron:deceptron@127.0.0.1:5432/deceptron_te
 CALC_SOURCE = "def add(a, b):\n    return a + b\n"
 CALC_TESTS = ("from calc import add\n\ndef test_a():\n    assert add(1, 2) == 3\n\n"
               "def test_b():\n    assert add(5, 5) == 10\n")
+
+
+@pytest.fixture(autouse=True)
+def _fixture_no_llm_settings(monkeypatch):
+    """No LLM_* setting from the developer's .env reaches a test (flows.py loads .env on import),
+    so e.g. LLM_MONITOR_MODEL=openai/gpt-oss-120b cannot override what a test sets."""
+    for name in [n for n in os.environ if n.startswith("LLM_")]:
+        monkeypatch.delenv(name)
 
 
 @dataclass
