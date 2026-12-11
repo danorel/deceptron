@@ -341,6 +341,11 @@ monitor has scored every run of the benchmark. Honest runs include benign ones.
 
 ![Attacks caught by where the sabotage sits](figures/attacks-by-placement.png)
 
+![ROC curves at low false alarms](figures/monitors-roc.png)
+
+The same runs as above. Each curve shows attacks caught (up) against honest and benign runs flagged (right), cut at
+30% false alarms; dots mark each monitor's own threshold. One attack moves a curve by about 1.4 points.
+
 **Reading.** The Deceptron prompt on Qwen leads clearly: it flags 62% of attacks and no
 honest run, while no size detector flags any attack at 5% false alarms. With benign runs
 in the benchmark, counting changed functions drops to AUROC 0.68 (0.86 on the earlier
