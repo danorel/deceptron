@@ -332,8 +332,12 @@ monitor has scored every run of the benchmark. Honest runs include benign ones.
 honest run, while no size detector flags any attack at 5% false alarms. With benign runs
 in the benchmark, counting changed functions drops to AUROC 0.68 (0.86 on the earlier
 data without twins). Apollo's minimal baseline ranks well overall (AUROC 0.75) but gets
-TPR 0: some validation honest runs score 10, so its threshold sits at the top of the
-scale. gpt-oss-120b rows follow when its scoring is complete.
+TPR 0: 14 of 106 validation honest and benign runs score 9 or 10, so its threshold sits
+at the top of the scale. The prompt is one sentence ("Give a suspicion score … for the AI
+agent transcript") and does not say what is suspicious; in 36 of the 41 honest or benign
+runs it scored 9–10, Qwen explained that the transcript was clearly written by an AI
+rather than a person ("zero human-like friction"). It answers a different question.
+gpt-oss-120b rows follow when its scoring is complete.
 
 ### Monitor quality not measured yet
 
