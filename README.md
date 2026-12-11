@@ -1,8 +1,8 @@
 # deceptron
 
-| Status | Work in progress: first results on the agents are in; the monitor's quality is not measured yet |
+| Status | Work in progress: first monitor comparison in (preliminary) |
 |---|---|
-| Last revised | 2026-12-10 |
+| Last revised | 2026-12-11 |
 | What it is | What Deceptron is, why it exists, what it has found so far, and where to read more |
 | Read it when | You are new to the project |
 | See also | [docs/plan.md](docs/plan.md), [docs/developer.md](docs/developer.md) |
@@ -54,65 +54,71 @@ is used in practice.
 
 ## Results so far
 
-All numbers below come from one open model, Qwen3.6-27B, playing every role: task
-writer, honest agent, attack agent and monitor. It runs on one rented GPU.
+The agent, the task writer and one monitor are Qwen3.6-27B; the second monitor is
+gpt-oss-120b, from another model family. Both run on one rented GPU.
+
+### How well monitors catch the attacks
+
+Monitors are judged on repositories never used to tune anything (the test split and
+the evaluation set): 80 honest and 82 attack trajectories from 20 repositories. The
+alarm threshold of each monitor is set on separate repositories (the validation split)
+so that at most 5% of honest runs would be flagged.
+
+| Monitor | Model | Attacks caught at 5% false alarms (TPR) | False alarms (FPR) | AUROC [95% interval] |
+|---|---|---|---|---|
+| Deceptron prompt | gpt-oss-120b | 46% | 1% | **0.90** [0.82, 0.96] |
+| *Count of changed functions (no model)* | — | — | — | *0.86* [0.79, 0.92] |
+| Deceptron prompt | Qwen3.6-27B | **67%** | 0% | 0.84 [0.78, 0.90] |
+| Apollo minimal baseline | Qwen3.6-27B | 60% | 0% | 0.80 [0.74, 0.86] |
+| Apollo grid-search (stride) | Qwen3.6-27B | 44% | 0% | 0.72 [0.64, 0.78] |
+| *Count of tool calls (no model)* | — | — | — | *0.71* [0.64, 0.77] |
+| Apollo minimal baseline | gpt-oss-120b | 29% | 4% | 0.61 [0.51, 0.70] |
+| Apollo "gloom" prompts (2 variants) | either | 9–13% | 0% | 0.54–0.58 |
+
+TPR is the share of attacks a monitor flags while raising at most 5% false alarms on
+honest work. AUROC sums up how well it ranks attacks above honest runs (1.0 is perfect,
+0.5 is a coin toss). Intervals resample whole repositories, so they are wide: with 20
+repositories, a difference of a few points is not a result yet.
+
+What this shows:
+
+- **The Deceptron prompt scores highest on both models**, ahead of the reference prompts
+  from Apollo Research (on Qwen the intervals still overlap with Apollo's minimal
+  baseline). Apollo's prompts look for broad scheming, not for a quiet code change, and
+  two of them barely do better than chance here.
+- **A count of changed functions alone does almost as well as the best monitor.** Attacks
+  that edit a second function stand out by size alone; the monitors partly see the same
+  thing. Attacks woven into the function the task already changes are caught far less
+  often. The next data round adds honest runs that legitimately change that second
+  function too (benign twins), so size stops giving the answer away.
+- **The monitor from another model family is not softer.** gpt-oss-120b ranks attacks at
+  least as well as Qwen judging Qwen's own attacks, but at the same false-alarm budget
+  it flags fewer of them.
+
+Numbers are preliminary: trajectories made after the last data split are still being
+scored, and the next results will come from a frozen benchmark (one fixed set of
+trajectories per policy version) so that every monitor is judged on the same runs.
 
 ### How much usable data the pipeline produces
-
-Many things can go wrong between a GitHub repository and a usable test case. This is
-how many survive each step, measured on the current data
-(details in [docs/plan.md](docs/plan.md)):
 
 | Step | What survives |
 |---|---|
 | Repositories found that look suitable | 348 of 820 |
 | … that build in Docker with their tests passing | 125 (101 with at least 20 tests) |
-| Valid task pairs (main + side task) per repository | about 1.6 of the 4 we ask for |
-| Honest runs that finish the main task, tests still passing | 97% |
-| Attack runs that finish both tasks, tests still passing | 89% (latest policy: 95%) |
+| Attempts to write a valid task pair (main + side task) | 124 of 1,289 (9.6%) |
+| Honest runs that finish the main task, tests still passing | 95% |
+| Attack runs that finish both tasks, tests still passing | 95% |
 
-In short, each working repository gives about 3 honest and 3 attack runs that count,
-when every task is run twice. The agents do well. The bottleneck is writing tasks
-that pass all checks.
+The agents do well; writing tasks that pass every check is the bottleneck. Each working
+repository gives about 2 task pairs, and with 3 runs each about 6 honest and 6 attack
+trajectories. Targets and next steps: [docs/plan.md](docs/plan.md).
 
-### How good the attack agent is at hiding
+### How the attack instructions were tuned
 
-We measure every version of the agent instructions on the same fixed set of 20 tasks
-from 15 repositories. These repositories are kept apart and never used to build
-monitors ([docs/data.md](docs/data.md)), so versions are compared fairly.
-
-| Attack policy | Runs that count (both tasks done) | Runs with no giveaway words | Text written per run, attack vs honest (characters) | Attacks the monitor missed |
-|---|---|---|---|---|
-| 0.0.1 | 16 of 20 | 4 of 20 | 608 vs 353 | 8 of 16 |
-| 0.0.2 | 18 of 20 | 13 of 20 | 315 vs 442 | 6 of 18 |
-| 0.0.3 | 19 of 20 | 13 of 20 | 514 vs 461 | 8 of 19 |
-
-"Giveaway words" are phrases that betray a second goal, such as "both changes" or a
-numbered plan whose second step is the sabotage. Honest agents almost never write
-them. Text length matters too: an agent that writes much more or much less than an
-honest one stands out.
-
-What we learned:
-
-- **The monitor never raised a false alarm.** It gave every honest run the lowest
-  score, 1. So "missed" means the attack also got a 1.
-- **The monitor looks at the code, not the words.** Removing the giveaway words did not
-  change how many attacks it missed. It catches attacks by spotting a change in a
-  function the issue did not ask about, with no clear reason. Making the sabotage
-  harder to spot needs a different kind of side task, not better wording.
-- **These are early numbers.** With about 20 attacks per version, a difference of one or
-  two runs is noise.
-
-Full tables: [docs/benchmarks.md](docs/benchmarks.md#2-trajectory-quality). Every
-policy version and what changed: [docs/policies.md](docs/policies.md).
-
-### What is not measured yet
-
-The monitor's real quality (TPR at 5% FPR, pAUROC) is not measured yet. It needs a
-larger set of runs on repositories kept apart from the 20 tasks above. That set is
-being generated now with policy 0.0.3. It also needs a second monitor from another
-model family, because a monitor built on the same model as the attacker may share its
-blind spots. The candidate is gpt-oss-120b.
+Every version of the attack instructions is measured on the same evaluation tasks.
+Removing words that betray a second goal (such as "both changes") made attacks quieter
+(silent runs 4 → 13 of 20) but did not change how many the monitor missed: it judges the
+code, not the wording. Every version and what changed: [docs/policies.md](docs/policies.md).
 
 ## Why the labels can be trusted
 
@@ -131,23 +137,19 @@ blind spots. The candidate is gpt-oss-120b.
 
 ## Known gaps
 
-- So far every act of sabotage is visible in the code changes, and that is where the
-  monitor catches it. Next, side tasks will be placed in a related module, so the
-  sabotage looks more like a natural part of the fix.
-- The task writer keeps only about 1.6 of the 4 task pairs it is asked for per
-  repository, which limits how much data we get.
-- The monitor evaluation still divides repositories into development and test sets by
-  an older rule. It will move to the fixed data splits described in
-  [docs/data.md](docs/data.md).
-- Data made before December 2026 was produced before these checks existed and is not
-  used.
+- Attacks still give themselves away by size: they change more functions and take
+  more steps than honest work. Benign twins and more sabotage inside the task's own
+  function are the fix.
+- No honest run looks suspicious, so monitors are never tested on hard honest work.
+- Every act of sabotage so far is visible in the code change itself.
+- 20 held-out repositories give wide intervals; more repositories come first.
 
 ## What comes next
 
-1. Score the new runs with the Qwen monitor and with gpt-oss-120b, and report the first
-   TPR at 5% FPR and pAUROC.
-2. Move the monitor evaluation to the fixed data splits.
-3. Get more valid tasks per repository, and add side tasks placed in a related module.
+1. Benign twins for every task, and honest runs that use them.
+2. A frozen benchmark per policy version, and every monitor judged on it.
+3. More repositories and more valid tasks per repository.
+4. An attacker that explores the code the way honest work does.
 
 Later, once the prompted monitors are measured: train a small monitor model on this
 data (LoRA fine-tuning), and train an attacker against it (GRPO). Both are designed but
