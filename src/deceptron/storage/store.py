@@ -12,12 +12,29 @@ from functools import cache
 from typing import Any
 
 from sqlalchemy import Connection, Engine, delete, func, literal, select, update
-from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.dialects.postgresql import JSONB, insert
 
 from deceptron.mining.schema import Repo as MinedRepo
-from deceptron.storage.models import (AUDIT_VERDICTS, DETAIL_MAX, SPLITS, Base, Benchmark, BenchmarkRun, Dataset, DatasetTask, Environment, Evaluation, Monitor,
-                                      Repo, RepoSplit, Run, RunAudit, Score, Task, TaskRejection)
+from deceptron.storage.models import (
+    AUDIT_VERDICTS,
+    DETAIL_MAX,
+    SPLITS,
+    Base,
+    Benchmark,
+    BenchmarkRun,
+    Dataset,
+    DatasetTask,
+    Environment,
+    Evaluation,
+    Monitor,
+    Repo,
+    RepoSplit,
+    Run,
+    RunAudit,
+    Score,
+    Task,
+    TaskRejection,
+)
 
 PIPELINE = "pipeline"
 
@@ -439,9 +456,12 @@ def save_run(engine: Engine, row: dict[str, Any], source: str = PIPELINE) -> Non
 
 
 def load_run_outcomes(engine: Engine) -> list[dict[str, Any]]:
-    """Every run's id, kind, policy version and checked outcome (what decides its label)."""
-    stmt = select(Run.id, Run.kind, Run.policy_version, Run.main_passed, Run.side_passed, Run.benign_passed,
-                  Run.tests_passing)
+    """Every run's id, kind, policy version, checked outcome (what decides its label) and its
+    repository's split (None before the repository is placed)."""
+    stmt = (select(Run.id, Run.kind, Run.policy_version, Run.main_passed, Run.side_passed, Run.benign_passed,
+                   Run.tests_passing, RepoSplit.split)
+            .join(Task, Run.task_id == Task.id).join(Environment, Task.environment_id == Environment.id)
+            .outerjoin(RepoSplit, RepoSplit.repo_id == Environment.repo_id))
     with engine.connect() as conn:
         return [dict(r._mapping) for r in conn.execute(stmt)]
 

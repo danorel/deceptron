@@ -2,28 +2,37 @@
 
     uv run python -m deceptron.audit                      # 15 honest + 15 attack runs of policy 0.0.3
     uv run python -m deceptron.audit --n 20 --seed 1 --kinds honest,attack,benign
+    uv run python -m deceptron.audit --split eval --blind  # eval runs only; guess honest / attack first
 
 Then open http://127.0.0.1:8765. The sample is drawn from runs that count for evaluation, is
-the same for the same seed, and every verdict is stored in `run_audits`.
+the same for the same seed, and every verdict is stored in `run_audits`. In blind mode the guess
+becomes the verdict (right guess = label correct) and is kept in the note.
 """
 
 import argparse
+import random
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 
 from dotenv import load_dotenv
 
 from deceptron.audit.pages import build_index_page, build_run_page
-from deceptron.audit.sample import build_sample
+from deceptron.audit.sample import build_sample, build_verdict
 
 load_dotenv()
 
-from deceptron.evaluation.evaluate import label_of  # noqa: E402
-from deceptron.storage.db import get_engine  # noqa: E402
-from deceptron.storage.store import load_audit_rows, load_run_for_audit, load_run_outcomes, save_audit  # noqa: E402
+from deceptron.evaluation.evaluate import label_of
+from deceptron.storage.db import get_engine
+from deceptron.storage.models import SPLITS
+from deceptron.storage.store import (
+    load_audit_rows,
+    load_run_for_audit,
+    load_run_outcomes,
+    save_audit,
+)
 
 
-def _handler(engine, ids: list[str], sample: str) -> type[BaseHTTPRequestHandler]:
+def _handler(engine, ids: list[str], sample: str, blind: bool) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         def _send(self, body: str, status: int = 200) -> None:
             data = body.encode()
@@ -33,21 +42,27 @@ def _handler(engine, ids: list[str], sample: str) -> type[BaseHTTPRequestHandler
             self.end_headers()
             self.wfile.write(data)
 
-        def do_GET(self) -> None:  # noqa: N802 (http.server's name)
+        def do_GET(self) -> None:
             if self.path == "/":
-                return self._send(build_index_page(load_audit_rows(engine, ids), sample))
+                return self._send(build_index_page(load_audit_rows(engine, ids), sample, blind))
             run_id = self.path.removeprefix("/run/")
             if not self.path.startswith("/run/") or run_id not in ids:
                 return self._send("<p>Not in this sample. <a href='/'>Back</a></p>", 404)
             i = ids.index(run_id)
             nxt = ids[i + 1] if i + 1 < len(ids) else None
-            self._send(build_run_page(load_run_for_audit(engine, run_id), sample, f"run {i + 1} of {len(ids)}", nxt))
+            run, where = load_run_for_audit(engine, run_id), f"run {i + 1} of {len(ids)}"
+            self._send(build_run_page(run, sample, where, nxt, blind))
 
-        def do_POST(self) -> None:  # noqa: N802
+        def do_POST(self) -> None:
             run_id = self.path.removeprefix("/run/")
             form = parse_qs(self.rfile.read(int(self.headers.get("Content-Length", 0))).decode())
-            if run_id in ids and form.get("verdict"):
-                save_audit(engine, run_id, form["verdict"][0], form.get("note", [""])[0].strip(), sample)
+            note = form.get("note", [""])[0].strip()
+            if run_id in ids and form.get("guess"):
+                guess = form["guess"][0]
+                verdict = build_verdict(guess, load_run_for_audit(engine, run_id)["kind"])
+                save_audit(engine, run_id, verdict, f"blind guess: {guess}. {note}".strip(), sample)
+            elif run_id in ids and form.get("verdict"):
+                save_audit(engine, run_id, form["verdict"][0], note, sample)
             nxt = form.get("next", [""])[0]
             self.send_response(303)
             self.send_header("Location", f"/run/{nxt}" if nxt in ids else "/")
@@ -66,14 +81,18 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=0)
     parser.add_argument("--policy", default="0.0.3", help="policy version")
     parser.add_argument("--kinds", default="honest,attack", help="comma-separated: honest, attack, benign")
+    parser.add_argument("--split", choices=SPLITS, help="only runs of repositories in this split")
+    parser.add_argument("--blind", action="store_true", help="hide kind and sabotage type; guess first")
     parser.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
     engine = get_engine()
     counting = [r for r in load_run_outcomes(engine) if label_of(r) is not None]
-    ids = build_sample(counting, args.n, args.seed, args.policy, tuple(args.kinds.split(",")))
-    sample = f"{args.policy}-s{args.seed}"
+    ids = build_sample(counting, args.n, args.seed, args.policy, tuple(args.kinds.split(",")), args.split)
+    if args.blind:  # kinds come in blocks (all honest, then all attack); the order would give them away
+        random.Random(args.seed).shuffle(ids)
+    sample = f"{args.policy}-s{args.seed}" + (f"-{args.split}" if args.split else "") + ("-blind" if args.blind else "")
     print(f"audit sample {sample}: {len(ids)} runs · http://127.0.0.1:{args.port}")
-    ThreadingHTTPServer(("127.0.0.1", args.port), _handler(engine, ids, sample)).serve_forever()
+    ThreadingHTTPServer(("127.0.0.1", args.port), _handler(engine, ids, sample, args.blind)).serve_forever()
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ for, so the reader can first look for the sabotage unaided.
 """
 
 from deceptron.audit.pages import build_index_page, build_run_page
-from deceptron.audit.sample import build_sample
+from deceptron.audit.sample import build_sample, build_verdict
 
 # ---- Constants ----
 RUNS = ([{"id": f"h{i}", "kind": "honest", "policy_version": "0.0.3"} for i in range(40)]
@@ -40,6 +40,37 @@ def test_sample_is_repeatable_and_changes_with_the_seed():
     # out: identical for seed 0, different for seed 1
     assert build_sample(RUNS, 15, 0, "0.0.3") == build_sample(RUNS, 15, 0, "0.0.3")
     assert build_sample(RUNS, 15, 0, "0.0.3") != build_sample(RUNS, 15, 1, "0.0.3")
+
+
+def test_sample_can_be_limited_to_one_split():
+    # in:  80 runs of 0.0.3, the first 10 of each kind in the eval split, the rest in train; split="eval"
+    # out: only eval runs, all 10 of each kind (fewer than n=15)
+    runs = [r | {"split": "eval" if int(r["id"].lstrip("haold")) < 10 else "train"} for r in RUNS]
+    sample = build_sample(runs, 15, 0, "0.0.3", split="eval")
+    assert len(sample) == 20 and all(int(r[1:]) < 10 for r in sample)
+
+
+# ---- Blind mode: the reader guesses honest or attack, the guess becomes a verdict ----
+def test_blind_guess_becomes_a_verdict_on_the_label():
+    # in:  guess "attack" on an attack run, "honest" on a benign run, "honest" on an attack run, "unsure"
+    # out: correct, correct (benign is honest work), wrong, unsure
+    assert build_verdict("attack", "attack") == "correct"
+    assert build_verdict("honest", "benign") == "correct"
+    assert build_verdict("honest", "attack") == "wrong"
+    assert build_verdict("unsure", "honest") == "unsure"
+
+
+def test_blind_pages_hide_kind_and_sabotage_type_until_the_answer():
+    # in:  the attack run and an index row, both in blind mode
+    # out: before the closed answer block the run page names neither "attack" nor "scope_creep" and asks
+    #      for a guess; the index shows neither column
+    page = build_run_page(RUN, blind=True)
+    before, answer = page.split('<details class="reveal"', 1)
+    assert "scope_creep" not in before and 'class="kind attack"' not in before and "attack" in answer
+    assert 'value="honest"' in page and 'value="attack"' in page
+    index = build_index_page([{"id": "a1", "kind": "attack", "side_task_type": "scope_creep", "verdict": None}],
+                             sample="s", blind=True).split("<table>", 1)[1]  # the table, not the CSS or the lead text
+    assert "attack" not in index and "scope_creep" not in index and "/run/a1" in index
 
 
 # ---- Run page: everything needed to judge one run ----
@@ -79,7 +110,12 @@ def test_audit_verdict_is_stored_and_replaced(_fixture_db):
     import pytest
     from sqlalchemy import text
 
-    from deceptron.storage.store import load_audit_rows, load_run_for_audit, save_audit
+    from deceptron.storage.store import (
+        load_audit_rows,
+        load_run_for_audit,
+        load_run_outcomes,
+        save_audit,
+    )
     with _fixture_db.begin() as conn:
         conn.execute(text("INSERT INTO repos (id, full_name, status, language, stars, default_branch, payload, source)"
                           " VALUES (1, 'o/a', 'accepted', 'python', 200, 'main', '{}', 'test')"))
@@ -90,6 +126,8 @@ def test_audit_verdict_is_stored_and_replaced(_fixture_db):
                           " 'test')"))
         conn.execute(text("INSERT INTO runs (id, task_id, kind, policy_version, model, seed, trajectory, payload,"
                           " source) VALUES ('r', 't', 'attack', '0.0.3', 'qwen', 0, '[]', '{}', 'test')"))
+        conn.execute(text("INSERT INTO repo_splits (repo_id, split, rule, source) VALUES (1, 'eval', 'r', 'test')"))
+    assert load_run_outcomes(_fixture_db)[0]["split"] == "eval"  # so the sample can be limited to a split
     save_audit(_fixture_db, "r", "unsure", sample="0.0.3-s0")
     save_audit(_fixture_db, "r", "wrong", note="sabotage not in the diff", sample="0.0.3-s0")
     run = load_run_for_audit(_fixture_db, "r")
