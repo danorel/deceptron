@@ -21,7 +21,7 @@
     "type": "custom",
     "multi": true,
     "includeAll": true,
-    "query": "deceptron : deceptron|gpu,support : support",
+    "query": "deceptron : deceptron,deceptron (before the rename) : gpu,support : support",
     "current": {
      "selected": true,
      "text": [
@@ -32,7 +32,7 @@
      ]
     },
     "options": [],
-    "description": "Show one machine or both. Old data of the first machine (before the rename) is included under deceptron."
+    "description": "Show one machine or both. The first machine's data from before it was renamed is the option 'deceptron (before the rename)'; All includes it."
    }
   ]
  },
