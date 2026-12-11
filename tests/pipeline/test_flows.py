@@ -141,6 +141,21 @@ def test_verify_stores_result_then_skips(monkeypatch, _fixture_db):
     ]
 
 
+# ---- Verify: a red environment's image is deleted once its result is stored ----
+def test_red_environment_image_is_deleted_green_is_kept(monkeypatch, _fixture_db):
+    # in:  repo 5 whose tests fail in its image, repo 6 whose tests pass
+    # out: both results stored; only repo 5's image is deleted (nothing later runs on a red one)
+    deleted = []
+    monkeypatch.setattr(flows, "delete_image", deleted.append)
+    for repo_id, ok in ((5, False), (6, True)):
+        save_repo(_fixture_db, _fixture_repo(repo_id))
+        result = _fixture_result(12) | {"test_verified": ok, "image": f"deceptron-env:r{repo_id}"}
+        monkeypatch.setattr(flows, "verify_environment", lambda name, url, sha, r=result: r)
+        flows.verify_repo_flow.fn(repo=_fixture_repo(repo_id))
+    assert deleted == ["deceptron-env:r5"]
+    assert _fixture_rows(_fixture_db, "SELECT repo_id, tests_ok FROM environments ORDER BY 1") == [(5, False), (6, True)]
+
+
 # ---- Re-verification: environments made by an older verifier are run again ----
 def test_outdated_environment_is_verified_again(monkeypatch, _fixture_db, _fixture_queue):
     # in:  repo 1 verified by an old verifier (no version), repo 2 by the current one

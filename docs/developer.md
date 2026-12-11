@@ -226,8 +226,9 @@ Without the tunnel the GPU panels are empty. Dashboards live in
 
 ## 8. Things to know
 
-- **Docker disk.** Every environment is an image (about 10 MB above a shared base);
-  give Docker Desktop at least 64 GB. `docker image prune` does not remove them.
+- **Docker disk.** Every green environment keeps its image (about 10 MB above a shared
+  base, more with heavy dependencies); a red one's image is deleted once its result is
+  stored. Give Docker Desktop at least 64 GB. `docker image prune` does not remove them.
 - **Rule versions.** `VERIFIER` (environments), `TASKS_VERSION` (tasks, see
   [tasks.md](tasks.md)) and `POLICY_VERSION` (runs, see [policies.md](policies.md))
   are stored with every row. Bump one after a change that can alter a result.

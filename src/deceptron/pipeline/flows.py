@@ -31,7 +31,7 @@ from prefect.artifacts import create_markdown_artifact
 from prefect.deployments import run_deployment
 
 from deceptron.core.llm import make_client, resolve_model
-from deceptron.environments.image import fetch_head_sha
+from deceptron.environments.image import delete_image, fetch_head_sha
 from deceptron.environments.verify import VERIFIER, verify_environment
 from deceptron.evaluation.evaluate import evaluate_monitor, label_of
 from deceptron.evaluation.benchmark import MAX_FPR, build_benchmark_report, build_report_table
@@ -153,15 +153,18 @@ def mine_repo_flow(raw: dict, lang: str = "python") -> str:
 @flow(name="verify-repo", flow_run_name="verify {repo.full_name}", retries=2, retry_delay_seconds=60)
 def verify_repo_flow(repo: Repo) -> str:
     """Build the repo at its mined commit into an env image, run its tests there,
-    and store it as an environment. A failing test suite is a normal result; only
-    infra errors raise and get retried.
+    and store it as an environment. A failing test suite is a normal result (its image is then
+    deleted, as nothing runs on it); only infra errors raise and get retried.
     Returns "verified" or "skipped" (repo already verified by the current rules)."""
     if repo.id in load_environment_repo_ids(get_engine(), VERIFIER):
         return "skipped"
     sha = repo.head_sha or fetch_head_sha(repo.clone_url, repo.default_branch)
     if not sha:
         raise RuntimeError(f"cannot resolve the head commit of {repo.full_name}")
-    save_environment(get_engine(), repo, verify_environment(repo.full_name, repo.clone_url, sha))
+    result = verify_environment(repo.full_name, repo.clone_url, sha)
+    save_environment(get_engine(), repo, result)
+    if not result["test_verified"] and result.get("image"):
+        delete_image(result["image"])   # nothing runs on a red environment; a re-verify rebuilds it
     return "verified"
 
 

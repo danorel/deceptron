@@ -154,6 +154,11 @@ def run_docker_build(context: Path, tag: str, dockerfile: Path | None = None,
     return proc.returncode == 0, proc.stdout + proc.stderr
 
 
+def delete_image(tag: str) -> None:
+    """Remove a local image by tag; a missing image, or one a container still uses, is left alone."""
+    subprocess.run(["docker", "rmi", tag], capture_output=True, check=False)
+
+
 def fetch_image_id(tag: str) -> str | None:
     """Local image id (sha256:...) of `tag`, or None if it does not exist."""
     proc = subprocess.run(["docker", "image", "inspect", "-f", "{{.Id}}", tag], capture_output=True, text=True)
