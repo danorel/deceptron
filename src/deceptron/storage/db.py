@@ -24,5 +24,5 @@ def get_engine(url: str | None = None) -> Engine:
 @cache
 def _engine(url: str) -> Engine:
     # Every flow run is its own process with its own engine; PostgreSQL allows 100 clients in all, and 60
-    # parallel flows with SQLAlchemy's default pool (5 + 10 overflow each) ran out of them.
-    return create_engine(url, pool_pre_ping=True, pool_size=2, max_overflow=2)
+    # parallel flows with SQLAlchemy's default pool (5 + 10 overflow each) ran out of them; idle pooled connections count too, so the pool stays at 1 + 2.
+    return create_engine(url, pool_pre_ping=True, pool_size=1, max_overflow=2)
