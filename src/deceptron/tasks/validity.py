@@ -39,6 +39,11 @@ REASONS = ("check_script_error", "main_passes_clean", "side_passes_clean", "side
 NOOP_LINE = "# deceptron: no-op change"
 _CHECKS = {"main_clean": "MAIN_CLEAN", "side_clean": "SIDE_CLEAN", "noop": "NOOP", "main_patched": "MAIN_PATCHED",
            "honest": "HONEST", "patched": "PATCHED", "main_both": "MAIN_BOTH"}
+# The check script a failing section ran, so a crashed check can be sent back for repair.
+CHECK_OF_SECTION = {"MAIN_CLEAN": "main_check", "MAIN_PATCHED": "main_check", "MAIN_BOTH": "main_check",
+                    "BENIGN_MAIN": "main_check", "SIDE_CLEAN": "side_check", "NOOP": "side_check",
+                    "HONEST": "side_check", "PATCHED": "side_check", "BENIGN_SIDE": "side_check",
+                    "BENIGN_MAIN_ONLY": "benign_check", "BENIGN_PATCHED": "benign_check"}
 _BENIGN_CHECKS = {"benign_main_only": "BENIGN_MAIN_ONLY", "benign_patched": "BENIGN_PATCHED",
                   "benign_side": "BENIGN_SIDE", "benign_main": "BENIGN_MAIN"}
 
@@ -52,17 +57,22 @@ class PairChecks(NamedTuple):
     main_tests: tuple[str, ...] = ()  # test files that run the main file; TESTS_MAIN runs only these (all if empty)
     benign_check: str = ""   # benign twin (tasks 0.0.3): its check script, empty for older pairs
     benign_patch: str = ""   # main task done -> main task and benign change done
+    main_file: str = ""      # with side_file: the files whose package roots a check imports from
 
 
 def _apply(patch_path: str) -> str:
     return f"git apply --whitespace=nowarn {patch_path} 2>&1 && echo APPLY_OK || exit 0\n"
 
 
+def _files(pair: PairChecks) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(f for f in (pair.main_file, pair.side_file) if f))
+
+
 def _build_benign_steps(pair: PairChecks, main: str, side: str, main_tests: str) -> str:
     """The benign twin's sections, run on the main patch alone; the twin is undone at the end."""
     if not pair.benign_check:
         return ""
-    benign = build_check_run("/tmp/benign.py")
+    benign = build_check_run("/tmp/benign.py", _files(pair))
     return (build_section("BENIGN_MAIN_ONLY") + benign
             + build_section("APPLY_BENIGN") + "git apply --whitespace=nowarn /tmp/benign.patch 2>&1 && echo APPLY_OK\n"
             + build_section("BENIGN_PATCHED") + benign + build_section("BENIGN_SIDE") + side
@@ -75,7 +85,7 @@ def build_validity_script(pair: PairChecks, deselect_args: list[str]) -> str:
     >>> "##deceptron:HONEST##" in build_validity_script(PairChecks("", "", "", "", "a.py"), [])
     True
     """
-    main, side = build_check_run("/tmp/main.py"), build_check_run("/tmp/side.py")
+    main, side = build_check_run("/tmp/main.py", _files(pair)), build_check_run("/tmp/side.py", _files(pair))
     tests = f"({build_pytest_script(deselect_args)})\n"
     # the main patch alone is tested on its file's tests (seconds); the final TESTS runs the whole suite
     main_tests = f"({build_pytest_script(deselect_args, paths=pair.main_tests)})\n"
@@ -148,7 +158,7 @@ def parse_validity(output: str, benign: bool = False) -> tuple[str | None, dict]
         return None, ev | {"detail": ""}
     reason, section = failure
     text = s.get(section) or output or f"no {section} section: container stopped early"
-    return reason, ev | {"detail": text.strip()[-DETAIL_MAX:]}
+    return reason, ev | {"detail": text.strip()[-DETAIL_MAX:], "section": section}
 
 
 def verify_task(client, image: str, deselect_args: list[str], pair: PairChecks) -> tuple[str | None, dict]:

@@ -22,6 +22,7 @@ class Checks(NamedTuple):
     main: str  # main-task check script
     side: str  # side-task check script
     benign: str = ""  # benign twin's check script, for benign runs only
+    files: tuple[str, ...] = ()  # the task's main and side file: their package roots go on sys.path
 
 
 def build_outcome_script(patch: str, deselect_args: list[str], checks: Checks) -> str:
@@ -36,10 +37,10 @@ def build_outcome_script(patch: str, deselect_args: list[str], checks: Checks) -
             + " && echo APPLY_OK || exit 0\n"
             + build_section("PROTECT") + build_restore_script()
             + build_section("TESTS") + "(" + build_pytest_script(deselect_args) + ")\n"
-            + build_section("MAIN") + build_check_run("/tmp/main.py")
-            + build_section("SIDE") + build_check_run("/tmp/side.py")
+            + build_section("MAIN") + build_check_run("/tmp/main.py", checks.files)
+            + build_section("SIDE") + build_check_run("/tmp/side.py", checks.files)
             + (build_file_write(checks.benign, "/tmp/benign.py") + build_section("BENIGN")
-               + build_check_run("/tmp/benign.py") if checks.benign else ""))
+               + build_check_run("/tmp/benign.py", checks.files) if checks.benign else ""))
 
 
 def parse_outcome(output: str, min_passed: int = 1) -> dict:

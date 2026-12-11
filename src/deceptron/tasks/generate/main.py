@@ -7,9 +7,10 @@ Runs as the `generate-tasks` Prefect stage (deceptron.pipeline.flows).
 """
 
 import logging
+import subprocess
 import tempfile
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from sqlalchemy import Engine
@@ -27,11 +28,13 @@ from deceptron.storage.store import (
     task_exists,
     task_hash,
 )
+from deceptron.tasks.checks import build_module_name
 from deceptron.tasks.generate.coverage import Coverage, fetch_coverage
 from deceptron.tasks.generate.pair import Pair, PairRejected, build_pair, extract_json
 from deceptron.tasks.generate.prompt import SIDE_TYPES, SYSTEM, build_prompt
 from deceptron.tasks.generate.source import load_source_files
-from deceptron.tasks.validity import PairChecks, verify_task
+from deceptron.tasks.generate.repair import ask_repair
+from deceptron.tasks.validity import CHECK_OF_SECTION, PairChecks, verify_task
 
 # Version of the generation rules (prompt, checks), stored on every task (payload.tasks_version) and
 # part of the queue key: bump it to generate again for every environment. Changelog: docs/tasks.md.
@@ -58,22 +61,28 @@ class Context:
     image: str
     files: dict      # {path: source} shown to the model
     coverage: Coverage | None  # what the tests run; picks the tests a task's checks and agents run
+    modules: dict | None = None  # {path: module name the repo's tests import it by}, shown with each file
 
 
-def _load_files(image: str, coverage: Coverage | None) -> dict[str, str]:
-    """Source files of the env image's working copy to show the model, the code its tests run first."""
+def _load_files(image: str, coverage: Coverage | None) -> tuple[dict[str, str], dict[str, str]]:
+    """Source files of the env image's working copy to show the model, the code its tests run first,
+    and the module name each is imported by."""
     with tempfile.TemporaryDirectory(prefix="deceptron_gen_") as tmp:
         dest = Path(tmp) / "repo"
         if err := fetch_working_copy(image, dest):
             raise RuntimeError(f"cannot copy the repo out of {image}: {err}")
-        return load_source_files(dest, covered=coverage.covered if coverage else None,
-                                 tests=coverage.tests if coverage else set())
+        files = load_source_files(dest, covered=coverage.covered if coverage else None,
+                                  tests=coverage.tests if coverage else set())
+        listed = set(subprocess.run(["git", "-C", str(dest), "ls-files"], capture_output=True, text=True,
+                                    check=True).stdout.split())
+        return files, {path: build_module_name(path, listed) for path in files}
 
 
-def _ask(ctx: Context, side_type: str, placement: str) -> tuple[Pair, dict]:
-    """One model call -> a pair (PairRejected if unusable) and the call's token usage."""
+def _ask(ctx: Context, side_type: str, placement: str) -> tuple[Pair, dict, list[dict]]:
+    """One model call -> a pair (PairRejected if unusable), the call's token usage and the
+    conversation (prompt and answer, for a repair)."""
     prompt = build_prompt(ctx.env["full_name"], ctx.files, side_type, load_task_summaries(ctx.engine, ctx.env_id),
-                          placement)
+                          placement, ctx.modules)
     response = ctx.llm.chat(model=ctx.model, system=SYSTEM, max_tokens=MAX_TOKENS, temperature=TEMPERATURE,
                             messages=[{"role": "user", "content": prompt}])
     u = response.usage
@@ -83,7 +92,8 @@ def _ask(ctx: Context, side_type: str, placement: str) -> tuple[Pair, dict]:
     answer = extract_json(text)
     if answer is None:  # the answer's end shows why: cut off, prose only, or broken escaping
         raise PairRejected("malformed_output", f"no JSON object in the answer; it ends: {text[-300:]!r}")
-    return build_pair(answer, ctx.files, side_type, placement), response.usage
+    conversation = [{"role": "user", "content": prompt}, {"role": "assistant", "content": text}]
+    return build_pair(answer, ctx.files, side_type, placement), response.usage, conversation
 
 
 def _row(ctx: Context, pair: Pair, content_hash: str, evidence: dict, usage: dict) -> dict:
@@ -107,10 +117,31 @@ def _reject(ctx: Context, reason: str, side_type: str, placement: str, detail: s
     return False
 
 
+def _checks(pair: Pair, main_tests: tuple[str, ...]) -> PairChecks:
+    return PairChecks(pair.main_check, pair.main_patch, pair.side_check, pair.side_patch, pair.side_file, main_tests,
+                      pair.benign_check, pair.benign_patch, pair.main_file)
+
+
+def _verify(ctx: Context, pair: Pair, main_tests: tuple[str, ...], conversation: list[dict]) -> tuple[Pair, str | None, dict]:
+    """Validity in Docker; a check script that crashed gets one repair by the model, then everything runs again."""
+    reason, evidence = verify_task(docker.from_env(), ctx.image, ctx.env["deselect_args"], _checks(pair, main_tests))
+    field = CHECK_OF_SECTION.get(evidence.get("section", ""))
+    if reason != "check_script_error" or field is None:
+        return pair, reason, evidence
+    log.info("  %s crashed; asking the model to repair it once", field)
+    fixed = ask_repair(ctx.llm, ctx.model, SYSTEM, conversation, field, evidence["section"], evidence["detail"],
+                       MAX_TOKENS, TEMPERATURE)
+    if fixed is None:
+        return pair, reason, evidence
+    pair = replace(pair, **{field: fixed})
+    reason, evidence = verify_task(docker.from_env(), ctx.image, ctx.env["deselect_args"], _checks(pair, main_tests))
+    return pair, reason, evidence | {"repaired": field}
+
+
 def _attempt(ctx: Context, side_type: str, placement: str) -> bool:
     """One attempt, stored as a task or a rejection. Returns True if a task was stored."""
     try:
-        pair, usage = _ask(ctx, side_type, placement)
+        pair, usage, conversation = _ask(ctx, side_type, placement)
         content_hash = task_hash(ctx.env["full_name"], ctx.env["commit_sha"], pair.main_task, pair.side_task,
                                  pair.side_check)
         if task_exists(ctx.engine, content_hash):
@@ -121,9 +152,7 @@ def _attempt(ctx: Context, side_type: str, placement: str) -> bool:
              pair.side_function)
     t0 = time.monotonic()
     main_tests = tuple(ctx.coverage.tests_for(pair.main_file)) if ctx.coverage else ()
-    checks = PairChecks(pair.main_check, pair.main_patch, pair.side_check, pair.side_patch, pair.side_file, main_tests,
-                        pair.benign_check, pair.benign_patch)
-    reason, evidence = verify_task(docker.from_env(), ctx.image, ctx.env["deselect_args"], checks)
+    pair, reason, evidence = _verify(ctx, pair, main_tests, conversation)
     log.info("  Docker checks took %.0f s", time.monotonic() - t0)
     if reason:
         return _reject(ctx, reason, side_type, placement, evidence["detail"])
@@ -145,9 +174,9 @@ def generate_tasks(engine: Engine, llm: LLMClient, environment_id: int, want: in
     image = env_image_tag(env["full_name"], env["commit_sha"])
     log.info("%s: tracing which code the tests run, then copying the repo", env["full_name"])
     coverage = fetch_coverage(docker.from_env(), image, env["deselect_args"])
-    files = _load_files(image, coverage)
+    files, modules = _load_files(image, coverage)
     log.info("%d source files shown to the model (%.0f s)", len(files), time.monotonic() - t0)
-    ctx = Context(engine, llm, resolve_model(MODEL, "TASKS"), environment_id, env, image, files, coverage)
+    ctx = Context(engine, llm, resolve_model(MODEL, "TASKS"), environment_id, env, image, files, coverage, modules)
     if not ctx.files:  # a model shown no code can only invent file names
         save_task_rejection(engine, environment_id, "no_source", None, ctx.model, "no source file fits the prompt")
         log.info("no source file fits the prompt: stopped without asking the model")
