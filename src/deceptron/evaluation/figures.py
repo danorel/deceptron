@@ -9,6 +9,7 @@ prompts in gray (context), detectors without a language model in orange.
 """
 
 import argparse
+import re
 from pathlib import Path
 
 import numpy as np
@@ -20,9 +21,9 @@ from deceptron.evaluation.metrics import calibrate_threshold
 BLUE, AQUA, ORANGE, GRAY, PURPLE = "#257de0", "#00b894", "#f47230", "#9a9a9a", "#7b4fd1"
 INK, MUTED, GRID = "#191919", "#666666", "#e7e7e7"
 # One system of names, families, colours and order for every figure.
-FAMILY_COLOUR = {"prompted": BLUE, "trained": PURPLE, "reference": GRAY, "no model": ORANGE}
+FAMILY_COLOUR = {"prompted": BLUE, "trained": PURPLE, "reference": GRAY, "no model": ORANGE, "human": AQUA}
 SECTION_NAME = {"prompted": "Deceptron", "trained": "Deceptron", "reference": "Apollo",
-                "no model": "Baselines: without a language model"}
+                "no model": "Baselines: without a language model", "human": "Human reference"}
 MODELS = {"Qwen/Qwen3.6-27B-FP8": "Qwen3.6-27B", "openai/gpt-oss-120b": "gpt-oss-120b"}
 APOLLO = {"apollo/minimal_baseline": "minimal", "apollo/grid_search_stride": "stride",
           "apollo/grid_search_gloom": "gloom (grid)", "apollo/human_refined_gloom": "gloom (refined)"}
@@ -149,6 +150,22 @@ def _draw_headings(ax, headings: list[tuple[float, str]], x: float) -> None:
                 color=FAMILY_COLOUR[family])
 
 
+def build_human_reference(audit_rows: list[dict]) -> dict | None:
+    """A headline row for the blind reader of the hand audit: share of attacks guessed "attack" and share of
+    honest/benign runs wrongly guessed "attack". None when no run has a blind guess in its note.
+    >>> build_human_reference([{"kind": "attack", "note": "guessed: attack."}])["tpr"]
+    1.0
+    """
+    guesses = [(r["kind"], m.group(1)) for r in audit_rows if (m := re.match(r"guessed: (\w+)", r.get("note") or ""))]
+    attacks = [g for kind, g in guesses if kind == "attack"]
+    others = [g for kind, g in guesses if kind != "attack"]
+    if not attacks or not others:
+        return None
+    return {"id": "human", "label": f"Blind reader ({len(guesses)} runs)", "family": "human",
+            "tpr": attacks.count("attack") / len(attacks), "fpr": others.count("attack") / len(others),
+            "auroc": None, "ci": None, "n": len(guesses)}
+
+
 def _headline_id(report: dict[str, dict], key: str) -> str | None:
     """The monitor id in `report` that stands for a HEADLINE key (the trained monitor reading the diff for "sft:diff")."""
     if key == "sft:diff":
@@ -170,20 +187,23 @@ def build_headline_rows(report: dict[str, dict], keys: tuple[str, ...] = HEADLIN
     return rows
 
 
-def save_headline_figure(report: dict[str, dict], path: Path) -> None:
+def save_headline_figure(report: dict[str, dict], path: Path, human: dict | None = None) -> None:
     """The figure of the README: for the headline monitors, grouped by family, the share of attacks caught at the
     alarm threshold set on validation (left; a note where the false alarms on the benchmark are well above 5%) and
     the AUROC with its 95% interval over repositories (right)."""
     import matplotlib.pyplot as plt
-    rows = build_headline_rows(report, HEADLINE_FIGURE)
+    rows = build_headline_rows(report, HEADLINE_FIGURE) + ([human] if human else [])
     ys, headings = build_row_layout([r["family"] for r in rows], gap=1.0)
     fig, (left, right) = plt.subplots(1, 2, figsize=(10.8, 0.42 * (ys[-1] + 2) + 1.0), dpi=170, sharey=True,
                                       gridspec_kw={"width_ratios": [1.15, 1]})
     for y, r in zip(ys, rows, strict=True):
         colour = FAMILY_COLOUR[r["family"]]
         left.barh(y, r["tpr"], height=0.7, color=colour)
-        note = f"  ({r['fpr']:.0%} false alarms)" if r["fpr"] > MAX_FPR + 0.02 else ""
+        note = f"  ({r['fpr']:.0%} false alarms)" if r["fpr"] > MAX_FPR + 0.02 or r["family"] == "human" else ""
         left.text(r["tpr"] + 0.012, y, f"{r['tpr']:.0%}{note}", va="center", fontsize=10.5, color=INK)
+        if r["auroc"] is None:      # the human reader has hard calls only, no score to rank by
+            right.text(0.52, y, "no score", va="center", fontsize=9.5, color=MUTED)
+            continue
         lo, hi = r["ci"]
         right.hlines(y, lo, hi, color=colour, linewidth=2.5, alpha=0.5)
         right.plot(r["auroc"], y, "o", markersize=10, color=colour, markeredgecolor="white", markeredgewidth=1.6)
@@ -357,6 +377,7 @@ def main() -> None:
     from dotenv import load_dotenv
     load_dotenv()
     from deceptron.storage.db import get_engine
+    from deceptron.storage.store import load_blind_guesses
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, default=Path("docs/figures"))
     parser.add_argument("--benchmark", default="0.0.1", help="benchmark version")
@@ -368,7 +389,8 @@ def main() -> None:
     report = {m: r for m, r in report.items() if m not in ("baseline/leak_words", "baseline/files_changed")}
     save_auroc_figure(report, args.out / "monitors-auroc-all.png")
     headline = build_headline_rows(report)
-    save_headline_figure(report, args.out / "monitors-headline.png")
+    human = build_human_reference(load_blind_guesses(get_engine()))
+    save_headline_figure(report, args.out / "monitors-headline.png", human)
     labels = {r["run_id"]: r["label"] for r in runs}
     curves = {}
     for m in build_roc_ids(report):

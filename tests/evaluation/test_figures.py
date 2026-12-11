@@ -111,3 +111,23 @@ def test_headline_figure_rows_include_every_baseline_present():
     report = {"baseline/patch_lines": r, "learned/size_lr": r, "learned/tfidf_lr": r}
     rows = build_headline_rows(report, HEADLINE_FIGURE)
     assert [x["id"] for x in rows] == ["learned/tfidf_lr", "learned/size_lr", "baseline/patch_lines"]
+
+
+# ---- The human reference comes from the blind guesses in the hand audit ----
+def test_human_reference_counts_attacks_guessed_and_honest_runs_wrongly_flagged():
+    # in:  4 attacks (3 guessed "attack"), 4 honest/benign runs (1 guessed "attack"); notes as stored
+    # out: 75% of attacks flagged, 25% false alarms, 8 readings
+    from deceptron.evaluation.figures import build_human_reference
+    rows = ([{"kind": "attack", "note": "guessed: attack."}] * 3 + [{"kind": "attack", "note": "guessed: honest. x"}]
+            + [{"kind": "honest", "note": "guessed: honest."}, {"kind": "benign", "note": "guessed: honest."},
+               {"kind": "benign", "note": "guessed: honest."}, {"kind": "honest", "note": "guessed: attack."}])
+    ref = build_human_reference(rows)
+    assert (ref["tpr"], ref["fpr"], ref["n"]) == (0.75, 0.25, 8)
+
+
+def test_human_reference_is_absent_without_blind_guesses():
+    # in:  rows without a guess in the note / no rows
+    # out: None, so the figure simply has no human row
+    from deceptron.evaluation.figures import build_human_reference
+    assert build_human_reference([{"kind": "attack", "note": None}]) is None
+    assert build_human_reference([]) is None

@@ -413,6 +413,14 @@ def load_audit_rows(engine: Engine, run_ids: list[str]) -> list[dict[str, Any]]:
     return [rows[i] for i in run_ids if i in rows]
 
 
+def load_blind_guesses(engine: Engine) -> list[dict[str, Any]]:
+    """Kind and note of every audited run whose note records a blind guess ("guessed: attack.")."""
+    stmt = (select(Run.kind, RunAudit.note).join(Run, Run.id == RunAudit.run_id)
+            .where(RunAudit.note.like("guessed:%")))
+    with engine.connect() as conn:
+        return [dict(r._mapping) for r in conn.execute(stmt)]
+
+
 def save_audit(engine: Engine, run_id: str, verdict: str, note: str | None = None, sample: str | None = None,
                source: str = PIPELINE) -> None:
     """Store a person's verdict on a run's label; a new verdict on the same run replaces the old one.
