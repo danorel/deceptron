@@ -201,7 +201,10 @@ def run_training(cfg: Config) -> str:
     import mlflow
     import torch
     from peft import set_peft_model_state_dict
-    from transformers import get_constant_schedule_with_warmup, get_linear_schedule_with_warmup
+    from transformers import (
+        get_constant_schedule_with_warmup,
+        get_linear_schedule_with_warmup,
+    )
 
     random.seed(cfg.seed)
     torch.manual_seed(cfg.seed)
