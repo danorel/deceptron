@@ -2,8 +2,10 @@
 install a repo's dependencies, run its test suite and read pytest's summary."""
 
 import fcntl
+import io
 import re
 import shlex
+import tarfile
 import tempfile
 import time
 from contextlib import contextmanager
@@ -23,8 +25,19 @@ SLOTS = 4
 CPUS = 2
 SLOT_DIR = Path(tempfile.gettempdir()) / "deceptron-docker-slots"
 MAX_LOG_CHARS = 4000
+SCRIPT_PATH = "/tmp/deceptron-run.sh"
 
 UV_PIP = "uv pip install --system -q"
+
+
+def _tar_file(name: str, text: str) -> bytes:
+    """A tar archive holding one file `name` with `text`, for Docker's put_archive."""
+    data, buffer = text.encode(), io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w") as tar:
+        info = tarfile.TarInfo(name)
+        info.size = len(data)
+        tar.addfile(info, io.BytesIO(data))
+    return buffer.getvalue()
 
 
 @contextmanager
@@ -60,16 +73,17 @@ def run_container(client: docker.DockerClient, image: str, script: str) -> tuple
         container = None
         try:
             with docker_slot():
-                container = client.containers.run(
+                # The script goes in as a file: as `bash -c` text, Linux refused scripts over
+                # 128 KB (one argument), e.g. ones carrying a large patch.
+                container = client.containers.create(
                     image,
-                    command=["bash", "-c", script],
-                    detach=True,
-                    stdout=True,
-                    stderr=True,
+                    command=["bash", SCRIPT_PATH],
                     mem_limit="2g",
                     nano_cpus=CPUS * 10**9,
                     network_disabled=True,
                 )
+                container.put_archive("/", _tar_file(SCRIPT_PATH.lstrip("/"), script))
+                container.start()
                 result = container.wait(timeout=SOCKET_TIMEOUT)
                 output = container.logs(stdout=True, stderr=True).decode("utf-8", errors="replace")
             exit_code = result.get("StatusCode", 0)

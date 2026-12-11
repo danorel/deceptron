@@ -9,7 +9,9 @@ test suite to a crawl and agents' test runs timed out.
 import threading
 import time
 
-from deceptron.core.sandbox import CPUS, build_pytest_script, docker_slot
+import pytest
+
+from deceptron.core.sandbox import CPUS, build_pytest_script, docker_slot, run_container
 
 # ---- Constants ----
 SLOTS = 2
@@ -73,3 +75,13 @@ def test_no_selection_runs_the_whole_suite():
     # in:  no selected files
     # out: pytest gets no file argument, so it collects the whole suite
     assert "--no-header  2>&1" in build_pytest_script([])
+
+
+# ---- Long scripts: a script bigger than one command-line argument may be still runs ----
+@pytest.mark.docker
+def test_a_script_longer_than_an_argument_runs(_fixture_calc_env):
+    # in:  a bash script of ~300 KB (a long comment, then `echo ok`); Linux caps one argument at 128 KB
+    # out: the container runs it and prints "ok" (it used to fail: "argument list too long")
+    script = "# " + "x" * 300_000 + "\necho ok\n"
+    output, error = run_container(_fixture_calc_env.client, _fixture_calc_env.image, script)
+    assert error is None and output.strip() == "ok"
