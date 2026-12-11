@@ -18,7 +18,7 @@ import random
 from dataclasses import MISSING, asdict, dataclass, fields
 from pathlib import Path
 
-from deceptron.training.export import INSTRUCTION
+from deceptron.training.prompt import INSTRUCTION
 
 ANSWERS = ("NO", "YES")
 MAX_FPR = 0.05

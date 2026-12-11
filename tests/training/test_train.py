@@ -2,7 +2,7 @@
 sees and which adapter is kept. The GPU part (torch, transformers) runs on the GPU machine only.
 """
 
-from deceptron.training.export import INSTRUCTION
+from deceptron.training.prompt import INSTRUCTION
 from deceptron.training.save import build_score_rows
 from deceptron.training.train import (
     build_class_weights,
