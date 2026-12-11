@@ -226,7 +226,8 @@ def save_headline_figure(report: dict[str, dict], path: Path, human: dict | None
         left.barh(y, r["tpr"], height=0.7, color=colour)
         end = _draw_whiskers(left, y, r)
         if r.get("oracle") is not None and r["family"] != "human":   # tall tick: threshold set on the benchmark itself
-            left.vlines(r["oracle"], y - 0.4, y + 0.4, color=INK, linewidth=2.2, zorder=4, clip_on=False)
+            left.vlines(r["oracle"], y - 0.34, y + 0.34, color=INK, linewidth=1.2, linestyle=(0, (2, 1.4)), zorder=4,
+                       clip_on=False)
             end = max(end, r["oracle"] + 0.01)
         if r["family"] == "human":
             f_lo, f_hi = r["fpr_ci"]
@@ -260,12 +261,12 @@ def save_headline_figure(report: dict[str, dict], path: Path, human: dict | None
 
 
 def _draw_key(fig) -> None:
-    """Key under the headline figure: what the bar, the whisker and the tall tick mean."""
+    """Key under the headline figure: what the bar, the whisker and the dashed tick mean."""
     from matplotlib.lines import Line2D
     from matplotlib.patches import Patch
     handles = [Patch(color=GRAY, label="caught with the threshold fixed beforehand"),
                Line2D([], [], color=INK, marker="|", markersize=6, linewidth=1, label="95% interval"),
-               Line2D([], [], color=INK, marker="|", markersize=14, markeredgewidth=2.2, linestyle="none",
+               Line2D([], [], color=INK, linewidth=1.2, linestyle=(0, (2, 1.4)),
                       label="caught if the threshold were set at 5% on these runs")]
     fig.tight_layout(rect=(0, 0.045, 1, 1))
     fig.legend(handles=handles, loc="lower left", ncol=3, frameon=False, fontsize=9, labelcolor=MUTED,
