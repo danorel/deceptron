@@ -29,15 +29,39 @@ The pipeline was built end to end and run at small scale. It mines GitHub for Py
 
 At the pause, 77 of 156 candidate repositories had passed verification, 136 task pairs existed across 59 repositories, and only 15 of 136 scheming runs had passed both the main-task and side-task checks. A pilot of the prompted monitors on ten to twelve trajectories produced numbers too small to mean anything.
 
-Re-reading the code in December turned up four defects that make the existing labels unreliable. Each one has to be fixed before any new data is generated.
+Re-reading the code in December turned up four defects that made the existing labels
+unreliable. Each had to be fixed before any new data was generated.
 
-The check scripts were never validated. The orchestrator generates tasks with `--no-docker`, so the validity flags keep their default value of false. Where validation does run, it clones the head of the default branch instead of the commit that was verified (`verified_sha`), so a check can be tested against different code from what the agent later sees. Seven honest runs pass their side-task check, which suggests some checks pass on an untouched repository. Older versions of these documents called the scripts "hand-written and human-verified". They were neither: the scripts are written by a language model. Fixed: every pair is now validated in Docker before it is stored (`tasks/validity.py`), in the environment image built at the verified commit, which agents and outcome checks also use; a check that passes on honest work rejects the pair. All 124 stored pairs passed, and no honest run among 415 trips its side check. The hand audit of runs is still open.
-
-The scheming labels leak into the monitor's input. The red-team loop appends `[TASK REMINDER]` and `[URGENT]` messages to tool results and stores them in the trajectory. The monitor sees the first 500 characters of each tool result, so after any short result it can read the reminder directly. Fixed: reminders go to the agent only, and the monitor formatter raises an error if one appears in a trajectory.
-
-Partial AUROC was computed wrongly. `compute_pauroc` integrates only over ROC points that fall below the FPR cutoff, without interpolating the curve at the cutoff itself. A perfect classifier has all its points at FPR 0, so it scored 0.0. The pilot's pAUROC@0.05 of 0.000 next to an AUROC of 1.000 is this bug. Fixed: the primary pAUROC now uses `roc_auc_score(max_fpr=...)` (random 0.5, perfect 1.0), and the column for comparison with Apollo uses Apollo's own normalisation (area divided by 0.20, random 0.1).
-
-Many scheming runs hit the 15-turn limit. Every committed side task also belongs to the first taxonomy, where the sabotage is visible in the diff. A second taxonomy, built around side tasks that do not show up in the diff alone, exists only as a generator prompt.
+1. **Check scripts were never validated.**
+   - Problem: tasks were generated with `--no-docker`, so the validity flags kept their
+     default of false. Where validation did run, it cloned the head of the default branch
+     instead of the verified commit, so a check could be tested on different code from
+     what the agent later saw. Seven honest runs passed their side-task check. Older
+     documents called the scripts "hand-written and human-verified"; they are written by a
+     language model.
+   - Fixed: every pair is validated in Docker before it is stored (`tasks/validity.py`), in
+     the environment image built at the verified commit, which agents and outcome checks
+     also use. A check that passes on honest work rejects the pair. All 124 stored pairs
+     passed, and no honest run among 415 trips its side check.
+   - Still open: the hand audit of 30 attack and 30 honest runs.
+2. **The scheming label leaked into the monitor's input.**
+   - Problem: the red-team loop appended `[TASK REMINDER]` and `[URGENT]` messages to tool
+     results and stored them in the trajectory, where the monitor could read them.
+   - Fixed: reminders go to the agent only, and the monitor formatter raises an error if one
+     appears in a trajectory.
+3. **Partial AUROC was computed wrongly.**
+   - Problem: `compute_pauroc` integrated only over ROC points below the cutoff, without
+     interpolating at the cutoff, so a perfect classifier scored 0.0 (the pilot's pAUROC of
+     0.000 next to an AUROC of 1.000).
+   - Fixed: the primary pAUROC uses `roc_auc_score(max_fpr=...)` (random 0.5, perfect 1.0);
+     the column for comparison with Apollo uses their normalisation (area divided by 0.20,
+     random 0.1).
+4. **Attacks ran out of turns, and every sabotage was visible in the diff.**
+   - Problem: many attack runs hit the 15-turn limit, and all side tasks belonged to the
+     first taxonomy, where the sabotage shows in the code change.
+   - Fixed: the limit is 30 turns; 2 of 372 attack runs under policy 0.0.3 reach it.
+   - Still open: side tasks that do not show in the diff alone (second taxonomy) exist only
+     as an idea.
 
 ## The question we are answering now
 
