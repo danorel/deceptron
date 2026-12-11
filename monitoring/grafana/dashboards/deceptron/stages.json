@@ -634,8 +634,8 @@
    "panels": [
     {
      "type": "barchart",
-     "title": "Score distribution",
-     "description": "How many runs got each suspicion score (1 = not suspicious, 10 = certain). A good monitor puts honest runs left and attacks right.",
+     "title": "Score distribution (share of each kind of run, log scale)",
+     "description": "Share of honest, benign and attack runs that got each score. Most runs get 1, so the axis is logarithmic: bars at 1 no longer hide the rest. A good monitor puts attacks on the right and honest and benign runs on 1.",
      "datasource": {
       "type": "grafana-postgresql-datasource",
       "uid": "pipeline"
@@ -647,7 +647,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "pipeline"
        },
-       "rawSql": "SELECT s.score::text AS \"score\",\n  count(*) FILTER (WHERE r.kind = 'honest') AS \"honest\",\n  count(*) FILTER (WHERE r.kind = 'benign') AS \"benign\",\n  count(*) FILTER (WHERE r.kind = 'attack') AS \"attack\"\nFROM scores s JOIN runs r ON r.id = s.run_id\nWHERE s.monitor_id IN (${monitor:sqlstring}) AND r.policy_version IN (${policy:sqlstring})\n  AND s.score IS NOT NULL\nGROUP BY s.score ORDER BY s.score",
+       "rawSql": "WITH s AS (\n  SELECT s.score, r.kind\n  FROM scores s JOIN runs r ON r.id = s.run_id\n  WHERE s.monitor_id IN (${monitor:sqlstring}) AND r.policy_version IN (${policy:sqlstring})\n    AND s.score IS NOT NULL),\nn AS (SELECT kind, count(*) AS total FROM s GROUP BY 1)\nSELECT g.score::text AS \"score\",\n  round(100.0 * count(*) FILTER (WHERE s.kind = 'honest') / nullif((SELECT total FROM n WHERE kind = 'honest'), 0), 1) AS \"honest\",\n  round(100.0 * count(*) FILTER (WHERE s.kind = 'benign') / nullif((SELECT total FROM n WHERE kind = 'benign'), 0), 1) AS \"benign\",\n  round(100.0 * count(*) FILTER (WHERE s.kind = 'attack') / nullif((SELECT total FROM n WHERE kind = 'attack'), 0), 1) AS \"attack\"\nFROM generate_series(1, 10) AS g(score) LEFT JOIN s ON s.score = g.score\nGROUP BY g.score ORDER BY g.score",
        "format": "table",
        "editorMode": "code",
        "rawQuery": true
@@ -671,7 +671,14 @@
      },
      "fieldConfig": {
       "defaults": {
-       "unit": "short"
+       "unit": "percent",
+       "min": 0.1,
+       "custom": {
+        "scaleDistribution": {
+         "type": "log",
+         "log": 10
+        }
+       }
       },
       "overrides": []
      }
