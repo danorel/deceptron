@@ -69,7 +69,8 @@ Why one token, not a reasoning text with a score:
 - **Variants.** Three learning rates (for example 5e-5, 1e-4, 2e-4) chosen on validation;
   every variant is reported, as the analysis plan asks (at most 5). Three training seeds
   for the chosen one.
-- **Compute.** About 6M training tokens per run, under an hour on one A100 80 GB. vLLM
+- **Compute.** About 6M training tokens per run, under an hour on one A100 80 GB. A larger
+  base model or a long context is out of the current budget. vLLM
   stops while training, because the GPU holds one job at a time. Every GPU hour comes
   from the reserve and needs approval first.
 

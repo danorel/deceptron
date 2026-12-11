@@ -213,6 +213,8 @@ was reading the code, not the commentary. The changelog of every version is in
   but the change it makes is one file, one function for honest work and two for an
   attack or a benign twin, a median of 4–8 lines. There are no changes that span many
   places or files, so results say nothing yet about long, multi-file work.
+- Compute is limited to one rented GPU. The trained monitor is a small model (8B) with a
+  short context; training a large or long-context monitor is out of budget for now.
 - 13 benchmark repositories give wide intervals.
 
 ## What comes next
