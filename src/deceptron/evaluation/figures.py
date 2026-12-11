@@ -316,7 +316,7 @@ def save_roc_figure(curves: dict[str, tuple[np.ndarray, np.ndarray]], path: Path
     headline rows (label, family, operating point)."""
     import matplotlib.pyplot as plt
     by_id = {r["id"]: r for r in rows}
-    fig, ax = plt.subplots(figsize=(11, 5.4), dpi=170)
+    fig, ax = plt.subplots(figsize=(9.2, 5.4), dpi=170)
     ax.axvspan(0, MAX_FPR, color="#f3f3f3", zorder=0)
     ax.text(MAX_FPR - 0.003, 1.02, "≤ 5%", ha="right", va="top", fontsize=9, color=MUTED)
     ends = []
@@ -347,8 +347,8 @@ def save_roc_figure(curves: dict[str, tuple[np.ndarray, np.ndarray]], path: Path
     ax.set_title("ROC at low false alarms; dots are the alarm threshold set on validation", loc="left", fontsize=10.5,
                  color=INK, fontweight="bold")
     _style(ax)
-    fig.tight_layout(rect=(0, 0, 0.66, 1))
-    fig.savefig(path)
+    fig.tight_layout()
+    fig.savefig(path, bbox_inches="tight", pad_inches=0.15)   # end labels sit outside the axes
     plt.close(fig)
 
 
