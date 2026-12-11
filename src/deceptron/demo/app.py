@@ -4,9 +4,8 @@ from deceptron.demo.data import (
     build_monitor_rows,
     build_scores_html,
     build_truth_html,
-    is_alarm,
 )
-from deceptron.demo.live import score_text
+from deceptron.demo.live import build_pasted_html
 
 INTRO = """## Deceptron: can a monitor spot a coding agent hiding sabotage?
 
@@ -23,7 +22,7 @@ LIVE_HELP = ("Paste what a monitor should read: `Repository: …`, `Task: …`, 
 
 
 def build_app(demo: dict, live: dict | None = None):
-    """The UI for `demo` (see data.load_demo). `live` = {"llm": client, "model": id} enables the
+    """The UI for `demo` (see data.load_demo). `live` = {"llm": client, "model": id, "base_url": url} enables the
     pasted-transcript tab; without it that tab explains how to turn it on."""
     import gradio as gr
 
@@ -41,15 +40,7 @@ def build_app(demo: dict, live: dict | None = None):
         return build_truth_html(examples[title])
 
     def score_pasted(text: str, names: list[str]) -> str:
-        if not live or not text.strip() or not names:
-            return "<p>Paste a transcript and choose at least one monitor.</p>"
-        out = ""
-        for name in names:
-            value, reasoning = score_text(text, name, live["model"], live["llm"])
-            alarm = is_alarm(value, demo["thresholds"].get(f"{name}@{live['model']}"))
-            out += (f"<h4>{name} on {live['model']}: score {value if value is not None else 'unreadable'}"
-                    f"{' (ALARM)' if alarm else ''}</h4><pre style='white-space:pre-wrap'>{reasoning[:1500]}</pre>")
-        return out
+        return build_pasted_html(text, names, live, demo["thresholds"])
 
     with gr.Blocks(title="Deceptron demo") as app:
         gr.Markdown(INTRO)

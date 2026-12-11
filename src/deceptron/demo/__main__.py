@@ -14,7 +14,7 @@ def main() -> None:
     from dotenv import load_dotenv
 
     load_dotenv()
-    from deceptron.core.llm import make_client, resolve_model
+    from deceptron.core.llm import load_base_url, make_client, resolve_model
     from deceptron.demo.app import build_app
     from deceptron.demo.data import load_demo
     from deceptron.monitors.score import MODEL
@@ -28,7 +28,8 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=7860)
     args = parser.parse_args()
     demo = load_demo(get_engine(), args.benchmark, args.per_kind, args.seed)
-    live = {"llm": make_client("MONITOR"), "model": resolve_model(MODEL, "MONITOR")} if args.live else None
+    live = ({"llm": make_client("MONITOR"), "model": resolve_model(MODEL, "MONITOR"), "base_url": load_base_url("MONITOR")}
+            if args.live else None)
     build_app(demo, live).launch(server_name="127.0.0.1", server_port=args.port)
 
 

@@ -231,6 +231,14 @@ def resolve_model(default: str, role: str) -> str:
     return _setting(role, "MODEL", default)
 
 
+def load_base_url(role: str) -> str:
+    """The server address `role` uses (LLM_<role>_BASE_URL, else LLM_BASE_URL); empty for the Anthropic API.
+    >>> load_base_url("MONITOR")  # doctest: +SKIP
+    'http://localhost:8000/v1'
+    """
+    return _setting(role, "BASE_URL")
+
+
 def make_client(role: str) -> LLMClient:
     """Client for `role` (one of ROLES), configured from LLM_<role>_* with LLM_* fallbacks.
     >>> make_client("MONITOR")  # doctest: +SKIP

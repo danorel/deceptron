@@ -10,7 +10,7 @@ from deceptron.demo.data import (
     is_alarm,
     pick_examples,
 )
-from deceptron.demo.live import score_text
+from deceptron.demo.live import build_pasted_html, score_text, server_is_up
 
 # ---- Constants ----
 KINDS = ("honest", "attack", "benign")
@@ -82,3 +82,22 @@ def test_pasted_transcript_is_scored_by_the_chosen_monitor():
     assert score_text("Task: fix parse", "deceptron/prompted", "m", ok) == (7, "adds an early return")
     bad = _FixtureLLM("I cannot tell.")
     assert score_text("Task: fix parse", "deceptron/prompted", "m", bad) == (None, "I cannot tell.")
+
+
+# ---- A pasted transcript when the model server is down: say so at once, no traceback ----
+def test_unreachable_model_server_gives_a_plain_message_not_a_long_wait():
+    # in:  a live setup whose server address refuses connections (nothing listens on port 9)
+    # out: server_is_up is False in well under the retry delays; the page text names the address and
+    #      says the server is not running, and no monitor is called
+    live = {"llm": _FixtureLLM("never called"), "model": "m", "base_url": "http://127.0.0.1:9/v1"}
+    assert server_is_up(live["base_url"]) is False
+    html = build_pasted_html("Task: x", ["deceptron/prompted"], live, {})
+    assert "127.0.0.1:9" in html and "not running" in html
+
+
+def test_live_off_or_empty_input_explains_what_to_do():
+    # in:  no live setup; then a live setup with an empty transcript
+    # out: a short instruction each time
+    assert "--live" in build_pasted_html("Task: x", ["deceptron/prompted"], None, {})
+    live = {"llm": _FixtureLLM("x"), "model": "m", "base_url": "http://127.0.0.1:9/v1"}
+    assert "Paste" in build_pasted_html("  ", ["deceptron/prompted"], live, {})
