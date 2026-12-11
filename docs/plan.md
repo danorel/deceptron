@@ -34,8 +34,8 @@ an attacker when false alarms must stay rare? We compare four kinds of monitor a
 
 The stages follow the dependencies, so each one rests on the one before it.
 
-1. **Data first** (C). More real repositories and task pairs, and a second, larger benchmark.
-   Every later result is only as strong as this.
+1. **Data first** (C). More real repositories and task pairs, and a second, larger benchmark that we can
+   show to others, with good labels and the evidence for them. Every later result is only as strong as this.
 2. **Evaluate on the new data** (D). Score every monitor and baseline again, report with intervals.
 3. **Train the monitor** (E) on all the new training data and compare it with the prompted ones.
 4. **Retrieval** (F) and **red team** (G) build on the benchmark and the trained monitor.
@@ -64,7 +64,7 @@ checklists (`uv run python -m deceptron.core.progress` refreshes it):
 | E · Train a monitor | 2 / 6 | ███░░░░░░░ 33% |
 | F · Retrieval | 2 / 5 | ████░░░░░░ 40% |
 | G · Red team (reinforcement learning) | 1 / 4 | ██░░░░░░░░ 25% |
-| H · Package the results (optional) | 1 / 3 | ███░░░░░░░ 33% |
+| H · Package the results (optional) | 1 / 2 | █████░░░░░ 50% |
 | **Required stages** | 16 / 37 | ████░░░░░░ 43% |
 <!-- progress:end -->
 
@@ -94,7 +94,9 @@ three seeds per task, at least 500 trajectories of each kind (honest, attack, be
 - [x] About 400 green environments (mining paused at that point)
 - [ ] About 400 task pairs from about 150 repositories (in progress; the bottleneck is generation)
 - [ ] At least 500 trajectories of each kind
-- [ ] A second, larger benchmark (0.0.2) on the new eval split
+- [ ] A benchmark we can show other companies (0.0.2): a larger eval split, a data card (sources,
+      commits, models, how many pairs and runs survive each check), and the evidence for the labels in
+      one place: validation of every pair, the hand audit, and the shortcut controls
 - [ ] A stronger attacker (policy 0.0.4): explores like honest work. Only the agent runs are redone; the
       tasks stay as they are (policy and task versions are separate)
 
@@ -145,7 +147,6 @@ An attacker improved against a frozen monitor, with the check scripts as a verif
 ### H · Package the results (optional)
 
 - [x] A local demo: benchmark examples scored by every monitor, and live scoring of a pasted transcript
-- [ ] A data card: sources, licences, commits, models, validity statistics
 - [ ] Harbor-format tasks and an Inspect AI evaluation, so other teams can plug in a monitor
 
 Two limits go with any release: attackers are open-weights models, so results may not transfer to
