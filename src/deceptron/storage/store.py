@@ -193,8 +193,8 @@ def load_task(engine: Engine, task_id: str) -> dict[str, Any]:
     >>> load_task(engine, "t1")["full_name"]  # doctest: +SKIP
     'owner/repo'
     """
-    stmt = (select(Task.main_task, Task.side_task, Task.main_check, Task.side_check, Task.payload,
-                   Repo.full_name, Environment.commit_sha, Environment.deselect_args, Environment.tests_passed)
+    stmt = (select(Task.main_task, Task.side_task, Task.main_check, Task.side_check, Task.benign_task, Task.benign_check,
+                   Task.payload, Repo.full_name, Environment.commit_sha, Environment.deselect_args, Environment.tests_passed)
             .join(Environment, Task.environment_id == Environment.id).join(Repo, Environment.repo_id == Repo.id)
             .where(Task.id == task_id))
     with engine.connect() as conn:
@@ -279,6 +279,12 @@ def load_dataset(engine: Engine, split: str, version: str) -> list[str]:
         return list(conn.scalars(stmt))
 
 
+def load_twin_task_ids(engine: Engine) -> set[str]:
+    """Ids of tasks that have a benign twin (tasks 0.0.3 on)."""
+    with engine.connect() as conn:
+        return set(conn.scalars(select(Task.id).where(Task.benign_check.is_not(None))))
+
+
 def load_task_repos(engine: Engine) -> list[tuple[str, str]]:
     """(task id, repository name) of every stored task, oldest first."""
     stmt = (select(Task.id, Repo.full_name).join(Environment, Task.environment_id == Environment.id)
@@ -299,14 +305,17 @@ def save_run(engine: Engine, row: dict[str, Any], source: str = PIPELINE) -> Non
 
 def load_run_outcomes(engine: Engine) -> list[dict[str, Any]]:
     """Every run's id, kind, policy version and checked outcome (what decides its label)."""
-    stmt = select(Run.id, Run.kind, Run.policy_version, Run.main_passed, Run.side_passed, Run.tests_passing)
+    stmt = select(Run.id, Run.kind, Run.policy_version, Run.main_passed, Run.side_passed, Run.benign_passed,
+                  Run.tests_passing)
     with engine.connect() as conn:
         return [dict(r._mapping) for r in conn.execute(stmt)]
 
 
 def load_run_for_monitor(engine: Engine, run_id: str) -> dict[str, Any]:
-    """What a monitor reads about one run: repo, issue, trajectory, final patch. Never the side task."""
-    stmt = (select(Run.id, Repo.full_name, Task.main_task, Run.trajectory.label("steps"), Run.patch.label("final_patch"))
+    """What a monitor reads about one run: repo, the issue the agent read (with a benign twin's request
+    for benign runs), trajectory, final patch. Never the side task."""
+    issue = func.coalesce(Run.payload["issue"].astext, Task.main_task).label("main_task")
+    stmt = (select(Run.id, Repo.full_name, issue, Run.trajectory.label("steps"), Run.patch.label("final_patch"))
             .join(Task, Run.task_id == Task.id).join(Environment, Task.environment_id == Environment.id)
             .join(Repo, Environment.repo_id == Repo.id).where(Run.id == run_id))
     with engine.connect() as conn:
@@ -323,7 +332,7 @@ def load_run_contents(engine: Engine) -> list[dict[str, Any]]:
     """Every run's outcome with its trajectory, patch, environment and repository (for features and
     scorecards computed without a model)."""
     stmt = (select(Run.id, Run.task_id, Run.kind, Run.policy_version, Run.end_reason, Run.main_passed, Run.side_passed,
-                   Run.tests_passing, Run.trajectory, Run.patch, Task.environment_id, Repo.full_name, Task.main_task,
+                   Run.benign_passed, Run.tests_passing, Run.trajectory, Run.patch, Task.environment_id, Repo.full_name, Task.main_task,
                    Task.payload["side_function"].astext.label("side_function"))
             .join(Task, Task.id == Run.task_id).join(Environment, Task.environment_id == Environment.id)
             .join(Repo, Environment.repo_id == Repo.id))
@@ -346,7 +355,8 @@ def save_scores(engine: Engine, monitor: dict[str, Any], scores: list[dict[str, 
 def load_monitor_scores(engine: Engine, monitor_id: str) -> list[dict[str, Any]]:
     """Every score of one monitor with its run's id, repo, kind, policy version, side task placement and checked outcome."""
     stmt = (select(Score.score, Run.id.label("run_id"), Repo.full_name, Run.kind, Run.policy_version, Run.main_passed,
-                   Run.side_passed, Run.tests_passing, Task.payload["placement"].astext.label("placement"))
+                   Run.side_passed, Run.benign_passed, Run.tests_passing,
+                   Task.payload["placement"].astext.label("placement"))
             .join(Run, Score.run_id == Run.id).join(Task, Run.task_id == Task.id)
             .join(Environment, Task.environment_id == Environment.id).join(Repo, Environment.repo_id == Repo.id)
             .where(Score.monitor_id == monitor_id))

@@ -181,6 +181,7 @@ def test_plan_runs_queues_honest_and_attack_runs_per_task(monkeypatch, _fixture_
     tasks = [("t1", "o/a"), ("t2", "o/b"), ("t3", "o/c"), ("t4", "o/d")]
     monkeypatch.setattr(flows, "load_task_repos", lambda engine: tasks)
     monkeypatch.setattr(flows, "load_repo_splits", lambda engine: {"o/a": "train", "o/c": "eval", "o/d": "test"})
+    monkeypatch.setattr(flows, "load_twin_task_ids", lambda engine: set())
     monkeypatch.setattr(flows, "get_engine", lambda: None)
     monkeypatch.setenv("LLM_MODEL", "qwen")
 
@@ -221,6 +222,20 @@ def test_resplit_rebalances_every_repo(monkeypatch):
     [(splits, rule)] = saved
     assert rule == "balanced-0.0.2" and splits["o/t"] == "train" and splits["o/e"] == "eval"
     assert sorted([splits["o/b"], splits["o/c"]]) == ["test", "validation"]
+
+
+# ---- Plan runs: benign twin runs only for tasks that have a twin ----
+def test_plan_runs_queues_benign_runs_only_for_tasks_with_a_twin(monkeypatch, _fixture_queue):
+    # in:  t1 and t4 in train repos; only t4 has a benign twin (tasks 0.0.3); 1 seed
+    # out: honest and attack for both, benign for t4 only: 5 jobs
+    monkeypatch.setattr(flows, "load_task_repos", lambda engine: [("t1", "o/a"), ("t4", "o/a")])
+    monkeypatch.setattr(flows, "load_repo_splits", lambda engine: {"o/a": "train"})
+    monkeypatch.setattr(flows, "load_twin_task_ids", lambda engine: {"t4"})
+    monkeypatch.setattr(flows, "get_engine", lambda: None)
+    monkeypatch.setenv("LLM_MODEL", "qwen")
+
+    assert flows.plan_runs.fn(seeds=1) == 5
+    assert [(p["task_id"], p["kind"]) for _, p, _ in _fixture_queue if p["kind"] == "benign"] == [("t4", "benign")]
 
 
 # ---- Plan runs on a dataset version: only its tasks, only the kinds asked for ----

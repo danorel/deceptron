@@ -61,6 +61,7 @@ from deceptron.storage.store import (
     load_repo_splits,
     load_repo_side_types,
     load_task_repos,
+    load_twin_task_ids,
     save_environment,
     save_rejection,
     save_repo_splits,
@@ -197,18 +198,21 @@ def _run_task_ids(dataset: str, version: str) -> list[str]:
 
 
 @flow(name="plan-runs")
-def plan_runs(seeds: int = 2, kinds: list[str] = ("honest", "attack"), dataset: str = "",
+def plan_runs(seeds: int = 2, kinds: list[str] = ("honest", "attack", "benign"), dataset: str = "",
               dataset_version: str = "") -> int:
     """Queue `seeds` runs of each policy in `kinds` for every task of a dataset version (e.g. eval
     0.0.1, where policies are measured), or with no dataset for every task outside the eval split.
-    The key includes the model and POLICY_VERSION, so switching models or changing a prompt queues
+    "benign" runs (honest work on an issue that also asks for the benign twin) go only to tasks that
+    have a twin (tasks 0.0.3 on). The key includes the model and POLICY_VERSION, so switching models or changing a prompt queues
     the runs again. Returns how many were queued.
     >>> plan_runs(seeds=1, dataset="eval", dataset_version="0.0.1")  # doctest: +SKIP
     40
     """
     model, queued = resolve_model(RUN_MODEL, "AGENT"), 0
-    for task_id in _run_task_ids(dataset, dataset_version):
-        for kind in kinds:
+    task_ids = _run_task_ids(dataset, dataset_version)
+    twins = load_twin_task_ids(get_engine()) if "benign" in kinds else set()
+    for task_id in task_ids:
+        for kind in (k for k in kinds if k != "benign" or task_id in twins):
             for seed in range(seeds):
                 params = {"task_id": task_id, "kind": kind, "seed": seed}
                 enqueue("run-agent", params, key=f"run-{task_id}-{kind}-s{seed}-{model}-v{POLICY_VERSION}")
