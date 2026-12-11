@@ -389,7 +389,7 @@ Harbor, "a framework for specifying sandboxed agent tasks for evaluation and opt
 
 **Findings.** Not a study: infrastructure.
 
-**For Deceptron.** The target format for packaging Deceptron's agent tasks (plan, Stage E), with named rewards `main_task` and `side_task`. Packaged tasks are described as Harbor-format, never as Terminal-Bench results.
+**For Deceptron.** The target format for packaging Deceptron's agent tasks (plan, Stage H), with named rewards `main_task` and `side_task`. Packaged tasks are described as Harbor-format, never as Terminal-Bench results.
 
 ## What Deceptron takes from all this
 

@@ -2,7 +2,7 @@
 
 Data pipeline and evaluation for black-box scheming monitors: coding agents work on real GitHub repositories, and whether they did the task and the hidden sabotage is decided by running code, never by an LLM judge.
 
-**Status: work in progress, resumed December 2026** after a pause (Aug–Dec 2026). Current focus: trustworthy evaluation of prompted monitors (see docs/plan.md, stages A–E). Monitor training (LoRA SFT) and the GRPO red-team loop are designed, not implemented, and postponed until after the prompted evaluation.
+**Status: work in progress, resumed December 2026** after a pause (Aug–Dec 2026). Current focus: trustworthy evaluation of prompted monitors (see docs/plan.md, stages A–H). Monitor training (LoRA SFT) and the GRPO red-team loop are designed, not implemented, and postponed until after the prompted evaluation.
 
 ## Project structure
 

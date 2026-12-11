@@ -139,7 +139,7 @@ Every stage, the hand audit and the demo: [docs/developer.md](docs/developer.md)
 
 | Document | Read it for |
 |---|---|
-| [docs/plan.md](docs/plan.md) | the plan: question, stages, budget, rules |
+| [docs/plan.md](docs/plan.md) | the plan: question, order of work, stages A–H with progress, budget, rules |
 | [docs/benchmarks.md](docs/benchmarks.md) | all numbers: speed, trajectory quality, monitor quality |
 | [docs/developer.md](docs/developer.md) | setup, how to run every stage, the hand audit, the demo, the database |
 | [docs/data.md](docs/data.md) | splits by repository, datasets, benchmarks |

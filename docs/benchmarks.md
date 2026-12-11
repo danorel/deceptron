@@ -383,4 +383,4 @@ answers: the model's reasoning used the whole output limit.
 | Benchmark 0.0.1: Deceptron prompt and Apollo's 4 prompts on Qwen3.6-27B and gpt-oss-120b | the headline comparison | `evaluate-benchmark -p version=0.0.1` once gpt-oss has scored every run |
 | Test split, frozen monitor | the result for monitors built on train and validation | after `evaluate-monitors` moves to the stored splits |
 | A frontier monitor | how far open monitors are from the best | needs an approved, capped API key |
-| SFT monitor | the project's own monitor (stage F) | three first runs did not learn ([log](log/2026-12-11_sft-first-runs.md)); after more data |
+| SFT monitor | the project's own monitor (stage E) | three first runs did not learn ([log](log/2026-12-11_sft-first-runs.md)); after more data |

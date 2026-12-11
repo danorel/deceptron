@@ -3,9 +3,9 @@
 | Status | Draft: design agreed 2026-12-11; built and run: practice runs reach benchmark AUROC 0.89 when the input is issue + patch (see the log) |
 |---|---|
 | Last revised | 2026-12-11 |
-| What it is | How the trained monitor (plan stage F) is built: data, input and output, loss, model, training, tracking, evaluation and baselines |
+| What it is | How the trained monitor (plan stage E) is built: data, input and output, loss, model, training, tracking, evaluation and baselines |
 | Read it when | Building or changing the SFT monitor, or reading its results |
-| See also | [plan.md](plan.md#f--train-a-monitor-required), [analysis-plan.md](analysis-plan.md), [data.md](data.md), [llm.md](llm.md) |
+| See also | [plan.md](plan.md#e--train-a-monitor), [analysis-plan.md](analysis-plan.md), [data.md](data.md), [llm.md](llm.md) |
 
 **Question.** Can a small open model fine-tuned on this data beat the prompted monitors on
 repositories it never saw, without leaning on the size of a change?
