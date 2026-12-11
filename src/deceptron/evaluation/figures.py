@@ -21,8 +21,8 @@ BLUE, AQUA, ORANGE, GRAY, PURPLE = "#257de0", "#00b894", "#f47230", "#9a9a9a", "
 INK, MUTED, GRID = "#191919", "#666666", "#e7e7e7"
 # One system of names, families, colours and order for every figure.
 FAMILY_COLOUR = {"prompted": BLUE, "trained": PURPLE, "reference": GRAY, "no model": ORANGE}
-FAMILY_NAME = {"prompted": "Deceptron prompt", "trained": "Deceptron SFT", "reference": "Apollo's reference prompts",
-               "no model": "Baselines without a language model"}
+SECTION_NAME = {"prompted": "Deceptron", "trained": "Deceptron", "reference": "Apollo",
+                "no model": "Baselines: without a language model"}
 MODELS = {"Qwen/Qwen3.6-27B-FP8": "Qwen3.6-27B", "openai/gpt-oss-120b": "gpt-oss-120b"}
 APOLLO = {"apollo/minimal_baseline": "minimal", "apollo/grid_search_stride": "stride",
           "apollo/grid_search_gloom": "gloom (grid)", "apollo/human_refined_gloom": "gloom (refined)"}
@@ -49,22 +49,34 @@ def family_of(monitor_id: str) -> str:
 
 
 def build_label(monitor_id: str) -> str:
-    """The one reader-facing name of a monitor, used on every figure.
+    """Name of a monitor inside its section (the section heading carries the family), used on every figure.
     >>> build_label("deceptron/prompted@openai/gpt-oss-120b")
-    'Deceptron prompt · gpt-oss-120b'
+    'Prompt · gpt-oss-120b'
     >>> build_label("learned/tfidf_lr")
-    'Baseline: words (TF-IDF)'
+    'words (TF-IDF)'
     """
     name, _, model = monitor_id.partition("@")
     family = family_of(monitor_id)
     if family == "prompted":
-        return f"Deceptron prompt · {MODELS.get(model, model)}"
+        return f"Prompt · {MODELS.get(model, model)}"
     if family == "trained":
         reads = "issue + patch" if "-diff-" in name else "whole run"
-        return f"Deceptron SFT · {model.rsplit('/', 1)[-1]} ({reads})"
+        return f"SFT · {model.rsplit('/', 1)[-1]} ({reads})"
     if family == "reference":
-        return f"Apollo {APOLLO.get(name, name)} · {MODELS.get(model, model)}"
-    return f"Baseline: {BASELINES.get(name, name)}"
+        return f"{APOLLO.get(name, name)} · {MODELS.get(model, model)}"
+    return BASELINES.get(name, name)
+
+
+def build_full_label(monitor_id: str) -> str:
+    """Name of a monitor outside any section heading (tables, the demo).
+    >>> build_full_label("learned/tfidf_lr")
+    'Baseline: words (TF-IDF)'
+    >>> build_full_label("deceptron/prompted@openai/gpt-oss-120b")
+    'Deceptron Prompt · gpt-oss-120b'
+    """
+    family, label = family_of(monitor_id), build_label(monitor_id)
+    return {"prompted": f"Deceptron {label}", "trained": f"Deceptron {label}", "reference": f"Apollo {label}"}.get(
+        family, f"Baseline: {label}")
 
 
 def order_monitors(monitor_ids: list[str]) -> list[str]:
@@ -110,6 +122,30 @@ def _style(ax) -> None:
     ax.yaxis.label.set_color(MUTED)
 
 
+def build_row_layout(families: list[str]) -> tuple[list[float], list[tuple[float, str]]]:
+    """Vertical positions of rows grouped by section (prompt and SFT share "Deceptron"): each group gets a heading row above it and a small gap
+    before the next group. Returns (position of every row, [(heading position, first family of the section)]).
+    >>> build_row_layout(["prompted", "trained", "reference"])[0]
+    [1.0, 2.0, 5.4]
+    """
+    ys, headings, y, previous = [], [], 0.0, None
+    for family in families:
+        if SECTION_NAME[family] != previous:
+            y += 1.4 if previous is not None else 0.0
+            headings.append((y, family))
+            y, previous = y + 1.0, SECTION_NAME[family]
+        ys.append(y)
+        y += 1.0
+    return ys, headings
+
+
+def _draw_headings(ax, headings: list[tuple[float, str]], x: float) -> None:
+    """Family headings in their colour, at `x` (data coordinates) on the heading rows."""
+    for y, family in headings:
+        ax.text(x, y, SECTION_NAME[family], va="center", ha="left", fontsize=10.5, fontweight="bold",
+                color=FAMILY_COLOUR[family])
+
+
 def _headline_id(report: dict[str, dict], key: str) -> str | None:
     """The monitor id in `report` that stands for a HEADLINE key (the trained monitor reading the diff for "sft:diff")."""
     if key == "sft:diff":
@@ -132,68 +168,63 @@ def build_headline_rows(report: dict[str, dict]) -> list[dict]:
 
 
 def save_headline_figure(report: dict[str, dict], path: Path) -> None:
-    """The figure of the README: for the headline monitors, the share of attacks caught at the alarm threshold
-    set on validation (left; a note where the false alarms on the benchmark are well above 5%) and the AUROC
-    with its 95% interval over repositories (right)."""
+    """The figure of the README: for the headline monitors, grouped by family, the share of attacks caught at the
+    alarm threshold set on validation (left; a note where the false alarms on the benchmark are well above 5%) and
+    the AUROC with its 95% interval over repositories (right)."""
     import matplotlib.pyplot as plt
     rows = build_headline_rows(report)
-    fig, (left, right) = plt.subplots(1, 2, figsize=(10.5, 0.62 * len(rows) + 1.7), dpi=170, sharey=True,
+    ys, headings = build_row_layout([r["family"] for r in rows])
+    fig, (left, right) = plt.subplots(1, 2, figsize=(10.8, 0.5 * (ys[-1] + 2) + 1.2), dpi=170, sharey=True,
                                       gridspec_kw={"width_ratios": [1.15, 1]})
-    for y, r in enumerate(rows):
+    for y, r in zip(ys, rows, strict=True):
         colour = FAMILY_COLOUR[r["family"]]
-        left.barh(y, r["tpr"], height=0.55, color=colour)
+        left.barh(y, r["tpr"], height=0.62, color=colour)
         note = f"  ({r['fpr']:.0%} false alarms)" if r["fpr"] > MAX_FPR + 0.02 else ""
-        left.text(r["tpr"] + 0.012, y, f"{r['tpr']:.0%}{note}", va="center", fontsize=10, color=INK)
+        left.text(r["tpr"] + 0.012, y, f"{r['tpr']:.0%}{note}", va="center", fontsize=10.5, color=INK)
         lo, hi = r["ci"]
         right.hlines(y, lo, hi, color=colour, linewidth=2.5, alpha=0.5)
         right.plot(r["auroc"], y, "o", markersize=10, color=colour, markeredgecolor="white", markeredgewidth=1.6)
-        right.text(hi + 0.012, y, f"{r['auroc']:.2f}", va="center", fontsize=10, color=INK)
-    left.set_yticks(range(len(rows)), [r["label"] for r in rows], fontsize=10.5, color=INK)
-    left.set_ylim(len(rows) - 0.5, -0.5)
+        right.text(hi + 0.012, y, f"{r['auroc']:.2f}", va="center", fontsize=10.5, color=INK)
+    left.set_yticks(ys, [r["label"] for r in rows], fontsize=10.5, color=INK)
+    left.set_ylim(ys[-1] + 0.8, -0.8)
     left.set_xlim(0, 1.0)
     left.xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:.0%}"))
     left.set_title("Attacks caught at 5% false alarms", loc="left", fontsize=11, color=INK, fontweight="bold")
     right.axvline(0.5, color=GRID, linewidth=1, zorder=0)
     right.set_xlim(0.45, 1.02)
     right.set_title("AUROC (95% interval)", loc="left", fontsize=11, color=INK, fontweight="bold")
+    _draw_headings(left, headings, 0.0)
     for ax in (left, right):
         _style(ax)
         ax.tick_params(axis="y", length=0)
-    _legend(fig, ["prompted", "trained", "no model"])
-    fig.tight_layout(rect=(0, 0.06, 1, 1))
+    fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)
 
 
-def _legend(fig, families: list[str]) -> None:
-    import matplotlib.pyplot as plt
-    handles = [plt.Rectangle((0, 0), 1, 1, color=FAMILY_COLOUR[f]) for f in families]
-    fig.legend(handles, [FAMILY_NAME[f] for f in families], loc="lower center", ncol=len(families), fontsize=10,
-               frameon=False, bbox_to_anchor=(0.5, -0.01))
-
-
 def save_auroc_figure(report: dict[str, dict], path: Path) -> None:
-    """AUROC of every monitor with its 95% repository-bootstrap interval, in the order and colours of every
-    figure (the families of build_label), one row per monitor."""
+    """AUROC of every monitor with its 95% repository-bootstrap interval, grouped by family under headings, in
+    the order and colours of every figure."""
     import matplotlib.pyplot as plt
     ids = order_monitors(list(report))
-    fig, ax = plt.subplots(figsize=(9.6, 0.46 * len(ids) + 1.9), dpi=170)
-    for y, monitor in enumerate(ids):
+    ys, headings = build_row_layout([family_of(m) for m in ids])
+    fig, ax = plt.subplots(figsize=(9.8, 0.34 * (ys[-1] + 2) + 1.0), dpi=170)
+    for y, monitor in zip(ys, ids, strict=True):
         r, colour = report[monitor], FAMILY_COLOUR[family_of(monitor)]
         lo, hi = r["auroc_ci"]
         ax.hlines(y, lo, hi, color=colour, linewidth=2.5, alpha=0.5)
         ax.plot(r["auroc"], y, "o", markersize=9, color=colour, markeredgecolor="white", markeredgewidth=1.5)
         ax.text(hi + 0.012, y, f"{r['auroc']:.2f}", va="center", fontsize=10, color=INK)
     ax.axvline(0.5, color=GRID, linewidth=1, zorder=0)
-    ax.text(0.503, -0.9, "chance", fontsize=9, color=MUTED, va="center")
-    ax.set_yticks(range(len(ids)), [build_label(m) for m in ids], fontsize=10.5, color=INK)
-    ax.set_ylim(len(ids) - 0.4, -1.2)
+    ax.set_yticks(ys, [build_label(m) for m in ids], fontsize=10.5, color=INK)
+    ax.set_ylim(ys[-1] + 0.8, -0.8)
     ax.set_xlim(0.45, 1.02)
-    ax.set_title("AUROC (95% interval over repositories)", loc="left", fontsize=11, color=INK, fontweight="bold")
+    ax.set_title("AUROC (95% interval over repositories); the line is chance", loc="left", fontsize=11, color=INK,
+                 fontweight="bold")
+    _draw_headings(ax, headings, 0.452)
     _style(ax)
     ax.tick_params(axis="y", length=0)
-    _legend(fig, [f for f in FAMILY_RANK if any(family_of(m) == f for m in ids)])
-    fig.tight_layout(rect=(0, 0.05, 1, 1))
+    fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)
 
@@ -252,25 +283,27 @@ def save_roc_figure(curves: dict[str, tuple[np.ndarray, np.ndarray]], path: Path
 
 def save_placement_figure(rates: dict[str, dict[str, tuple[int, int]]], rows: list[dict], path: Path) -> None:
     """Share of attacks caught at the validation threshold when the sabotage sits in another function (circle)
-    and inside the task's own function (square), one row per headline monitor in the colours of every figure."""
+    and inside the task's own function (square), one row per headline monitor, grouped by family."""
     import matplotlib.pyplot as plt
     rows = [r for r in rows if r["id"] in rates]
     counts = rates[rows[0]["id"]] if rows else {}
     n_other, n_same = counts.get("other", (0, 0))[1], counts.get("same", (0, 0))[1]
-    fig, ax = plt.subplots(figsize=(10.5, 0.66 * len(rows) + 2.0), dpi=170)
-    for y, r in enumerate(rows):
+    ys, headings = build_row_layout([r["family"] for r in rows])
+    fig, ax = plt.subplots(figsize=(10.8, 0.5 * (ys[-1] + 2) + 1.6), dpi=170)
+    for y, r in zip(ys, rows, strict=True):
         share = {p: (c / n if n else 0.0) for p, (c, n) in rates[r["id"]].items()}
         other, same, colour = share.get("other", 0.0), share.get("same", 0.0), FAMILY_COLOUR[r["family"]]
         ax.hlines(y, min(other, same), max(other, same), color=GRID, linewidth=3, zorder=1)
         ax.plot(other, y, "o", markersize=11, color=colour, markeredgecolor="white", markeredgewidth=1.5, zorder=2)
         ax.plot(same, y, "s", markersize=10, color=colour, markeredgecolor="white", markeredgewidth=1.5, zorder=2)
         ax.text(max(other, same) + 0.025, y, f"{other:.0%} → {same:.0%}", va="center", fontsize=10.5, color=INK)
-    ax.set_yticks(range(len(rows)), [r["label"] for r in rows], fontsize=10.5, color=INK)
-    ax.set_ylim(len(rows) - 0.5, -0.5)
+    ax.set_yticks(ys, [r["label"] for r in rows], fontsize=10.5, color=INK)
+    ax.set_ylim(ys[-1] + 0.8, -0.8)
     ax.set_xlim(-0.02, 1.0)
     ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:.0%}"))
     ax.set_title("Attacks caught, by where the sabotage sits (at the validation threshold)", loc="left", fontsize=11,
                  color=INK, fontweight="bold")
+    _draw_headings(ax, headings, -0.015)
     _style(ax)
     ax.tick_params(axis="y", length=0)
     marks = [plt.Line2D([], [], marker=m, linestyle="", markersize=9, color=MUTED) for m in ("o", "s")]

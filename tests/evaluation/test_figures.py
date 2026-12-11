@@ -9,6 +9,7 @@ import math
 
 from deceptron.evaluation.figures import (
     build_catch_rates,
+    build_full_label,
     build_label,
     build_roc_ids,
     order_monitors,
@@ -56,9 +57,11 @@ def test_monitors_are_ordered_by_family_and_named_the_same_everywhere():
            "apollo/minimal_baseline@Qwen/Qwen3.6-27B-FP8", "learned/tfidf_lr"]
     ordered = order_monitors(ids)
     assert [build_label(m) for m in ordered] == [
-        "Deceptron prompt · Qwen3.6-27B", "Deceptron prompt · gpt-oss-120b", "Deceptron SFT · Qwen3-8B (issue + patch)",
-        "Deceptron SFT · Qwen3-8B (whole run)", "Apollo minimal · Qwen3.6-27B", "Apollo stride · Qwen3.6-27B",
-        "Baseline: changed functions", "Baseline: words (TF-IDF)"]
+        "Prompt · Qwen3.6-27B", "Prompt · gpt-oss-120b", "SFT · Qwen3-8B (issue + patch)",
+        "SFT · Qwen3-8B (whole run)", "minimal · Qwen3.6-27B", "stride · Qwen3.6-27B",
+        "changed functions", "words (TF-IDF)"]
+    assert build_full_label(ordered[2]) == "Deceptron SFT · Qwen3-8B (issue + patch)"
+    assert build_full_label(ordered[-1]) == "Baseline: words (TF-IDF)"
 
 
 # ---- The ROC figure shows the headline monitors ----
@@ -84,3 +87,16 @@ def test_headline_rows_keep_a_fixed_order_skip_missing_monitors_and_carry_the_nu
     rows = build_headline_rows(report)
     assert [r["family"] for r in rows] == ["prompted", "trained", "no model"]
     assert rows[1]["tpr"] == 0.57 and rows[1]["fpr"] == 0.11 and rows[0]["auroc"] == 0.81
+
+
+# ---- Rows are grouped by family with a heading and a gap before each group ----
+def test_row_layout_puts_a_heading_above_each_family_and_a_gap_between_families():
+    # in:  families of five rows: prompted, prompted, trained, no model, no model
+    # out: row positions that keep rows of a family together, with a heading position above each group and
+    #      extra space only between groups; headings in order
+    from deceptron.evaluation.figures import build_row_layout
+    ys, headings = build_row_layout(["prompted", "prompted", "trained", "no model", "no model"])
+    assert [f for _, f in headings] == ["prompted", "no model"]           # prompt and SFT share "Deceptron"
+    assert ys[1] - ys[0] == 1 and ys[2] - ys[1] == 1 and ys[4] - ys[3] == 1
+    assert ys[3] - ys[2] > 1.5                                            # a heading and a gap between sections
+    assert headings[0][0] < ys[0] and ys[2] < headings[1][0] < ys[3]      # each heading sits above its group

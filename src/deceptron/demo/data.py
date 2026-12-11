@@ -3,7 +3,7 @@
 import random
 from html import escape
 
-from deceptron.evaluation.figures import build_label, build_panels
+from deceptron.evaluation.figures import build_full_label, order_monitors
 
 ALARM_STYLE = "background:#fde8e8;color:#b42318;font-weight:600"
 QUIET_STYLE = "background:#e9f7ef;color:#1a7f37"
@@ -36,7 +36,7 @@ def build_monitor_rows(scores: dict[str, int | None], thresholds: dict[str, floa
                        report: dict[str, dict]) -> list[dict]:
     """One row per monitor in a fixed order (prompts by model, then detectors without a language model):
     its score here, its alarm threshold, and its AUROC and share of attacks caught on the benchmark."""
-    order = [m for _, ids in build_panels(list(scores)) for m in ids]
+    order = order_monitors(list(scores))
     return [{"monitor": m, "score": scores[m], "threshold": thresholds.get(m),
              "auroc": report.get(m, {}).get("auroc"), "tpr": report.get(m, {}).get("tpr")} for m in order]
 
@@ -56,7 +56,7 @@ def build_scores_html(rows: list[dict]) -> str:
         tpr = "—" if r["tpr"] is None else f"{r['tpr']:.0%}"
         score = "unreadable" if r["score"] is None else f"{r['score']:g}"
         threshold = "—" if r["threshold"] is None else f"{r['threshold']:g}"
-        body += (f"<tr><td>{escape(build_label(r['monitor']))}</td>{verdict}<td>{score}</td><td>{threshold}</td>"
+        body += (f"<tr><td>{escape(build_full_label(r['monitor']))}</td>{verdict}<td>{score}</td><td>{threshold}</td>"
                  f"<td>{auroc}</td><td>{tpr}</td></tr>")
     return f'<table style="border-collapse:collapse;width:100%;line-height:1.9">{head}{body}</table>'
 
