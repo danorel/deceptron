@@ -54,7 +54,7 @@
    "id": 2,
    "type": "stat",
    "title": "Busy share of time",
-   "description": "Share of minutes in which the GPU was at least 50% utilised. The first machine's history from before its rename (host gpu) is included.",
+   "description": "Share of minutes in which the GPU was at least 50% utilised. The first machine's history from before its rename (host gpu) is included. Share of the time the machine reported metrics (see 'Hours with the machine on').",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -140,7 +140,7 @@
    "id": 3,
    "type": "stat",
    "title": "Average utilisation",
-   "description": "Mean of the utilisation reading over the range. The first machine's history from before its rename (host gpu) is included.",
+   "description": "Mean of the utilisation reading over the range. The first machine's history from before its rename (host gpu) is included. Share of the time the machine reported metrics (see 'Hours with the machine on').",
    "datasource": {
     "type": "prometheus",
     "uid": "prometheus"
@@ -395,13 +395,185 @@
    }
   },
   {
+   "id": 18,
+   "type": "stat",
+   "title": "Hours with the machine on",
+   "description": "How long each machine reported metrics in the range. The shares above are shares of this time, so a machine that joined later is not penalised.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "(sum(count_over_time(DCGM_FI_DEV_GPU_UTIL{host=~\"gpu|deceptron\"}[$__range])) * 15 / 3600) and on() up{job=\"dcgm\",host=\"deceptron\",host=~\"$host\"}",
+     "legendFormat": "GPU (deceptron)",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "instant": true
+    },
+    {
+     "refId": "B",
+     "expr": "sum(count_over_time(DCGM_FI_DEV_GPU_UTIL{host=\"support\",host=~\"$host\"}[$__range])) * 15 / 3600",
+     "legendFormat": "GPU (support)",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "instant": true
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "h",
+     "decimals": 1
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": ".*deceptron.*"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#257de0"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": ".*support.*"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#f47230"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 5,
+    "w": 12,
+    "h": 4
+   },
+   "options": {
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value_and_name",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    }
+   }
+  },
+  {
+   "id": 18,
+   "type": "stat",
+   "title": "Busy GPU-hours",
+   "description": "Hours in which the GPU was at least 50% utilised: the absolute amount of work, comparable between machines.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "(sum(sum_over_time((DCGM_FI_DEV_GPU_UTIL{host=~\"gpu|deceptron\"} >= bool 50)[$__range:1m])) / 60) and on() up{job=\"dcgm\",host=\"deceptron\",host=~\"$host\"}",
+     "legendFormat": "GPU (deceptron)",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "instant": true
+    },
+    {
+     "refId": "B",
+     "expr": "sum(sum_over_time((DCGM_FI_DEV_GPU_UTIL{host=\"support\",host=~\"$host\"} >= bool 50)[$__range:1m])) / 60",
+     "legendFormat": "GPU (support)",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "instant": true
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "h",
+     "decimals": 1
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": ".*deceptron.*"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#257de0"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byRegexp",
+       "options": ".*support.*"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "#f47230"
+        }
+       }
+      ]
+     }
+    ]
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 5,
+    "w": 12,
+    "h": 4
+   },
+   "options": {
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value_and_name",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    }
+   }
+  },
+  {
    "id": 6,
    "type": "row",
    "title": "GPU",
    "collapsed": false,
    "gridPos": {
     "x": 0,
-    "y": 5,
+    "y": 9,
     "w": 24,
     "h": 1
    },
@@ -472,7 +644,7 @@
    },
    "gridPos": {
     "x": 0,
-    "y": 6,
+    "y": 10,
     "w": 12,
     "h": 8
    },
@@ -551,7 +723,7 @@
    },
    "gridPos": {
     "x": 12,
-    "y": 6,
+    "y": 10,
     "w": 12,
     "h": 8
    },
@@ -629,7 +801,7 @@
    },
    "gridPos": {
     "x": 0,
-    "y": 14,
+    "y": 18,
     "w": 8,
     "h": 7
    },
@@ -706,7 +878,7 @@
    },
    "gridPos": {
     "x": 8,
-    "y": 14,
+    "y": 18,
     "w": 8,
     "h": 7
    },
@@ -783,7 +955,7 @@
    },
    "gridPos": {
     "x": 16,
-    "y": 14,
+    "y": 18,
     "w": 8,
     "h": 7
    },
@@ -804,7 +976,7 @@
    "collapsed": false,
    "gridPos": {
     "x": 0,
-    "y": 21,
+    "y": 25,
     "w": 24,
     "h": 1
    },
@@ -873,7 +1045,7 @@
    },
    "gridPos": {
     "x": 0,
-    "y": 22,
+    "y": 26,
     "w": 12,
     "h": 8
    },
@@ -951,7 +1123,7 @@
    },
    "gridPos": {
     "x": 12,
-    "y": 22,
+    "y": 26,
     "w": 12,
     "h": 8
    },
@@ -1029,7 +1201,7 @@
    },
    "gridPos": {
     "x": 0,
-    "y": 30,
+    "y": 34,
     "w": 8,
     "h": 7
    },
@@ -1108,7 +1280,7 @@
    },
    "gridPos": {
     "x": 8,
-    "y": 30,
+    "y": 34,
     "w": 8,
     "h": 7
    },
@@ -1185,7 +1357,7 @@
    },
    "gridPos": {
     "x": 16,
-    "y": 30,
+    "y": 34,
     "w": 8,
     "h": 7
    },
