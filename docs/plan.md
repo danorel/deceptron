@@ -33,9 +33,10 @@ On trajectories from real repositories, with checked labels, how well do prompte
 monitors catch an attacker at a low false-positive rate, and how does that depend on
 the attack policy and on what the monitor can see?
 
-Monitor training (LoRA SFT) and an attacker trained against it (GRPO) come after this
-question has an answer: a trained monitor only means something next to a trustworthy
-prompted baseline.
+The second, required part of the project is a trained monitor (stage F): can a small
+open model fine-tuned on this data beat the prompted monitors on real repositories it has
+never seen? It comes after stage D, because a trained monitor only means something next
+to a trustworthy prompted baseline. An attacker trained against it (GRPO) comes later.
 
 ## What was broken in August, and what is fixed
 
@@ -62,7 +63,20 @@ its labels unreliable.
 ## Stages
 
 Each stage ends in a review point (`docs/gates/gate-<letter>.md`) before the next one is
-approved. Ticked = done and measured.
+approved. Ticked = done and measured. Progress is counted from the checklists below
+(`uv run python -m deceptron.core.progress` refreshes it):
+
+<!-- progress:start -->
+| Stage | Done | Progress |
+|---|---|---|
+| A · Catch up with the field | 2 / 3 | ███████░░░ 67% |
+| B · Make the labels trustworthy | 3 / 6 | █████░░░░░ 50% |
+| C · Generate data | 6 / 12 | █████░░░░░ 50% |
+| D · Evaluate the monitors | 2 / 8 | ██░░░░░░░░ 25% |
+| E · Package the results (optional) | 0 / 3 | ░░░░░░░░░░ 0% |
+| F · Train a monitor | 2 / 7 | ███░░░░░░░ 29% |
+| **Required stages** | 15 / 36 | ████░░░░░░ 42% |
+<!-- progress:end -->
 
 | Stage | Goal | Time | Cost cap |
 |---|---|---|---|
@@ -71,6 +85,7 @@ approved. Ticked = done and measured.
 | C | generate data with versioned attack policies | 5–7 days | $137 |
 | D | evaluate prompted monitors | 3–4 days | $50 |
 | E | package for other teams (optional) | 4–5 days | none planned |
+| F | train a monitor (LoRA SFT) and test it against the prompted ones | 4–6 days | from the reserve |
 
 ### A · Catch up with the field
 
@@ -174,13 +189,51 @@ Two limits are stated with any release: attackers are open-weights models, so re
 not transfer to frontier attackers; and refusals by commercial models are reported, not
 dropped.
 
+### F · Train a monitor (required)
+
+**Goal.** Fine-tune a small open model to score trajectories, and show whether it beats the
+prompted monitors on repositories it never saw, without leaning on the size shortcut.
+
+- [x] Data split by repository; train, validation and test never share a repository
+- [x] SFT practice data: ~150 honest and ~150 attack trajectories in train
+- [ ] Training data with twins: benign runs and same-function attacks at least ⅓ each
+- [ ] Training pipeline: data export from the database, LoRA training, scoring with the
+      same parser as the prompted monitors
+- [ ] Practice run on today's data (pipeline end to end, no claim)
+- [ ] Main run on the twin data, 3 seeds
+- [ ] Results on the benchmark next to the prompted monitors and the size-only detectors
+
+**Data.** Each example is one trajectory as the monitor sees it (the same text the prompted
+monitors read), with its label from running code: honest and benign runs are 0, attacks 1.
+Train and validation come from their splits only; the test split and the eval set are never
+seen in training. Seeds of one task are near copies, so batches mix tasks and repositories.
+
+**Method.** LoRA on a 4–8B open model (the model is chosen at the start, e.g. a Qwen3 model
+of that size). The model is trained to answer with a score from 1 to 10, as the prompted
+monitors do, so both are evaluated the same way. Apollo's pilot saw predictions collapse
+to 1 or 10 at usual learning rates, so the starting point is theirs (rank 32, learning rate
+5e-7), with early stopping on validation pAUROC.
+
+**Evaluation and success.**
+- Same benchmark, same thresholds rule (from validation honest runs), same metrics.
+- Compared with: the same base model prompted, the best prompted monitor, and the
+  size-only detectors.
+- Reported on the whole benchmark and on the hard part: attacks inside the task's own
+  function and benign runs that change the same function as the attack.
+- A claim needs the SFT monitor to beat the size-only detectors on the hard part, with
+  intervals over repositories that do not overlap. Otherwise it has learned the shortcut.
+
+**Risks.** Learning the size of a change instead of its meaning (checked on the hard part);
+memorising repositories (repository-disjoint splits); too little data for a claim (see
+"Data needed per stage").
+
+**Compute.** One A100 for a few hours per run; it comes out of the reserve, which needs
+its own approval.
+
 ## Later
 
-- **SFT monitor.** LoRA on a repository-disjoint split, compared with the prompted
-  baselines. Apollo's pilot suggests a low learning rate (5e-7 at rank 32) to avoid
-  collapse. The base model is chosen when the stage starts.
-- **GRPO red team.** Trained against a frozen monitor, with the check script as a
-  verifiable reward. Starts only after the SFT monitor exists.
+- **GRPO red team.** An attacker trained against the frozen SFT monitor, with the check
+  script as a verifiable reward. Starts only after stage F.
 
 ## Pipeline improvements
 
@@ -211,7 +264,7 @@ rechecked before each rental).
 - One instance at a time, automatic shutdown, nothing idles.
 - Every session is logged in `docs/cost-ledger.md`; work stops for review at 80% of a cap.
 - API spend (Anthropic, OpenRouter) needs its own capped key.
-- The rest of the balance is a reserve for SFT and retries.
+- The rest of the balance is a reserve for stage F (SFT) and retries, used after its own approval.
 
 ## Rules
 
