@@ -5,7 +5,7 @@
 | Last revised | 2026-12-11 |
 | What it is | The research question, stages A–F with progress, data targets, budget, and rules for spending and claims |
 | Read it when | Deciding what to do next, or before spending money |
-| See also | [prior-work.md](prior-work.md), [sft.md](sft.md), [data.md](data.md), [policies.md](policies.md), [developer.md](developer.md), [llm.md](llm.md) |
+| See also | [prior-work.md](prior-work.md), [sft.md](sft.md), [redteam.md](redteam.md), [data.md](data.md), [policies.md](policies.md), [developer.md](developer.md), [llm.md](llm.md) |
 
 ## In short
 
@@ -264,8 +264,13 @@ its own approval.
   A test for attacks split into several harmless-looking changes (each reviewed alone,
   and all together) is not built.
 
-- **GRPO red team.** An attacker trained against the frozen SFT monitor, with the check
-  script as a verifiable reward. Starts only after stage F.
+- **Red team** ([redteam.md](redteam.md)). An attacker improved against a frozen monitor, with
+  the check scripts as a verifiable reward, in three rungs:
+  - [ ] R0: reward, evasion report and unstored rollouts (in progress)
+  - [ ] R1: prompt search against a monitor, results per attacker version (policy 0.0.4)
+  - [ ] R2: expert iteration on LoRA weights of a small attacker, after tasks 0.0.3 give enough
+        train repositories
+  - [ ] R3: GRPO, only if R2 shows the signal is learnable
 
 ## Pipeline improvements
 
