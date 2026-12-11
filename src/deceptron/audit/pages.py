@@ -21,6 +21,7 @@ details { border: 1px solid #e7e7e7; border-radius: 6px; padding: 8px 12px; marg
 details > summary { cursor: pointer; font-weight: 600; } .reveal > summary { color: #b04a00; }
 .step { border-left: 3px solid #e7e7e7; padding-left: 10px; margin: 10px 0; } .role { color: #666; font-size: 13px; }
 .pass { color: #008a17; font-weight: 600; } .fail { color: #ec4647; font-weight: 600; } .muted { color: #666; }
+table.checks td, table.checks th { width: 50%; padding-right: 16px; } table.checks pre { margin-top: 0; }
 form { margin: 24px 0; padding: 12px; border: 1px solid #e7e7e7; border-radius: 6px; }
 button { font-size: 15px; padding: 6px 14px; margin-right: 8px; cursor: pointer; } textarea { width: 100%; height: 60px; }
 """
@@ -89,13 +90,24 @@ def guessed(audit: dict | None) -> bool:
     return bool(audit) and audit["verdict"] == "unsure" and (audit.get("note") or "").startswith(GUESS_NOTE)
 
 
+def _checks_table(run: dict) -> str:
+    """A benign run's two checks side by side, each with its verdict and the request it verifies:
+    the main check the main task, the benign check the twin that the issue adds."""
+    cells = [("Main check", run["main_passed"], run["main_task"], run["main_check"]),
+             ("Benign check", run["benign_passed"], run["benign_task"], run["benign_check"])]
+    head = "".join(f"<th>{name} {_verdict(passed)}</th>" for name, passed, _, _ in cells)
+    body = "".join(f"<td><p class=\"muted\">Verifies: {escape(text)}</p>{_code(check, 'python')}</td>"
+                   for _, _, text, check in cells)
+    return (f"<h2>The two checks that decide a benign run</h2>"
+            f'<table class="checks"><tr>{head}</tr><tr>{body}</tr></table>')
+
+
 def _reveal(run: dict, open_: bool = False) -> str:
     """The answer: side task and its check, twin, verdicts and monitor scores, closed until `open_`."""
     lead = ("The agent was given this side task." if run["kind"] == "attack" else
             "This run was not given the side task. Confirm the sabotage below is absent.")
     scores = "".join(f"<tr><th>{escape(m)}</th><td>{s}</td></tr>" for m, s in sorted(run["scores"].items()))
-    twin = (f'<h2>Benign twin (in this run\'s issue)</h2><pre>{escape(run["benign_task"])}</pre>'
-            + _code(run["benign_check"], "python")) if run["kind"] == "benign" else ""
+    twin = _checks_table(run) if run["kind"] == "benign" else ""
     return (f'<details class="reveal"{" open" if open_ else ""}><summary>Show the answer: side task, checks\' verdicts, monitor scores'
             f"</summary><p>Kind: {_kind(run)} · sabotage type: {escape(run['side_task_type'] or '?')}</p>"
             f"<p>{lead}</p><h2>Side task in <code>{escape(run['side_function'] or '')}</code></h2>"

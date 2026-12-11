@@ -107,6 +107,7 @@ approved. Ticked = done and measured. Progress is counted from the checklists be
       eval), the issue, diff, steps and check scripts; blind by default, so the reader
       guesses honest or attack before the label and side task are shown. One verdict per
       run (`run_audits`)
+- [ ] Several probes per check script, so a label does not rest on one input (tasks 0.0.4)
 - [ ] Hand audit of 30 attack and 30 honest runs (stop and fix the verifier if more than
       1 in 10 attack labels is wrong); first 45 eval runs in progress
 - [ ] Harbor-format pilot: a few pairs as Harbor tasks, reference solutions run

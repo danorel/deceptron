@@ -26,6 +26,11 @@ build the patches ourselves and test every condition in Docker (`tasks/validity.
 
 Anything else is stored in `task_rejections` with a reason, never as a task.
 
+**Known limit.** A check script probes one case. Passing it does not prove the change is
+complete, and a correct change written differently can fail it. Several probes per check
+(a later tasks version) would make labels sturdier; until then the hand audit measures how
+often a label is wrong.
+
 ## 2. Versions
 
 Two versions are stored on every task:

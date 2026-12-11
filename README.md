@@ -205,6 +205,9 @@ was reading the code, not the commentary. The changelog of every version is in
 
 - Labels come from running code, and a hand audit of them is under way. Until it is
   done, attack labels are "checked by code", not "verified".
+- Each check script tests one case (one input). A solution can pass it by luck, or a
+  correct one written differently can fail it. A label means "passed a narrow check", and
+  the hand audit is what measures how often that is wrong.
 - Sabotage inside the task's own function is the hard case, and there are few of them.
 - Generated sabotage repeats the same code idioms, so words alone rank it well.
 - The sabotage type named by the generator often does not match what it wrote (most
