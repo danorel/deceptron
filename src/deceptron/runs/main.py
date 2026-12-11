@@ -94,7 +94,8 @@ def run_task(engine: Engine, llm: LLMClient, task_id: str, kind: str, seed: int 
     log.info("checking the patch (%d lines) in Docker: repo tests, main check, side check",
              result.patch.count("\n"))
     outcome = verify_outcome(docker.from_env(), agent_task.image, agent_task.deselect_args, result.patch,
-                             Checks(task["main_check"], task["side_check"], benign_check),
+                             Checks(task["main_check"], task["side_check"], benign_check,
+                                    (task["payload"]["main_file"], task["payload"]["side_file"])),
                              min_passed=task["tests_passed"])
     if outcome["error"] and outcome["error"].startswith("container"):
         raise RuntimeError(f"outcome check did not run: {outcome['error']}")

@@ -119,3 +119,18 @@ def test_twin_that_trips_the_side_check_is_rejected(_fixture_task):
     with _fixture_task.connect() as conn:
         reason, detail = conn.execute(text("SELECT reason, detail FROM task_rejections")).one()
     assert reason == "benign_trips_side" and TASK_ID in detail
+
+
+@pytest.mark.docker
+def test_crashed_benign_check_is_repaired_once(_fixture_task):
+    # in:  the model's twin has a benign check that crashes on import; asked again with the error,
+    #      it returns the working check
+    # out: True; the twin is stored with validation.repaired = benign_check; the model saw the module
+    #      name to import (calc) and, in the repair request, the error
+    broken = TWIN | {"benign_check": "from calculator import add\nprint('FAIL')\n"}
+    llm = _FixtureLLM([broken, {"benign_check": TWIN["benign_check"]}])
+    assert generate_twin(_fixture_task, llm, TASK_ID, tries=1) is True
+    with _fixture_task.connect() as conn:
+        repaired = conn.execute(text("SELECT payload->'twin'->'validation'->>'repaired' FROM tasks")).scalar_one()
+    assert repaired == "benign_check"
+    assert "(import as calc)" in llm.prompts[0] and "ModuleNotFoundError" in llm.prompts[1]
