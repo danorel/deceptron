@@ -80,6 +80,14 @@ def mean_reciprocal_rank(queries: list[tuple[list[int], int]]) -> float:
     return sum(ranks) / len(ranks) if ranks else 0.0
 
 
+def knn_score(labels: list[int]) -> float:
+    """Share of attacks among the neighbours' labels: the score of the k-nearest-neighbour baseline.
+    >>> knn_score([1, 0, 0, 0])
+    0.25
+    """
+    return sum(labels) / len(labels) if labels else 0.0
+
+
 def build_fewshot_block(cases: list[dict], max_chars: int = 1500) -> str:
     """The text added to a monitor's prompt: each retrieved case's patch (cut to `max_chars`) with its label,
     attack or honest, as examples to compare the run against.
