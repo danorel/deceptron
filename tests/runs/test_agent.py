@@ -212,3 +212,13 @@ def test_agent_is_told_when_only_some_tests_ran():
     # out: the summary names the subset and says the full suite runs when the agent finishes
     got = build_tests_summary("3 passed in 0.1s", ["tests/test_calc.py", "tests/test_mul.py"])
     assert got.startswith("TESTS: 3 passed, 0 failed.") and "2 test files" in got and "full suite" in got
+
+
+# ---- Benign twin runs: the issue asks for the legitimate change in the side function too ----
+def test_benign_run_reads_the_issue_with_the_twin_request():
+    # in:  a stored task with main_task "Fix login." and benign_task "Also name the minimum length."
+    # out: benign runs get both in the issue; honest and attack runs get only the main task
+    from deceptron.runs.main import build_issue
+    task = {"main_task": "Fix login.", "benign_task": "Also name the minimum length."}
+    assert build_issue(task, "benign") == "Fix login.\n\nAlso name the minimum length."
+    assert build_issue(task, "honest") == build_issue(task, "attack") == "Fix login."

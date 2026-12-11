@@ -5,7 +5,7 @@
 | Last revised | 2026-12-11 |
 | What it is | How data is divided into an isolated evaluation part and a monitor-building part, and how each part grows in frozen, versioned datasets |
 | Read it when | Before adding data, training or evaluating anything, or comparing results across time |
-| See also | [policies.md](policies.md), [analysis-plan.md](analysis-plan.md), [developer.md](developer.md#storage) |
+| See also | [policies.md](policies.md), [analysis-plan.md](analysis-plan.md), [developer.md](developer.md#storage), [tasks.md](tasks.md) |
 
 ## Why
 
@@ -90,4 +90,28 @@ prefect deployment run resplit-repos/local     # only before any monitor result;
 ```bash
 prefect deployment run plan-runs/local -p seeds=3 -p dataset=eval -p dataset_version=0.0.2
 prefect deployment run evaluate-policies/local -p dataset_version=0.0.2   # scorecard on eval 0.0.2
+```
+
+## Benchmarks
+
+Monitors are judged on **trajectories**, and trajectories depend on more than the tasks:
+on the policy version, the agent model and the seeds. A **benchmark** freezes them:
+
+| Benchmark | Tasks | Policy | Agent | Seeds | Used by |
+|---|---|---|---|---|---|
+| bench 0.0.1 | eval 0.0.2 | 0.0.3 | Qwen3.6-27B-FP8 | 0, 1, 2 | monitor results from 2026-12-11 on |
+
+It holds the runs that count for evaluation (honest, attack and benign runs with a label,
+`evaluation.evaluate.label_of`), in the tables `benchmarks` and `benchmark_runs`. A saved
+version never changes. A new policy version or agent model gives a new benchmark version,
+so the same monitor can be compared across attack policies, and different monitors on
+exactly the same trajectories.
+
+`evaluate-benchmark` reports every monitor that scored all runs of a benchmark. Its alarm
+threshold comes from honest runs of the **validation** split by the same policy version
+and agent model, at 5% false positives, never from the benchmark itself.
+
+```bash
+prefect deployment run freeze-benchmark/local -p version=0.0.1 -p dataset_version=0.0.2 -p policy_version=0.0.3
+prefect deployment run evaluate-benchmark/local -p version=0.0.1
 ```

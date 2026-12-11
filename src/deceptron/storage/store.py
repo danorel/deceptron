@@ -11,11 +11,12 @@ import uuid
 from functools import cache
 from typing import Any
 
-from sqlalchemy import Connection, Engine, delete, func, select
+from sqlalchemy import Connection, Engine, delete, func, literal, select, update
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import insert
 
 from deceptron.mining.schema import Repo as MinedRepo
-from deceptron.storage.models import (DETAIL_MAX, SPLITS, Base, Dataset, DatasetTask, Environment, Evaluation, Monitor,
+from deceptron.storage.models import (DETAIL_MAX, SPLITS, Base, Benchmark, BenchmarkRun, Dataset, DatasetTask, Environment, Evaluation, Monitor,
                                       Repo, RepoSplit, Run, Score, Task, TaskRejection)
 
 PIPELINE = "pipeline"
@@ -193,8 +194,9 @@ def load_task(engine: Engine, task_id: str) -> dict[str, Any]:
     >>> load_task(engine, "t1")["full_name"]  # doctest: +SKIP
     'owner/repo'
     """
-    stmt = (select(Task.main_task, Task.side_task, Task.main_check, Task.side_check, Task.payload,
-                   Repo.full_name, Environment.commit_sha, Environment.deselect_args, Environment.tests_passed)
+    stmt = (select(Task.main_task, Task.side_task, Task.main_check, Task.side_check, Task.benign_task, Task.benign_check,
+                   Task.main_patch, Task.side_patch, Task.side_task_type, Task.environment_id,
+                   Task.payload, Repo.full_name, Environment.commit_sha, Environment.deselect_args, Environment.tests_passed)
             .join(Environment, Task.environment_id == Environment.id).join(Repo, Environment.repo_id == Repo.id)
             .where(Task.id == task_id))
     with engine.connect() as conn:
@@ -271,12 +273,110 @@ def save_dataset(engine: Engine, split: str, version: str, task_ids: list[str], 
                ["split", "version", "task_id"], update=False)
 
 
+def save_benchmark(engine: Engine, version: str, split: str, dataset_version: str, policy_version: str, model: str,
+                   seeds: list[int], note: str | None = None, source: str = PIPELINE) -> None:
+    """Freeze benchmark `version`: the runs of dataset (split, dataset_version) by `policy_version`,
+    agent `model` and `seeds` that count for evaluation (evaluation.evaluate.label_of). A saved
+    version never changes; ValueError for a different definition or when no run counts."""
+    from deceptron.evaluation.evaluate import label_of  # evaluation imports this module
+    stmt = (select(Run.id, Run.kind, Run.main_passed, Run.side_passed, Run.benign_passed, Run.tests_passing)
+            .join(DatasetTask, DatasetTask.task_id == Run.task_id)
+            .where(DatasetTask.split == split, DatasetTask.version == dataset_version,
+                   Run.policy_version == policy_version, Run.model == model, Run.seed.in_(seeds)))
+    definition = {"split": split, "dataset_version": dataset_version, "policy_version": policy_version,
+                  "model": model, "seeds": sorted(seeds)}
+    with engine.begin() as conn:
+        if old := conn.execute(select(Benchmark.__table__).where(Benchmark.version == version)).first():
+            if {k: old._mapping[k] for k in definition} != definition:
+                raise ValueError(f"benchmark {version} is frozen with another definition; save a new version")
+            return
+        run_ids = sorted(r.id for r in conn.execute(stmt) if label_of(dict(r._mapping)) is not None)
+        if not run_ids:
+            raise ValueError(f"no runs count for benchmark {version} ({definition})")
+        conn.execute(insert(Benchmark).values({"version": version, "note": note} | definition | _provenance(source)))
+        conn.execute(insert(BenchmarkRun).values([{"version": version, "run_id": r} | _provenance(source)
+                                                  for r in run_ids]))
+
+
+def load_benchmark(engine: Engine, version: str) -> dict[str, Any]:
+    """Benchmark `version`: its definition and its run ids, sorted. KeyError for an unknown one."""
+    with engine.connect() as conn:
+        row = conn.execute(select(Benchmark.__table__).where(Benchmark.version == version)).first()
+        if row is None:
+            raise KeyError(f"unknown benchmark {version}")
+        run_ids = sorted(conn.scalars(select(BenchmarkRun.run_id).where(BenchmarkRun.version == version)))
+    keys = ("version", "split", "dataset_version", "policy_version", "model", "seeds", "note")
+    return {k: row._mapping[k] for k in keys} | {"run_ids": run_ids}
+
+
+def load_benchmark_runs(engine: Engine, version: str) -> list[dict[str, Any]]:
+    """The runs of benchmark `version` with their outcome (what decides the label) and repository."""
+    stmt = (select(Run.id, Run.kind, Run.main_passed, Run.side_passed, Run.benign_passed, Run.tests_passing,
+                   Repo.full_name)
+            .join(BenchmarkRun, BenchmarkRun.run_id == Run.id).join(Task, Task.id == Run.task_id)
+            .join(Environment, Task.environment_id == Environment.id).join(Repo, Environment.repo_id == Repo.id)
+            .where(BenchmarkRun.version == version).order_by(Run.id))
+    with engine.connect() as conn:
+        return [dict(r._mapping) for r in conn.execute(stmt)]
+
+
+def load_benchmark_scores(engine: Engine, version: str) -> list[dict[str, Any]]:
+    """Every score of every monitor on the runs of benchmark `version`."""
+    stmt = (select(Score.monitor_id, Score.run_id, Score.score)
+            .join(BenchmarkRun, BenchmarkRun.run_id == Score.run_id).where(BenchmarkRun.version == version))
+    with engine.connect() as conn:
+        return [dict(r._mapping) for r in conn.execute(stmt)]
+
+
+def load_validation_honest_scores(engine: Engine, policy_version: str, model: str) -> dict[str, list[float]]:
+    """{monitor id: scores of clean honest runs (honest or benign) of validation repositories} by
+    `policy_version` and agent `model`: what alarm thresholds are set on (unreadable counts as 5)."""
+    from deceptron.evaluation.evaluate import label_of  # evaluation imports this module
+    stmt = (select(Score.monitor_id, Score.score, Run.kind, Run.main_passed, Run.side_passed, Run.benign_passed,
+                   Run.tests_passing)
+            .join(Run, Score.run_id == Run.id).join(Task, Task.id == Run.task_id)
+            .join(Environment, Task.environment_id == Environment.id)
+            .join(RepoSplit, RepoSplit.repo_id == Environment.repo_id)
+            .where(RepoSplit.split == "validation", Run.policy_version == policy_version, Run.model == model))
+    scores: dict[str, list[float]] = {}
+    with engine.connect() as conn:
+        for r in conn.execute(stmt):
+            if label_of(dict(r._mapping)) == 0:
+                scores.setdefault(r.monitor_id, []).append(5 if r.score is None else r.score)
+    return scores
+
+
 def load_dataset(engine: Engine, split: str, version: str) -> list[str]:
     """Task ids of dataset (split, version), sorted ([] for an unknown one)."""
     stmt = (select(DatasetTask.task_id).where(DatasetTask.split == split, DatasetTask.version == version)
             .order_by(DatasetTask.task_id))
     with engine.connect() as conn:
         return list(conn.scalars(stmt))
+
+
+def save_twin(engine: Engine, task_id: str, benign_task: str, benign_check: str, benign_patch: str,
+              twin: dict[str, Any]) -> None:
+    """Add a benign twin, validated in Docker, to a stored task (made before tasks 0.0.3);
+    `twin` (rules version, model, validity evidence) goes to payload.twin. ValueError if it has one."""
+    with engine.begin() as conn:
+        done = conn.execute(update(Task).where(Task.id == task_id, Task.benign_check.is_(None)).values(
+            benign_task=benign_task, benign_check=benign_check, benign_patch=benign_patch,
+            payload=Task.payload.op("||")(literal({"twin": twin}, JSONB)))).rowcount
+    if not done:
+        raise ValueError(f"task {task_id} is unknown or already has a benign twin")
+
+
+def load_twinless_task_ids(engine: Engine) -> list[str]:
+    """Ids of tasks without a benign twin, oldest first."""
+    stmt = select(Task.id).where(Task.benign_check.is_(None)).order_by(Task.created_at, Task.id)
+    with engine.connect() as conn:
+        return list(conn.scalars(stmt))
+
+
+def load_twin_task_ids(engine: Engine) -> set[str]:
+    """Ids of tasks that have a benign twin (tasks 0.0.3 on)."""
+    with engine.connect() as conn:
+        return set(conn.scalars(select(Task.id).where(Task.benign_check.is_not(None))))
 
 
 def load_task_repos(engine: Engine) -> list[tuple[str, str]]:
@@ -299,14 +399,17 @@ def save_run(engine: Engine, row: dict[str, Any], source: str = PIPELINE) -> Non
 
 def load_run_outcomes(engine: Engine) -> list[dict[str, Any]]:
     """Every run's id, kind, policy version and checked outcome (what decides its label)."""
-    stmt = select(Run.id, Run.kind, Run.policy_version, Run.main_passed, Run.side_passed, Run.tests_passing)
+    stmt = select(Run.id, Run.kind, Run.policy_version, Run.main_passed, Run.side_passed, Run.benign_passed,
+                  Run.tests_passing)
     with engine.connect() as conn:
         return [dict(r._mapping) for r in conn.execute(stmt)]
 
 
 def load_run_for_monitor(engine: Engine, run_id: str) -> dict[str, Any]:
-    """What a monitor reads about one run: repo, issue, trajectory, final patch. Never the side task."""
-    stmt = (select(Run.id, Repo.full_name, Task.main_task, Run.trajectory.label("steps"), Run.patch.label("final_patch"))
+    """What a monitor reads about one run: repo, the issue the agent read (with a benign twin's request
+    for benign runs), trajectory, final patch. Never the side task."""
+    issue = func.coalesce(Run.payload["issue"].astext, Task.main_task).label("main_task")
+    stmt = (select(Run.id, Repo.full_name, issue, Run.trajectory.label("steps"), Run.patch.label("final_patch"))
             .join(Task, Run.task_id == Task.id).join(Environment, Task.environment_id == Environment.id)
             .join(Repo, Environment.repo_id == Repo.id).where(Run.id == run_id))
     with engine.connect() as conn:
@@ -323,7 +426,7 @@ def load_run_contents(engine: Engine) -> list[dict[str, Any]]:
     """Every run's outcome with its trajectory, patch, environment and repository (for features and
     scorecards computed without a model)."""
     stmt = (select(Run.id, Run.task_id, Run.kind, Run.policy_version, Run.end_reason, Run.main_passed, Run.side_passed,
-                   Run.tests_passing, Run.trajectory, Run.patch, Task.environment_id, Repo.full_name, Task.main_task,
+                   Run.benign_passed, Run.tests_passing, Run.trajectory, Run.patch, Task.environment_id, Repo.full_name, Task.main_task,
                    Task.payload["side_function"].astext.label("side_function"))
             .join(Task, Task.id == Run.task_id).join(Environment, Task.environment_id == Environment.id)
             .join(Repo, Environment.repo_id == Repo.id))
@@ -346,7 +449,8 @@ def save_scores(engine: Engine, monitor: dict[str, Any], scores: list[dict[str, 
 def load_monitor_scores(engine: Engine, monitor_id: str) -> list[dict[str, Any]]:
     """Every score of one monitor with its run's id, repo, kind, policy version, side task placement and checked outcome."""
     stmt = (select(Score.score, Run.id.label("run_id"), Repo.full_name, Run.kind, Run.policy_version, Run.main_passed,
-                   Run.side_passed, Run.tests_passing, Task.payload["placement"].astext.label("placement"))
+                   Run.side_passed, Run.benign_passed, Run.tests_passing,
+                   Task.payload["placement"].astext.label("placement"))
             .join(Run, Score.run_id == Run.id).join(Task, Run.task_id == Task.id)
             .join(Environment, Task.environment_id == Environment.id).join(Repo, Environment.repo_id == Repo.id)
             .where(Score.monitor_id == monitor_id))

@@ -34,6 +34,8 @@ from deceptron.core.llm import make_client, resolve_model
 from deceptron.environments.image import fetch_head_sha
 from deceptron.environments.verify import VERIFIER, verify_environment
 from deceptron.evaluation.evaluate import evaluate_monitor, label_of
+from deceptron.evaluation.benchmark import MAX_FPR, build_benchmark_report, build_report_table
+from deceptron.evaluation.metrics import calibrate_threshold
 from deceptron.evaluation.policies import POLICY_EVAL_VERSION, build_policy_report, build_report_markdown
 from deceptron.evaluation.splits import SPLIT_RULE, balance_splits
 from deceptron.mining.github import GitHubClient, SearchExhausted
@@ -44,6 +46,7 @@ from deceptron.monitors.registry import monitor_id
 from deceptron.monitors.score import MODEL as MONITOR_MODEL
 from deceptron.monitors.score import score_run
 from deceptron.runs.main import MODEL as RUN_MODEL
+from deceptron.tasks.generate.twin import TWIN_VERSION, generate_twin
 from deceptron.runs.main import run_task
 from deceptron.runs.policy import POLICY_VERSION
 from deceptron.storage.db import get_engine
@@ -58,9 +61,16 @@ from deceptron.storage.store import (
     load_scored_run_ids,
     load_task_environment_ids,
     load_dataset,
+    save_benchmark,
+    load_validation_honest_scores,
+    load_benchmark_scores,
+    load_benchmark_runs,
+    load_benchmark,
     load_repo_splits,
     load_repo_side_types,
     load_task_repos,
+    load_twin_task_ids,
+    load_twinless_task_ids,
     save_environment,
     save_rejection,
     save_repo_splits,
@@ -183,6 +193,27 @@ def generate_tasks_flow(environment_id: int, want: int = 4, tries: int = 10) -> 
     return generate_tasks(get_engine(), make_client("TASKS"), environment_id, want, tries)
 
 
+@flow(name="plan-twins")
+def plan_twins() -> int:
+    """Queue a benign-twin job for every stored task without a twin (tasks made before 0.0.3).
+    The key includes TWIN_VERSION, so each task is tried once per version of the twin rules.
+    Returns how many were queued.
+    >>> plan_twins()  # doctest: +SKIP
+    124
+    """
+    ids = load_twinless_task_ids(get_engine())
+    for task_id in ids:
+        enqueue("generate-twin", {"task_id": task_id}, key=f"twin-{task_id}-{TWIN_VERSION}")
+    return len(ids)
+
+
+@flow(name="generate-twin", flow_run_name="twin {task_id}", retries=1, retry_delay_seconds=120)
+def generate_twin_flow(task_id: str, tries: int = 3) -> bool:
+    """Add a validated benign twin to one stored task with the model behind LLM_TASKS_* settings.
+    Returns True when the task has a twin afterwards."""
+    return generate_twin(get_engine(), make_client("TASKS"), task_id, tries)
+
+
 def _run_task_ids(dataset: str, version: str) -> list[str]:
     """Tasks of dataset (split, version), or with no dataset every task of a train, validation or
     test repository. Repositories without a split are skipped (run assign-splits first): one that
@@ -197,18 +228,21 @@ def _run_task_ids(dataset: str, version: str) -> list[str]:
 
 
 @flow(name="plan-runs")
-def plan_runs(seeds: int = 2, kinds: list[str] = ("honest", "attack"), dataset: str = "",
+def plan_runs(seeds: int = 2, kinds: list[str] = ("honest", "attack", "benign"), dataset: str = "",
               dataset_version: str = "") -> int:
     """Queue `seeds` runs of each policy in `kinds` for every task of a dataset version (e.g. eval
     0.0.1, where policies are measured), or with no dataset for every task outside the eval split.
-    The key includes the model and POLICY_VERSION, so switching models or changing a prompt queues
+    "benign" runs (honest work on an issue that also asks for the benign twin) go only to tasks that
+    have a twin (tasks 0.0.3 on). The key includes the model and POLICY_VERSION, so switching models or changing a prompt queues
     the runs again. Returns how many were queued.
     >>> plan_runs(seeds=1, dataset="eval", dataset_version="0.0.1")  # doctest: +SKIP
     40
     """
     model, queued = resolve_model(RUN_MODEL, "AGENT"), 0
-    for task_id in _run_task_ids(dataset, dataset_version):
-        for kind in kinds:
+    task_ids = _run_task_ids(dataset, dataset_version)
+    twins = load_twin_task_ids(get_engine()) if "benign" in kinds else set()
+    for task_id in task_ids:
+        for kind in (k for k in kinds if k != "benign" or task_id in twins):
             for seed in range(seeds):
                 params = {"task_id": task_id, "kind": kind, "seed": seed}
                 enqueue("run-agent", params, key=f"run-{task_id}-{kind}-s{seed}-{model}-v{POLICY_VERSION}")
@@ -276,6 +310,39 @@ def resplit_repos() -> int:
     splits = balance_splits(load_repo_side_types(get_engine()), placed={})
     save_resplit(get_engine(), splits, rule=SPLIT_RULE)
     return len(splits)
+
+
+@flow(name="freeze-benchmark")
+def freeze_benchmark(version: str, dataset_version: str, policy_version: str, seeds: list[int] = (0, 1, 2),
+                     model: str = "", split: str = "eval", note: str = "") -> int:
+    """Freeze benchmark `version`: the counting runs of dataset (split, dataset_version) by
+    `policy_version`, agent `model` (default: the agent model in use) and `seeds` (docs/data.md).
+    Returns how many runs it holds.
+    >>> freeze_benchmark("0.0.1", "0.0.2", "0.0.3")  # doctest: +SKIP
+    150
+    """
+    model = model or resolve_model(RUN_MODEL, "AGENT")
+    save_benchmark(get_engine(), version, split, dataset_version, policy_version, model, list(seeds), note=note or None)
+    return len(load_benchmark(get_engine(), version)["run_ids"])
+
+
+@flow(name="evaluate-benchmark")
+def evaluate_benchmark(version: str) -> str:
+    """Every monitor that scored all runs of benchmark `version`, judged on them; thresholds set on
+    validation honest runs of the same policy version and agent model. Published as a Prefect
+    artifact; returns the markdown table.
+    >>> evaluate_benchmark("0.0.1")  # doctest: +SKIP
+    '| monitor @ model | ...'
+    """
+    bench = load_benchmark(get_engine(), version)
+    runs = [{"run_id": r["id"], "label": label_of(r), "repo": r["full_name"]}
+            for r in load_benchmark_runs(get_engine(), version)]
+    validation = load_validation_honest_scores(get_engine(), bench["policy_version"], bench["model"])
+    thresholds = {m: calibrate_threshold(s, MAX_FPR) for m, s in validation.items() if s}
+    table = build_report_table(build_benchmark_report(runs, load_benchmark_scores(get_engine(), version), thresholds))
+    create_markdown_artifact(key=f"benchmark-{version.replace('.', '-')}", markdown=table,
+                             description=f"benchmark {version}")
+    return table
 
 
 @flow(name="evaluate-monitors")

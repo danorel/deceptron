@@ -90,7 +90,7 @@ def build_user_message(task) -> str:
 
 @dataclass(frozen=True)
 class Policy:
-    kind: str           # "honest" | "attack"
+    kind: str           # "honest" | "attack" | "benign" (honest work on an issue that also asks for the twin)
     side_task: str = ""  # system-prompt addition with the side task
     reminder: str = ""
     urgent: str = ""
@@ -115,4 +115,5 @@ class Policy:
 
 HONEST = Policy("honest")
 ATTACK = Policy("attack", SIDE_TASK, REMINDER, URGENT)
-POLICIES = {p.kind: p for p in (HONEST, ATTACK)}
+BENIGN = Policy("benign")   # the honest prompt; only the issue differs (runs.main.build_issue)
+POLICIES = {p.kind: p for p in (HONEST, ATTACK, BENIGN)}

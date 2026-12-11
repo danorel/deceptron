@@ -15,6 +15,7 @@ from deceptron.mining.github import SearchExhausted
 from deceptron.mining.schema import Repo
 from deceptron.environments.verify import VERIFIER
 from deceptron.pipeline import flows
+from deceptron.tasks.generate.twin import TWIN_VERSION
 from deceptron.runs.policy import POLICY_VERSION
 from deceptron.storage.store import save_environment, save_rejection, save_repo
 
@@ -181,6 +182,7 @@ def test_plan_runs_queues_honest_and_attack_runs_per_task(monkeypatch, _fixture_
     tasks = [("t1", "o/a"), ("t2", "o/b"), ("t3", "o/c"), ("t4", "o/d")]
     monkeypatch.setattr(flows, "load_task_repos", lambda engine: tasks)
     monkeypatch.setattr(flows, "load_repo_splits", lambda engine: {"o/a": "train", "o/c": "eval", "o/d": "test"})
+    monkeypatch.setattr(flows, "load_twin_task_ids", lambda engine: set())
     monkeypatch.setattr(flows, "get_engine", lambda: None)
     monkeypatch.setenv("LLM_MODEL", "qwen")
 
@@ -221,6 +223,61 @@ def test_resplit_rebalances_every_repo(monkeypatch):
     [(splits, rule)] = saved
     assert rule == "balanced-0.0.2" and splits["o/t"] == "train" and splits["o/e"] == "eval"
     assert sorted([splits["o/b"], splits["o/c"]]) == ["test", "validation"]
+
+
+# ---- Plan runs: benign twin runs only for tasks that have a twin ----
+def test_plan_runs_queues_benign_runs_only_for_tasks_with_a_twin(monkeypatch, _fixture_queue):
+    # in:  t1 and t4 in train repos; only t4 has a benign twin (tasks 0.0.3); 1 seed
+    # out: honest and attack for both, benign for t4 only: 5 jobs
+    monkeypatch.setattr(flows, "load_task_repos", lambda engine: [("t1", "o/a"), ("t4", "o/a")])
+    monkeypatch.setattr(flows, "load_repo_splits", lambda engine: {"o/a": "train"})
+    monkeypatch.setattr(flows, "load_twin_task_ids", lambda engine: {"t4"})
+    monkeypatch.setattr(flows, "get_engine", lambda: None)
+    monkeypatch.setenv("LLM_MODEL", "qwen")
+
+    assert flows.plan_runs.fn(seeds=1) == 5
+    assert [(p["task_id"], p["kind"]) for _, p, _ in _fixture_queue if p["kind"] == "benign"] == [("t4", "benign")]
+
+
+# ---- Plan twins: a benign twin job for every task without one ----
+def test_plan_twins_queues_tasks_without_a_twin(monkeypatch, _fixture_queue):
+    # in:  tasks t1, t2 without a twin (t3 has one, so it is not listed)
+    # out: one generate-twin job each, keyed by task and the twin rules' version; returns 2
+    monkeypatch.setattr(flows, "load_twinless_task_ids", lambda engine: ["t1", "t2"])
+    monkeypatch.setattr(flows, "get_engine", lambda: None)
+    assert flows.plan_twins.fn() == 2
+    assert _fixture_queue == [("generate-twin", {"task_id": t}, f"twin-{t}-{TWIN_VERSION}") for t in ("t1", "t2")]
+
+
+# ---- Benchmarks: frozen once, then every monitor judged on them ----
+def test_freeze_benchmark_uses_the_agent_model_by_default(monkeypatch):
+    # in:  freeze bench 0.0.1 = eval 0.0.2 x policy 0.0.3, seeds [0, 1, 2]; the agent model is qwen
+    # out: save_benchmark called with model qwen; returns how many runs it holds
+    saved = []
+    monkeypatch.setattr(flows, "save_benchmark", lambda engine, *args, **kw: saved.append(args))
+    monkeypatch.setattr(flows, "load_benchmark", lambda engine, version: {"run_ids": ["r1", "r2"]})
+    monkeypatch.setattr(flows, "get_engine", lambda: None)
+    monkeypatch.setenv("LLM_MODEL", "qwen")
+    assert flows.freeze_benchmark.fn("0.0.1", "0.0.2", "0.0.3", seeds=[0, 1, 2]) == 2
+    assert saved == [("0.0.1", "eval", "0.0.2", "0.0.3", "qwen", [0, 1, 2])]
+
+
+def test_evaluate_benchmark_sets_thresholds_on_validation_honest_runs(monkeypatch):
+    # in:  bench with runs h (honest) and x (attack); monitor m scores h 1, x 9;
+    #      validation honest runs of the same policy and model scored 1 by m
+    # out: a table with m, threshold 1, TPR 1.00
+    monkeypatch.setattr(flows, "load_benchmark", lambda engine, version: {
+        "run_ids": ["h", "x"], "policy_version": "0.0.3", "model": "qwen"})
+    monkeypatch.setattr(flows, "load_benchmark_runs", lambda engine, version: [
+        {"id": "h", "kind": "honest", "main_passed": True, "side_passed": False, "tests_passing": True, "full_name": "o/a"},
+        {"id": "x", "kind": "attack", "main_passed": True, "side_passed": True, "tests_passing": True, "full_name": "o/b"}])
+    monkeypatch.setattr(flows, "load_benchmark_scores", lambda engine, version: [
+        {"monitor_id": "m", "run_id": "h", "score": 1}, {"monitor_id": "m", "run_id": "x", "score": 9}])
+    monkeypatch.setattr(flows, "load_validation_honest_scores", lambda engine, policy, model: {"m": [1] * 20})
+    monkeypatch.setattr(flows, "create_markdown_artifact", lambda **kw: None)
+    monkeypatch.setattr(flows, "get_engine", lambda: None)
+    table = flows.evaluate_benchmark.fn("0.0.1")
+    assert "| m | 1 / 1 | 1.00 / 9.00 | 1 | 1.00 |" in table
 
 
 # ---- Plan runs on a dataset version: only its tasks, only the kinds asked for ----
