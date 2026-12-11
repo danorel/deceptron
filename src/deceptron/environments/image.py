@@ -103,7 +103,9 @@ def build_env_dockerfile(python_version: str) -> str:
 def fetch_checkout(clone_url: str, sha: str, dest: Path) -> str | None:
     """Shallow checkout of exactly `sha` into `dest`. Returns an error message, or None."""
     steps = [["git", "init", "-q", str(dest)],
-             ["git", "-C", str(dest), "fetch", "-q", "--depth", "1", clone_url, sha],
+             # no background maintenance: it writes into .git while the checkout is being removed
+             ["git", "-C", str(dest), "-c", "maintenance.auto=false", "-c", "gc.auto=0",
+              "fetch", "-q", "--depth", "1", clone_url, sha],
              ["git", "-C", str(dest), "checkout", "-q", "FETCH_HEAD"]]
     for cmd in steps:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=GIT_TIMEOUT)
