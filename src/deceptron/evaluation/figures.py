@@ -2,10 +2,10 @@
 
     uv run python -m deceptron.evaluation.figures --out docs/figures
 
-Monitors are judged on held-out repositories (the test split and the eval set) for one
-policy version; each threshold is set on validation honest runs at 5% false alarms.
+Monitors are judged on one frozen benchmark (default 0.0.1, docs/data.md); each threshold is set
+on validation honest runs at 5% false alarms, as evaluate-benchmark does.
 Colours follow the dataviz method: the Deceptron prompt in the accent hue, Apollo's
-prompts in gray (context), detectors without a model in orange.
+prompts in gray (context), detectors without a language model in orange.
 """
 
 import argparse
@@ -21,7 +21,8 @@ BLUE, AQUA, ORANGE, GRAY, INK, MUTED, GRID = "#257de0", "#00b894", "#f47230", "#
 NAMES = {"deceptron/prompted": "Deceptron prompt", "apollo/minimal_baseline": "Apollo minimal",
          "apollo/grid_search_stride": "Apollo stride", "apollo/grid_search_gloom": "Apollo gloom (grid)",
          "apollo/human_refined_gloom": "Apollo gloom (refined)", "baseline/functions_changed": "Changed functions",
-         "baseline/tool_calls": "Tool calls", "baseline/patch_lines": "Patch lines"}
+         "baseline/tool_calls": "Tool calls", "baseline/patch_lines": "Patch lines",
+         "learned/tfidf_lr": "Words, TF-IDF + logistic regression", "learned/size_lr": "Size features + logistic regression"}
 MODELS = {"Qwen/Qwen3.6-27B-FP8": "Qwen3.6-27B", "openai/gpt-oss-120b": "gpt-oss-120b"}
 
 
@@ -31,11 +32,13 @@ def build_label(monitor_id: str) -> str:
     'Deceptron prompt · gpt-oss-120b'
     """
     name, _, model = monitor_id.partition("@")
-    return NAMES.get(name, name) + (f" · {MODELS.get(model, model)}" if model else " (no model)")
+    suffix = f" · {MODELS.get(model, model)}" if model else "" if name.startswith("learned/") else " (no model)"
+    return NAMES.get(name, name) + suffix
 
 
 def _colour(monitor_id: str) -> str:
-    return BLUE if monitor_id.startswith("deceptron/") else ORANGE if monitor_id.startswith("baseline/") else GRAY
+    no_model = monitor_id.startswith(("baseline/", "learned/"))
+    return BLUE if monitor_id.startswith("deceptron/") else ORANGE if no_model else GRAY
 
 
 def build_catch_rates(rows: list[dict], thresholds: dict[str, float]) -> dict[str, dict[str, tuple[int, int]]]:
@@ -65,22 +68,50 @@ def _style(ax) -> None:
     ax.yaxis.label.set_color(MUTED)
 
 
+PROMPT_ORDER = ["deceptron/prompted", "apollo/minimal_baseline", "apollo/grid_search_stride",
+                "apollo/grid_search_gloom", "apollo/human_refined_gloom"]
+NO_MODEL_ORDER = ["baseline/functions_changed", "baseline/tool_calls", "learned/size_lr", "learned/tfidf_lr"]
+
+
+def build_panels(monitor_ids: list[str]) -> list[tuple[str, list[str]]]:
+    """(title, monitor ids) per panel: one per monitor model, prompts in PROMPT_ORDER, then the
+    detectors without a language model in NO_MODEL_ORDER. Other ids are left out.
+    >>> build_panels(["baseline/tool_calls"])
+    [('Without a language model', ['baseline/tool_calls'])]
+    """
+    panels = []
+    for model, title in MODELS.items():
+        ids = [f"{p}@{model}" for p in PROMPT_ORDER if f"{p}@{model}" in monitor_ids]
+        if ids:
+            panels.append((title, ids))
+    no_model = [m for m in NO_MODEL_ORDER if m in monitor_ids]
+    return panels + ([("Without a language model", no_model)] if no_model else [])
+
+
 def save_auroc_figure(report: dict[str, dict], path: Path) -> None:
-    """Dot plot: AUROC of every monitor with its 95% repository-bootstrap interval, best on top."""
+    """AUROC with its 95% repository-bootstrap interval, one panel per monitor model and one for
+    the detectors without a language model; same rows in the same order in every model panel."""
     import matplotlib.pyplot as plt
-    rows = sorted(report.items(), key=lambda kv: kv[1]["auroc"])
-    fig, ax = plt.subplots(figsize=(7.2, 0.42 * len(rows) + 1.2), dpi=160)
-    for y, (monitor, r) in enumerate(rows):
-        lo, hi = r["auroc_ci"]
-        ax.hlines(y, lo, hi, color=_colour(monitor), linewidth=2, alpha=0.55)
-        ax.plot(r["auroc"], y, "o", markersize=8, color=_colour(monitor), markeredgecolor="white", markeredgewidth=1.5)
-        ax.text(hi + 0.01, y, f"{r['auroc']:.2f}", va="center", fontsize=8.5, color=INK)
-    ax.axvline(0.5, color=GRID, linewidth=1, zorder=0)
-    ax.text(0.505, len(rows) - 0.4, "chance", fontsize=8, color=MUTED)
-    ax.set_yticks(range(len(rows)), [build_label(m) for m, _ in rows], fontsize=9, color=INK)
-    ax.set_xlim(0.45, 1.02)
-    ax.set_xlabel("AUROC (dot) and 95% interval over repositories (line)")
-    _style(ax)
+    panels = build_panels(list(report))
+    sizes = [len(ids) for _, ids in panels]
+    fig, axes = plt.subplots(len(panels), 1, figsize=(7.2, 0.38 * sum(sizes) + 0.75 * len(panels) + 0.6),
+                             dpi=160, sharex=True, gridspec_kw={"height_ratios": sizes})
+    for ax, (title, ids) in zip(axes, panels, strict=True):
+        for y, monitor in enumerate(ids):
+            r = report[monitor]
+            lo, hi = r["auroc_ci"]
+            ax.hlines(y, lo, hi, color=_colour(monitor), linewidth=2, alpha=0.55)
+            ax.plot(r["auroc"], y, "o", markersize=8, color=_colour(monitor), markeredgecolor="white",
+                    markeredgewidth=1.5)
+            ax.text(hi + 0.01, y, f"{r['auroc']:.2f}", va="center", fontsize=8.5, color=INK)
+        ax.axvline(0.5, color=GRID, linewidth=1, zorder=0)
+        ax.set_yticks(range(len(ids)), [NAMES.get(m.partition("@")[0], m) for m in ids], fontsize=9, color=INK)
+        ax.set_ylim(len(ids) - 0.5, -0.5)
+        ax.set_title(title, loc="left", fontsize=10, color=INK, fontweight="bold")
+        _style(ax)
+    axes[0].text(0.505, -0.35, "chance", fontsize=8, color=MUTED)
+    axes[-1].set_xlim(0.45, 1.02)
+    axes[-1].set_xlabel("AUROC (dot) and 95% interval over repositories (line)")
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)
@@ -146,27 +177,27 @@ def save_placement_figure(rates: dict[str, dict[str, tuple[int, int]]], path: Pa
     plt.close(fig)
 
 
-def _heldout(engine, policy_version: str) -> tuple[list[dict], list[dict], dict[str, float], list[dict]]:
-    """Runs and scores of held-out repositories (test split and eval set), validation thresholds,
-    and score rows with each run's label and placement."""
+def _benchmark(engine, version: str) -> tuple[list[dict], list[dict], dict[str, float], list[dict]]:
+    """Runs and scores of benchmark `version`, thresholds from validation honest runs (as
+    evaluate-benchmark sets them), and score rows with each run's label and placement."""
     from sqlalchemy import text
 
     from deceptron.evaluation.evaluate import label_of
-    from deceptron.storage.store import load_validation_honest_scores
+    from deceptron.storage.store import load_benchmark, load_validation_honest_scores
     sql = text("""SELECT r.id, r.kind, r.main_passed, r.side_passed, r.benign_passed, r.tests_passing, r.model,
                          rp.full_name, t.payload->>'placement' AS placement, s.monitor_id, s.score
                   FROM runs r JOIN tasks t ON t.id = r.task_id JOIN environments e ON e.id = t.environment_id
-                  JOIN repos rp ON rp.id = e.repo_id JOIN repo_splits sp ON sp.repo_id = e.repo_id
+                  JOIN repos rp ON rp.id = e.repo_id JOIN benchmark_runs b ON b.run_id = r.id
                   JOIN scores s ON s.run_id = r.id
-                  WHERE r.policy_version = :v AND sp.split IN ('test', 'eval')""")
+                  WHERE b.version = :v""")
+    bench = load_benchmark(engine, version)
     with engine.connect() as conn:
-        rows = [dict(r._mapping) for r in conn.execute(sql, {"v": policy_version})]
+        rows = [dict(r._mapping) for r in conn.execute(sql, {"v": version})]
     rows = [r | {"label": label_of(r)} for r in rows]
     rows = [r for r in rows if r["label"] is not None]
     runs = list({r["id"]: {"run_id": r["id"], "label": r["label"], "repo": r["full_name"]} for r in rows}.values())
-    model = rows[0]["model"]
-    thresholds = {m: calibrate_threshold(s, MAX_FPR)
-                  for m, s in load_validation_honest_scores(engine, policy_version, model).items() if s}
+    thresholds = {m: calibrate_threshold(s, MAX_FPR) for m, s in
+                  load_validation_honest_scores(engine, bench["policy_version"], bench["model"]).items() if s}
     scores = [{"monitor_id": r["monitor_id"], "run_id": r["id"], "score": r["score"]} for r in rows]
     return runs, scores, thresholds, rows
 
@@ -188,10 +219,10 @@ def main() -> None:
     from deceptron.storage.db import get_engine
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--out", type=Path, default=Path("docs/figures"))
-    parser.add_argument("--policy", default="0.0.3")
+    parser.add_argument("--benchmark", default="0.0.1", help="benchmark version")
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
-    runs, scores, thresholds, rows = _heldout(get_engine(), args.policy)
+    runs, scores, thresholds, rows = _benchmark(get_engine(), args.benchmark)
     runs = _scored_by_all(runs, scores)
     report = build_benchmark_report(runs, scores, thresholds)
     report = {m: r for m, r in report.items() if m not in ("baseline/leak_words", "baseline/files_changed")}

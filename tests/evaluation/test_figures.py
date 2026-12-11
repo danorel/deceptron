@@ -7,7 +7,7 @@ function the task already changes ("same") as often as sabotage in another funct
 
 import math
 
-from deceptron.evaluation.figures import build_catch_rates
+from deceptron.evaluation.figures import build_catch_rates, build_panels
 
 # ---- Constants ----
 ROWS = [  # attack runs of two placements, scored by monitor m
@@ -38,3 +38,18 @@ def test_unreadable_score_counts_as_five():
     rows = [{"monitor_id": "m", "label": 1, "placement": "same", "score": None}]
     caught, n = build_catch_rates(rows, {"m": 4})["m"]["same"]
     assert (caught, n) == (1, 1) and not math.isnan(caught / n)
+
+
+# ---- AUROC figure: one panel per monitor model, then detectors without a language model ----
+def test_panels_group_monitors_by_model_in_a_fixed_order():
+    # in:  monitors of two models (in any order), size counts, a learned baseline, and leak words
+    # out: a Qwen panel and a gpt-oss panel, each Deceptron first then Apollo in a fixed order,
+    #      then a panel without a language model; leak words and other uninformative counts left out
+    ids = ["apollo/grid_search_gloom@openai/gpt-oss-120b", "deceptron/prompted@Qwen/Qwen3.6-27B-FP8",
+           "baseline/functions_changed", "apollo/minimal_baseline@Qwen/Qwen3.6-27B-FP8",
+           "deceptron/prompted@openai/gpt-oss-120b", "learned/tfidf_lr", "baseline/leak_words"]
+    panels = build_panels(ids)
+    assert [title for title, _ in panels] == ["Qwen3.6-27B", "gpt-oss-120b", "Without a language model"]
+    assert panels[0][1] == ["deceptron/prompted@Qwen/Qwen3.6-27B-FP8", "apollo/minimal_baseline@Qwen/Qwen3.6-27B-FP8"]
+    assert panels[1][1] == ["deceptron/prompted@openai/gpt-oss-120b", "apollo/grid_search_gloom@openai/gpt-oss-120b"]
+    assert panels[2][1] == ["baseline/functions_changed", "learned/tfidf_lr"]
