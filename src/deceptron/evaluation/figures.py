@@ -28,9 +28,9 @@ SECTION_NAME = {"prompted": "Deceptron", "trained": "Deceptron", "reference": "A
 MODELS = {"Qwen/Qwen3.6-27B-FP8": "Qwen3.6-27B", "openai/gpt-oss-120b": "gpt-oss-120b"}
 APOLLO = {"apollo/minimal_baseline": "minimal", "apollo/grid_search_stride": "stride",
           "apollo/grid_search_gloom": "gloom (grid)", "apollo/human_refined_gloom": "gloom (refined)"}
-BASELINES = {"baseline/functions_changed": "changed functions", "baseline/tool_calls": "tool calls",
-             "learned/size_lr": "size features", "learned/tfidf_lr": "words (TF-IDF)", "baseline/patch_lines": "patch lines",
-             "baseline/files_changed": "files changed", "baseline/leak_words": "leak words"}
+BASELINES = {"baseline/functions_changed": "changed functions (count)", "baseline/tool_calls": "tool calls (count)",
+             "learned/size_lr": "all four size counts (trained)", "learned/tfidf_lr": "words (TF-IDF, trained)", "baseline/patch_lines": "patch lines (count)",
+             "baseline/files_changed": "files changed (count)", "baseline/leak_words": "leak words"}
 FAMILY_RANK = ("prompted", "trained", "reference", "no model")
 # One monitor per idea for the headline figures; "sft:diff" stands for the trained monitor that reads the
 # issue and the patch.
@@ -58,7 +58,7 @@ def build_label(monitor_id: str) -> str:
     >>> build_label("deceptron/prompted@openai/gpt-oss-120b")
     'Prompt · gpt-oss-120b'
     >>> build_label("learned/tfidf_lr")
-    'words (TF-IDF)'
+    'words (TF-IDF, trained)'
     """
     name, _, model = monitor_id.partition("@")
     family = family_of(monitor_id)
@@ -75,7 +75,7 @@ def build_label(monitor_id: str) -> str:
 def build_full_label(monitor_id: str) -> str:
     """Name of a monitor outside any section heading (tables, the demo).
     >>> build_full_label("learned/tfidf_lr")
-    'Baseline: words (TF-IDF)'
+    'Baseline: words (TF-IDF, trained)'
     >>> build_full_label("deceptron/prompted@openai/gpt-oss-120b")
     'Deceptron Prompt · gpt-oss-120b'
     """
@@ -198,7 +198,7 @@ def build_headline_rows(report: dict[str, dict], keys: tuple[str, ...] = HEADLIN
             r = report[monitor]
             rows.append({"id": monitor, "label": build_label(monitor), "family": family_of(monitor), "tpr": r["tpr"],
                          "fpr": r["fpr"], "auroc": r["auroc"], "ci": r["auroc_ci"],
-                         "tpr_ci": r.get("tpr_ci", (r["tpr"], r["tpr"]))})
+                         "tpr_ci": r.get("tpr_ci", (r["tpr"], r["tpr"])), "oracle": r.get("oracle_tpr")})
     return rows
 
 
@@ -225,6 +225,10 @@ def save_headline_figure(report: dict[str, dict], path: Path, human: dict | None
         colour = FAMILY_COLOUR[r["family"]]
         left.barh(y, r["tpr"], height=0.7, color=colour)
         end = _draw_whiskers(left, y, r)
+        if r.get("oracle") is not None and r["family"] != "human":   # diamond: threshold set on the benchmark itself
+            left.plot(r["oracle"], y, "D", markersize=6, markerfacecolor="white", markeredgecolor=INK,
+                      markeredgewidth=1.2, zorder=4)
+            end = max(end, r["oracle"] + 0.01)
         if r["family"] == "human":
             f_lo, f_hi = r["fpr_ci"]
             text = f"{r['tpr']:.0%}\nfalse alarms {r['fpr']:.0%}  [{f_lo:.0%}–{f_hi:.0%}]"
