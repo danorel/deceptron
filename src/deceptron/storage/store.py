@@ -466,6 +466,15 @@ def load_run_outcomes(engine: Engine) -> list[dict[str, Any]]:
         return [dict(r._mapping) for r in conn.execute(stmt)]
 
 
+def load_task_ids_in_split(engine: Engine, split: str) -> list[str]:
+    """Ids of the tasks whose repository sits in `split` (docs/data.md), oldest first."""
+    stmt = (select(Task.id).join(Environment, Task.environment_id == Environment.id)
+            .join(RepoSplit, RepoSplit.repo_id == Environment.repo_id).where(RepoSplit.split == split)
+            .order_by(Task.created_at, Task.id))
+    with engine.connect() as conn:
+        return list(conn.scalars(stmt))
+
+
 def load_training_runs(engine: Engine, policy_version: str) -> list[dict[str, Any]]:
     """Runs of `policy_version` with what the SFT export needs: outcome (decides the label), split,
     repository, task, placement and side task (only to check it never reaches the text)."""

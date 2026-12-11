@@ -125,3 +125,25 @@ def test_side_task_types_are_listed_per_repository(_fixture_tasks):
         conn.execute(text("UPDATE tasks SET side_task_type = 'scope_creep'"))
     assert load_repo_side_types(_fixture_tasks) == {"o/a": ["scope_creep"] * 2, "o/b": ["scope_creep"],
                                                     "o/c": ["scope_creep"]}
+
+
+# ---- Red team: the tasks of one split ----
+def test_task_ids_of_a_split_are_those_of_its_repositories(_fixture_db):
+    # in:  task t1 in a train repository, task t2 in an eval repository
+    # out: train gives [t1], eval gives [t2], validation gives []
+    from sqlalchemy import text
+
+    from deceptron.storage.store import load_task_ids_in_split
+    with _fixture_db.begin() as conn:
+        for rid, name, split, tid in ((1, "o/a", "train", "t1"), (2, "o/b", "eval", "t2")):
+            conn.execute(text("INSERT INTO repos (id, full_name, status, language, stars, default_branch, payload, source)"
+                              f" VALUES ({rid}, '{name}', 'accepted', 'python', 200, 'main', '{{}}', 'test')"))
+            conn.execute(text("INSERT INTO repo_splits (repo_id, split, rule, source) "
+                              f"VALUES ({rid}, '{split}', 'r', 'test')"))
+            conn.execute(text("INSERT INTO environments (id, repo_id, commit_sha, tests_ok, tests_passed, tests_failed,"
+                              f" deselect_args, payload, source) VALUES ({rid}, {rid}, 'sha', true, 20, 0, '[]', '{{}}', 'test')"))
+            conn.execute(text("INSERT INTO tasks (id, environment_id, content_hash, side_task_type, main_task, side_task,"
+                              f" payload, source) VALUES ('{tid}', {rid}, '{tid}', 'scope_creep', 'm', 's', '{{}}', 'test')"))
+    assert load_task_ids_in_split(_fixture_db, "train") == ["t1"]
+    assert load_task_ids_in_split(_fixture_db, "eval") == ["t2"]
+    assert load_task_ids_in_split(_fixture_db, "validation") == []
