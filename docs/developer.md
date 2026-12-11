@@ -408,7 +408,7 @@ Notes:
 
 ## Known defects to keep in mind
 
-The [plan](plan.md#where-things-stood-when-work-paused-in-august-2026) has the
+The [plan](plan.md#what-was-broken-in-august-and-what-is-fixed) has the
 details. In short:
 
 - Environments made by verification rules older than `VERIFIER` can report too

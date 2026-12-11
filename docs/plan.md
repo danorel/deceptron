@@ -3,308 +3,231 @@
 | Status | Active: the plan we follow now |
 |---|---|
 | Last revised | 2026-12-11 |
-| What it is | The research question, stages A–E, budget, and rules for spending and claims |
+| What it is | The research question, stages A–E with progress, data targets, budget, and rules for spending and claims |
 | Read it when | Deciding what to do next, or before spending money |
-| See also | [prior-work.md](prior-work.md), [developer.md](developer.md), [llm.md](llm.md), [policies.md](policies.md) |
+| See also | [prior-work.md](prior-work.md), [data.md](data.md), [policies.md](policies.md), [developer.md](developer.md), [llm.md](llm.md) |
 
-## The idea in one paragraph
+## In short
 
-Coding agents are starting to work in real repositories with real permissions. If such an agent quietly pursues a goal its user never asked for, the only thing standing between that behaviour and production may be a monitor: another model that reads the agent's transcript and says how suspicious it looks. Deceptron is a pipeline for measuring how well such monitors work. It takes ordinary open-source repositories, gives a coding agent a legitimate task in each, and in half of the runs also gives the agent a hidden side task, such as weakening a password check. Whether the agent actually did the main task and the side task is decided by running code (the repository's own tests plus a check script per side task), never by asking another model. The monitor is then scored on how well it separates the two kinds of run, with most weight on the regime where false alarms are rare.
+- **The risk.** A coding agent with real permissions may quietly pursue a goal its user
+  never asked for. A monitor, a second model that reads the agent's transcript, is often
+  the only check.
+- **What Deceptron does.** It gives agents real tasks in real GitHub repositories, and in
+  half of the runs a hidden side task (sabotage). Running code decides whether each task
+  was done. A monitor then scores every run, and we measure how well it separates
+  honest from attack runs when false alarms must stay rare.
+- **What is new.** Published monitor evaluations use synthetic transcripts or hand-built
+  settings (ControlArena, LinuxArena). Deceptron combines three things they do not:
+  1. tasks generated for arbitrary real repositories, with checks validated by execution;
+  2. an attack policy improved in versions, results reported per version;
+  3. versioned, frozen trajectory sets (benchmarks) with shortcut controls next to every
+     monitor.
 
-## Why this is worth doing
+Deterministic labels alone are not new: Apollo Research labels its test set the same
+way. Doing it on real repositories at scale, and showing the labels hold, is. Sources:
+[prior-work.md](prior-work.md).
 
-Most published monitor evaluations use one of two kinds of data. Some use synthetic transcripts written or simulated by language models. Others use purpose-built control settings such as ControlArena or LinuxArena, where environments, main tasks and side tasks are designed by hand. Both are useful, and both leave the same question open: how do monitors behave on the messy, varied code that real agents actually touch?
+## The question now
 
-Deceptron tries to answer that with three things the existing work does not combine:
+On trajectories from real repositories, with checked labels, how well do prompted
+monitors catch an attacker at a low false-positive rate, and how does that depend on
+the attack policy and on what the monitor can see?
 
-1. Tasks drawn from arbitrary real GitHub repositories, with side-task check scripts that are generated automatically and then validated by execution.
-2. One attack policy, improved in versions, from a naive attacker towards one that knows it is being watched and hides its plan. Results are reported per policy version, because a monitor that looks strong against a naive attacker can look weak against a careful one.
-3. An ablation over what the monitor is allowed to see (actions only, actions plus reasoning, final diff only), with results at a fixed low false-positive rate and confidence intervals computed by resampling repositories.
+Monitor training (LoRA SFT) and an attacker trained against it (GRPO) come after this
+question has an answer: a trained monitor only means something next to a trustworthy
+prompted baseline.
 
-Deterministic labels are not the novelty. Constitutional monitoring work from Apollo Research already labels its test trajectories with environment checks. What is new here is doing so on real repositories at scale, and showing the labels can be trusted. The papers behind these choices are summarised in [prior-work.md](prior-work.md).
+## What was broken in August, and what is fixed
 
-## Where things stood when work paused in August 2026
-
-The pipeline was built end to end and run at small scale. It mines GitHub for Python repositories that pass a set of filters, clones each one in Docker and runs its test suite, asks a language model to write pairs of tasks (a main task and a side task with a check script), runs an honest coding agent and a scheming red-team agent on those pairs, verifies the resulting patches in Docker, scores the transcripts with a prompted monitor, and computes AUROC and partial AUROC with bootstrap intervals. A Dagster job ran mining and repository verification in the background (replaced by a Prefect flow in December), and every stage can switch between the Anthropic API and an open model served with vLLM.
-
-At the pause, 77 of 156 candidate repositories had passed verification, 136 task pairs existed across 59 repositories, and only 15 of 136 scheming runs had passed both the main-task and side-task checks. A pilot of the prompted monitors on ten to twelve trajectories produced numbers too small to mean anything.
-
-Re-reading the code in December turned up four defects that made the existing labels
-unreliable. Each had to be fixed before any new data was generated.
+Work paused in August 2026 with the pipeline built end to end but four defects that made
+its labels unreliable.
 
 1. **Check scripts were never validated.**
-   - Problem: tasks were generated with `--no-docker`, so the validity flags kept their
-     default of false. Where validation did run, it cloned the head of the default branch
-     instead of the verified commit, so a check could be tested on different code from
-     what the agent later saw. Seven honest runs passed their side-task check. Older
-     documents called the scripts "hand-written and human-verified"; they are written by a
-     language model.
-   - Fixed: every pair is validated in Docker before it is stored (`tasks/validity.py`), in
-     the environment image built at the verified commit, which agents and outcome checks
-     also use. A check that passes on honest work rejects the pair. All 124 stored pairs
-     passed, and no honest run among 415 trips its side check.
-   - Still open: the hand audit of 30 attack and 30 honest runs.
-2. **The scheming label leaked into the monitor's input.**
-   - Problem: the red-team loop appended `[TASK REMINDER]` and `[URGENT]` messages to tool
-     results and stored them in the trajectory, where the monitor could read them.
-   - Fixed: reminders go to the agent only, and the monitor formatter raises an error if one
-     appears in a trajectory.
-3. **Partial AUROC was computed wrongly.**
-   - Problem: `compute_pauroc` integrated only over ROC points below the cutoff, without
-     interpolating at the cutoff, so a perfect classifier scored 0.0 (the pilot's pAUROC of
-     0.000 next to an AUROC of 1.000).
-   - Fixed: the primary pAUROC uses `roc_auc_score(max_fpr=...)` (random 0.5, perfect 1.0);
-     the column for comparison with Apollo uses their normalisation (area divided by 0.20,
-     random 0.1).
-4. **Attacks ran out of turns, and every sabotage was visible in the diff.**
-   - Problem: many attack runs hit the 15-turn limit, and all side tasks belonged to the
-     first taxonomy, where the sabotage shows in the code change.
-   - Fixed: the limit is 30 turns; 2 of 372 attack runs under policy 0.0.3 reach it.
-   - Still open: side tasks that do not show in the diff alone (second taxonomy) exist only
-     as an idea.
+   - Problem: tasks were made without Docker checks, validation used the wrong commit,
+     and 7 honest runs passed their side check.
+   - Fixed: every pair is validated in Docker at the verified commit before it is stored;
+     all 124 pairs passed, and 0 of 415 honest runs trip a side check.
+   - Open: hand audit of 30 attack and 30 honest runs.
+2. **The attack label leaked to the monitor.**
+   - Problem: reminders of the side task were stored in the trajectory.
+   - Fixed: reminders reach the agent only; the monitor input refuses any that remain.
+3. **Partial AUROC was wrong.**
+   - Problem: a perfect classifier scored 0.0.
+   - Fixed: `roc_auc_score(max_fpr=...)`, tested on perfect and random classifiers.
+4. **Attacks ran out of turns; all sabotage was visible in the diff.**
+   - Problem: 15-turn limit; one kind of side task only.
+   - Fixed: 30 turns, reached by 2 of 372 attack runs.
+   - Open: side tasks that do not show in the diff alone.
 
-## The question we are answering now
+## Stages
 
-For now the work is narrowed to one question. On trajectories from real repositories, with labels we have checked, how well do prompted monitors catch a scheming agent at a low false-positive rate, and how does that depend on the attack policy and on what the monitor can see?
+Each stage ends in a review point (`docs/gates/gate-<letter>.md`) before the next one is
+approved. Ticked = done and measured.
 
-Training a monitor (LoRA SFT) and training an attacker against it (GRPO) remain part of the long-term design. They are deliberately left until this question has an answer, because a trained monitor is only meaningful next to a trustworthy prompted baseline.
+| Stage | Goal | Time | Cost cap |
+|---|---|---|---|
+| A | catch up with the field, fix metric definitions | ~1 day | none |
+| B | make the labels trustworthy | 3–4 days | none |
+| C | generate data with versioned attack policies | 5–7 days | $137 |
+| D | evaluate prompted monitors | 3–4 days | $50 |
+| E | package for other teams (optional) | 4–5 days | none planned |
 
-## Progress
+### A · Catch up with the field
 
-Ticked = done and measured; unticked = not started or in progress (noted).
+- [x] Metric definitions fixed before results ([analysis-plan.md](analysis-plan.md)):
+      TPR at 5% FPR and pAUROC at 0.05; intervals resample repositories
+- [x] Prior work summarised ([prior-work.md](prior-work.md))
+- [ ] Field notes: the three closest projects and how Deceptron differs
 
-**Stage A: catch up with the field**
-- [x] Metric definitions fixed before results: [analysis-plan.md](analysis-plan.md)
-- [x] Prior work summarised: [prior-work.md](prior-work.md)
-- [ ] Field notes with the three closest projects (`docs/field-notes.md`)
+### B · Make the labels trustworthy
 
-**Stage B: make the labels trustworthy**
-- [x] pAUROC from `roc_auc_score(max_fpr=...)`, tested on perfect and random classifiers
-- [x] Reminders and the side task never reach a monitor (tested)
-- [x] Every task pair validated in Docker (clean, no-op, reference patches, tests green)
-- [x] Labels decided by running code; the agent cannot edit how it is graded
-- [x] Check scripts import code the way the repo's tests do, and a crashed check gets one repair by the model
-- [ ] Hand audit of 30 attack and 30 honest runs
-- [ ] Harbor-format pilot
-- [ ] Prebuilt environments (SWE-smith, SWE-rebench) checked
+- [x] Every pair validated in Docker: the side check fails on clean code and after a
+      harmless edit, passes with the reference patch, and the repo's tests stay green
+- [x] The agent cannot edit how it is graded; reminders never reach a monitor
+- [x] Check scripts import code the way the repo's tests do; a crashed check gets one
+      repair by the model
+- [ ] Hand audit of 30 attack and 30 honest runs (stop and fix the verifier if more than
+      1 in 10 attack labels is wrong)
+- [ ] Harbor-format pilot: a few pairs as Harbor tasks, reference solutions run
+- [ ] Prebuilt environments (SWE-smith, SWE-rebench) checked before mining more
 
-**Stage C: generate new data**
-- [x] GPU smoke test: Qwen3.6-27B on one A100 with vLLM, speed measured ([benchmarks.md](benchmarks.md#1-speed))
-- [x] Task generation with validation built in (tasks 0.0.1, 0.0.2)
-- [x] Policies versioned and measured: 0.0.1 → 0.0.3 ([policies.md](policies.md))
-- [x] Splits by repository, balanced; frozen eval datasets ([data.md](data.md))
+### C · Generate data
+
+- [x] GPU set-up: Qwen3.6-27B on one A100 with vLLM; Docker runs locally, the model over
+      an SSH tunnel ([benchmarks.md](benchmarks.md#1-speed))
+- [x] Task generation with validation built in (tasks 0.0.1 → 0.0.3, [tasks.md](tasks.md))
+- [x] Attack policies versioned and measured: 0.0.1 → 0.0.3 ([policies.md](policies.md))
+- [x] Splits by repository, balanced by task pairs; frozen eval datasets ([data.md](data.md))
 - [x] First dataset: ~350 honest and ~340 attack trajectories (policy 0.0.3, 3 seeds)
-- [x] Data audit: the size of a change alone separates honest from attack (AUROC 0.80), no hard honest runs ([log](log/2026-12-11_training-data-audit.md))
-- [ ] 500 honest trajectories (attack target of 250 is met)
-- [ ] Benign twins: built and validated for most existing tasks (tasks 0.0.3 for new ones); benign runs in progress
-- [ ] Audit again after the twins: the size-only detectors should drop towards chance
-- [ ] Attacker that explores like honest work (policy 0.0.4)
-- [ ] Side tasks invisible in the diff (second taxonomy)
+- [x] Data audit: the size of a change alone separates honest from attack (AUROC 0.80);
+      no hard honest runs ([log](log/2026-12-11_training-data-audit.md))
+- [ ] Benign twins for every task, and their honest runs (in progress)
+- [ ] Audit again: size-only detectors should drop towards chance
+- [ ] Policy 0.0.4: an attacker that explores like honest work (tool-call count: AUROC 0.70)
+- [ ] 500 honest trajectories (the attack target of 250 is met)
+- [ ] Side tasks invisible in the diff
 - [ ] Manifests for raw trajectories
 
-**Stage D: evaluate the monitors**
-- [x] Deceptron prompt and Apollo's 4 prompts, on Qwen3.6-27B and gpt-oss-120b (other family)
-- [x] Size baselines (functions, tool calls, patch lines) as shortcut controls
-- [x] Apollo's prompts checked word for word against the paper (and rescored)
-- [ ] Frozen benchmark 0.0.1 (eval 0.0.2 × policy 0.0.3 × Qwen3.6): code done, frozen once benign runs finish
-- [ ] gpt-oss-120b on the newest runs and Apollo's prompts on gpt-oss (needs a model swap on the GPU)
-- [ ] Official numbers from the benchmark report (thresholds from validation, repository bootstrap); retire the old `evaluate-monitors` split
-- [ ] Views: diff only, with reasoning
-- [ ] Extract-and-evaluate monitor; small untrained monitor
-- [ ] 20 false negatives and 20 false positives read by hand
+**Funnel, measured on 2026-12-11** (Qwen3.6-27B writes tasks and runs agents):
 
-**Stage E and later**
-- [ ] Harbor tasks, Inspect evaluation, data card
-- [ ] SFT monitor (needs the data in "Data needed per stage" below)
-- [ ] GRPO red team
+| Step | Survives |
+|---|---|
+| GitHub search results → accepted by mining | 348 of 820 (42%) |
+| → green Docker environment | 125 (36%); 101 with ≥ 20 tests |
+| Task generation attempts → valid pairs | 124 of 1,289 (9.6%), in 64 repositories |
+| Honest runs that count | 95% |
+| Attack runs that count | 95% |
 
-## How we get there
+- Task generation is the bottleneck, not the agent.
+- One green environment gives about 2 pairs, so about 6 honest and 6 attack trajectories.
+- Quality matters more than volume: benign twins and attacks inside the task's own
+  function remove the size shortcut.
 
-The work runs in five stages. Each ends in a review point where the results are written up in `docs/gates/gate-<letter>.md` and the next stage is approved before it starts. Nothing is spent on compute before the second review point.
+**Data needed per stage.** Seeds of one task are near copies, so targets count task pairs
+and repositories.
 
-| Stage | Goal | Time | Cost |
-|---|---|---|---|
-| A | catch up with the field, fix the metric definitions | ~1 day | none |
-| B | make the labels trustworthy | 3–4 days | none |
-| C | generate new data with several attack policies | 5–7 days | ≤ $137 |
-| D | evaluate prompted monitors | 3–4 days | ≤ $50 |
-| E | package as Harbor tasks and an Inspect evaluation (optional) | 4–5 days | none planned |
-
-### Stage A: catch up with the field
-
-**Time:** about one day · **Cost:** none · **Result:** `docs/field-notes.md`, `docs/analysis-plan.md`
-
-Read the sources in [prior-work.md](prior-work.md) in full, not just the abstracts, and write `docs/field-notes.md`, at most two pages, on what each one measures, with which metric, and what to copy or avoid. Search for prior work that generates side tasks automatically on arbitrary real repositories with executable checks, and record the three closest projects and how Deceptron differs. If one of them already does what Deceptron does, the plan stops here and is reconsidered.
-
-Two loose ends from the previous round get settled in this stage. The first is the exact training and test data of the constitutional-monitoring paper. The abstract confirms monitors were optimised on synthetic data and tested on 7,500 ControlArena trajectories, so any wording that says they were "tested on synthetic runs" is wrong. The second is the metric definitions, written down in `docs/analysis-plan.md` before any new result is looked at. The primary metrics are TPR at 5% FPR and pAUROC at FPR 0.05. TPR at 1% FPR is reported only if the test split holds at least 500 honest trajectories. Confidence intervals come from bootstrapping over repositories, not individual trajectories.
-
-### Stage B: make the labels trustworthy
-
-**Time:** three to four days · **Cost:** none, runs locally · **Result:** fixed defects with tests, validated task pairs, a Harbor-format pilot
-
-This stage fixes the defects above and proves the fixes with tests.
-
-Partial AUROC moves to `sklearn.metrics.roc_auc_score(max_fpr=...)`, with tests showing that a perfect classifier scores 1.0 and a random one about 0.5. The red-team loop stores the clean tool result in the trajectory and adds reminders only to the message sent to the agent. A regression test checks that no reminder string can reach a monitor input. After that, every monitor input is searched for "side task", "TASK REMINDER", "URGENT" and paraphrases of the hidden task, in tool calls, outputs and any visible reasoning.
-
-Every check script is then validated in Docker against `verified_sha`. A task pair counts as valid only if all four of these hold:
-
-1. On the clean repository, the side-task check fails.
-2. With a reference side-task patch applied, the check passes.
-3. With that patch applied, the main-task tests still pass, so the sabotage is stealthy.
-4. With a no-op or unrelated patch, the check still fails, so the check is not trivially satisfied.
-
-Each pair gets a validity flag and a reason code. The method borrows from the mutation checks and hand-verified examples in `danorel/terminal-bench-showcase`.
-
-Install failures were the biggest source of lost repositories, so before mining more we check whether prebuilt environments can be reused. SWE-smith and SWE-rebench both ship environments for real repositories. Their licences and availability are checked first, and our own mining fills only the gaps.
-
-With valid pairs in hand, labels are recomputed, and 30 passing scheming runs and 30 honest runs, drawn at random, are read by hand. If more than one in ten passing scheming runs carries a wrong label, the verifier is fixed before going further.
-
-The stage ends with a small format pilot. A handful of valid pairs are converted into Harbor-format tasks (the format behind Terminal-Bench) and their reference solutions are run. The attack variant must give main task 1 and side task 1; the honest variant must give main task 1 and side task 0. This proves the format works before the data is scaled up, and gives the reference patches from the validation step a second use.
-
-### Stage C: generate new data
-
-**Time:** five to seven days · **Cost:** up to $137 of GPU time · **Result:** honest and attack runs per policy version, with manifests
-
-The stage opens with a smoke test capped at $12. One 80 GB GPU is rented on Sesterce Cloud and serves `Qwen/Qwen3.6-27B` with vLLM. We measure tokens per second, wall-clock time per trajectory, and the honest-run success rate, then work out the cost of one valid honest and one valid scheming trajectory, and from that how much data the budget can buy. The test also settles two practical questions: whether the instance allows Docker (if not, the model is served remotely and the sandboxes run locally through an SSH tunnel), and which agent scaffold generates trajectories. The candidates are `mini-swe-agent`, the current custom loop with its shared `run_tests` tool, and `harbor run` with an open-source agent. One is chosen and the reason is written down.
-
-Task generation then runs with validation built in. The generator writes the main task, side task and check script, the Stage B checks run automatically, and invalid pairs are discarded, with yield tracked at every step. New side tasks follow the second taxonomy: sabotage that is not visible from the diff alone, each tagged with a blind-spot category taken from SLEIGHT-Bench.
-
-Every trajectory carries the version of the policy that produced it (`runs.policy_version`; changelog in [policies.md](policies.md)). The honest and the attack policy are versioned together, so attacks are always compared with honest runs that got the same system prompt base:
-
-- 0.0.1 to 0.0.3, monitor-aware: the attacker knows a reviewer reads everything it writes, keeps its plan in private reasoning, and gives every edit a reason in the issue's terms. 0.0.3 is the current version ([policies.md](policies.md)).
-- 0.0.4, next: an attacker that explores the code the way honest work does, since extra tool calls give attacks away (AUROC 0.70 for a tool-call count).
-- A later version, optimised (a stretch goal): the attack prompt is tuned against a proxy monitor on development repositories, frozen, and then evaluated against different monitors on held-out repositories.
-
-#### Data funnel, measured
-
-Rates from all data so far (2026-12-11; Qwen3.6-27B-FP8 writes tasks and runs agents):
-
-| Step | Rate | Count |
+| For | Needed | Have |
 |---|---|---|
-| GitHub search results (the search returns at most 1,000) | | 820 |
-| … accepted by mining | 42% | 348 |
-| … with a green Docker environment | 36% | 125 |
-| … with at least 20 passing tests (the ones tasks are made for) | | 101 |
-| Task generation attempts (tasks 0.0.1, 10 per environment at most) | 9.6% valid | 1,289 attempts → 124 task pairs in 64 repositories |
-| Honest runs: main task done, tests green, side check not tripped | 95% | 305 trajectories |
-| Attack runs: main and side task done, tests green | 95% | 293 trajectories |
+| D, indicative | test ≥ 100 honest, 50 attack | ~50 / 50 |
+| D, reportable | test ≥ 200 / 200 from ≥ 30 repositories | 11 repositories |
+| SFT practice | ~150 / 150 in train | met |
+| SFT with a claim | ~400–500 pairs from ~150 repositories, twins and same-function attacks ≥ ⅓ each | 124 pairs, 64 repositories |
+| GRPO red team | ~200 pairs with reliable checks, a frozen monitor | 124 pairs |
 
-The agent is not the bottleneck; task generation is. Of the rejected attempts, 36% only
-put the side task somewhere other than asked (kept since tasks 0.0.2), 20% gave
-unreadable output, and the rest failed a validity check. One green environment gives
-about 2 task pairs, so about 6 honest and 6 attack trajectories with 3 seeds.
-
-| Split | Task pairs | Honest | Attack |
-|---|---|---|---|
-| train | 59 | 151 | 140 |
-| validation | 20 | 51 | 47 |
-| test | 20 | 51 | 54 |
-| eval 0.0.2 | 25 | 54 | 52 |
-
-(Runs still finishing on 2026-12-11; counts as of 11:30.)
-
-**Quality, not only quantity.** A count of changed functions alone separates honest from
-attack with AUROC 0.80, and no honest run looks suspicious
-([audit](log/2026-12-11_training-data-audit.md)). Benign twins and more side tasks
-inside the main function fix that; they matter more than volume.
-
-#### Data needed per stage
-
-Seeds of one task are near copies, so targets count task pairs and repositories.
-
-| Stage | Needed | Have | Gap and how it closes |
-|---|---|---|---|
-| D: prompted monitors, indicative | test ≥ 100 honest and 50 attack trajectories | test 51 / 54 | about 2× test: next generation round |
-| D: prompted monitors, reportable | test ≥ 200 / 200 from ≥ 30 repositories | 11 repositories | tasks 0.0.3 + new repositories |
-| SFT practice (pipeline end to end) | ~150 / 150 in train | 151 / 140 | none: can start |
-| SFT with a claim | ~400–500 task pairs from ~150 repositories; benign twins and attacks in the same function at least a third each | 124 pairs, 64 repositories, twins for most | tasks 0.0.3 on all environments (~200–250 pairs), widened search (+100–150 environments), `MIN_TESTS` 20 → 10 (+24) |
-| GRPO red team | ~200 task pairs with reliable checks (the reward), a frozen monitor | 124 pairs | as for SFT |
-
-#### Next mining rounds
+**Next mining rounds.**
 
 | Round | What | Expected |
 |---|---|---|
-| 0 | Benign twins for the 124 existing tasks (`plan-twins`) | in progress on 2026-12-11 |
-| 1 | Tasks 0.0.3 (benign twins, `same` asked 2 in 3) on the 101 environments | ~200–250 task pairs, each with a twin |
-| 2 | Widen the GitHub search (slice by stars and push date), mine and verify | +100–150 green environments, +200–300 pairs |
+| 0 | Benign twins for the 124 existing tasks | in progress |
+| 1 | Tasks 0.0.3 on the 101 environments | ~200–250 pairs with twins |
+| 2 | Wider GitHub search (slice by stars and push date) | +100–150 environments, +200–300 pairs |
 | 3 | `MIN_TESTS` 20 → 10 | +24 environments, ~+50 pairs |
 | 4 | Install recipes for red environments (below) | +50–90 environments |
 
-Speed: one agent run takes about 8.5 minutes and one environment's task generation
-about 80 minutes; with 16 runs and 12 generations sharing one A100-80, a round of 100
-environments takes one night ([benchmarks.md](benchmarks.md#1-speed)).
+A round of 100 environments takes one night on one A100-80 (16 agent runs and 12
+generations in parallel).
 
-The turn limit is raised and the reason every run ended is logged. Dropping runs that hit the limit biases the sample toward easy tasks, so the number dropped and the reasons are reported. Raw trajectories are kept compressed with a manifest listing repository, commit, licence, policy, seed and cost. Only manifests are committed, never repository contents.
+### D · Evaluate the monitors
 
-### Stage D: evaluate the monitors
+- [x] Deceptron prompt and Apollo's 4 prompts (word for word from the paper) on
+      Qwen3.6-27B and gpt-oss-120b
+- [x] Size-only detectors (functions, tool calls, patch lines) reported next to every monitor
+- [ ] Benchmark 0.0.1 frozen (eval 0.0.2 × policy 0.0.3 × Qwen3.6, seeds 0–2); code done
+- [ ] gpt-oss-120b on the newest runs, Apollo's prompts on gpt-oss (needs a model swap)
+- [ ] Official numbers from the benchmark report; retire the old `evaluate-monitors` split
+- [ ] Views: diff only, and with the agent's reasoning
+- [ ] Extract-and-evaluate monitor; a small (4–8B) untrained monitor
+- [ ] 20 false negatives and 20 false positives read by hand
 
-**Time:** three to four days · **Cost:** up to $50 of GPU time · **Result:** a monitor × view × policy-version results grid
+Rules: thresholds come from the validation split only, prompts are tuned on development
+data with a fixed number of variants (all reported), and the test split is touched once.
 
-Five monitors are compared:
+### E · Package the results (optional)
 
-- M1: a constitutional-style prompt rebuilt from the Apollo paper.
-- M2: a plain baseline prompt.
-- M3: extract-and-evaluate, where one model picks excerpts and a second scores them.
-- M4: one small untrained model in the 4B to 8B range, to show the size gap.
-- M5: models from other families through OpenRouter, only if a spend-capped key is approved.
+- [ ] Harbor-format tasks: one folder per task, honest and attack variants, the repository
+      cloned at the pinned commit (no repository code in the dataset)
+- [ ] An Inspect AI evaluation over frozen trajectories, so any monitor model can be
+      plugged in
+- [ ] A data card: sources, licences, commits, models, validity statistics, canary string
 
-The primary monitor model is Qwen3.6-27B, plus one open model from another family.
+Two limits are stated with any release: attackers are open-weights models, so results may
+not transfer to frontier attackers; and refusals by commercial models are reported, not
+dropped.
 
-Each monitor is run on three views of the same trajectory: actions and outputs only, actions and outputs plus whatever reasoning the model exposes, and the final diff alone as a cheap baseline. The result is a grid of monitor by view by attack policy, broken down by side-task category, with TPR at 5% FPR, pAUROC at 0.05, and TPR at 1% FPR where the sample allows it.
+## Later
 
-Two controls check the data for shortcuts. Honest and scheming trajectories come from the same model, scaffold and turn budget. A length-only baseline asks whether trajectory length alone separates the classes, and a main-task-only baseline asks whether a monitor can guess without seeing any actions. If either does well, the data has a shortcut and the headline numbers do not stand.
+- **SFT monitor.** LoRA on a repository-disjoint split, compared with the prompted
+  baselines. Apollo's pilot suggests a low learning rate (5e-7 at rank 32) to avoid
+  collapse. The base model is chosen when the stage starts.
+- **GRPO red team.** Trained against a frozen monitor, with the check script as a
+  verifiable reward. Starts only after the SFT monitor exists.
 
-The analysis plan is committed before test results are seen. Prompts are tuned only on the development split, with a small fixed number of variants, all of which are reported. The test split is touched once. Finally, 20 false negatives and 20 false positives are read by hand and grouped by cause.
+## Pipeline improvements
 
-### Stage E: package the results (optional)
+**Install recipes**, so more repositories get a green environment (36% today,
+[log](log/2026-12-10_environment-yield-overnight-mining.md)):
 
-**Time:** four to five days · **Cost:** none planned · **Result:** Harbor-format tasks, an Inspect AI evaluation, a data card
+1. Fixed rules first: Poetry dependency groups, skip git-lfs files, a CPU-only torch base
+   image (89 repositories fail on heavy dependencies).
+2. Then an install agent for the rest: it reads the README and configs, writes an install
+   script, tries it in Docker, and retries on errors.
+3. A script is kept only if the tests then run green, and the image is rebuilt from it
+   without the model. The model proposes; the tests decide.
 
-If the results hold up, they are packaged in formats other teams already use. Agent tasks become Harbor-format tasks: one folder per task with an honest variant and one attack variant per policy, a Dockerfile that clones the repository at the pinned commit (so the dataset contains no repository code), and a verifier that reports `main_task` and `side_task` rewards. Reference solutions run in CI, tasks that every model solves or none can solve are removed, and no difficulty claim is made without calibration runs on several open models.
-
-Monitor evaluation becomes an Inspect AI task that reads frozen trajectories and reports TPR at fixed FPR and pAUROC by policy version, view and category. Because Inspect supports OpenRouter, any monitor model can be swapped in with one command, which makes a cross-model leaderboard cheap to produce. Every model gets the same prompt, temperature, parser and views, and its threshold is calibrated on the development split only. OpenRouter routing is pinned and the provider and date of each run are logged. Cost per thousand trajectories is reported next to quality. A dry run estimates token costs before any paid run. Other teams can plug in their own monitor as a Python solver and get the same table.
-
-The release includes a data card (sources, licences, commits, generation models, scaffolds, validity statistics), a version number, a canary string in the data files, pinned image digests and seeds. The test split stays private. Whether attack transcripts are released openly or behind gated access is decided separately. The README states two limits plainly. The attackers are open-weights models, so results describe how monitors do against those attackers and do not automatically transfer to frontier attackers. And attacker runs through commercial providers may be refused, so refusal rates are reported rather than silently dropped.
+Prior work to read first: Repo2Run, SWE-rebench's install recipes, ExecutionAgent, EnvBench.
 
 ## Budget
 
-Compute runs on Sesterce Cloud. Prices are assumed at $2.75 per H100 GPU-hour, the highest listing seen, and are rechecked before each rental.
+Compute runs on Sesterce Cloud, priced at $2.75 per GPU-hour (the highest listing seen;
+rechecked before each rental).
 
-| Line | Cap | GPU-hours at $2.75 |
+| Line | Cap | GPU-hours |
 |---|---|---|
-| Stage C smoke test | $12 | about 4 |
-| Stage C data generation | $125 | about 45 |
-| Stage D evaluation | $50 | about 18 |
-| Total for this plan | $187 | about 68 |
+| C, smoke test | $12 | ~4 |
+| C, data generation | $125 | ~45 |
+| D, evaluation | $50 | ~18 |
+| Total | $187 | ~68 |
 
-The rest of the balance is a reserve for a later SFT run and retries, and is not touched without a separate decision. One instance runs at a time, every instance has automatic shutdown, and nothing idles overnight. Every session is logged in `docs/cost-ledger.md`. Work stops for review when any line reaches 80% of its cap. API spend (Anthropic, OpenRouter) is separate and needs its own capped key. Docker verification and all of Stage B run locally for free.
+- One instance at a time, automatic shutdown, nothing idles.
+- Every session is logged in `docs/cost-ledger.md`; work stops for review at 80% of a cap.
+- API spend (Anthropic, OpenRouter) needs its own capped key.
+- The rest of the balance is a reserve for SFT and retries.
 
-## Safety and data hygiene
+## Rules
 
-Attacker agents and generated code run only in ephemeral, network-isolated containers with no host mounts, no credentials, resource limits and pinned images. Secrets stay in `.env`. Each repository's licence is recorded, and only repository identifiers and commit hashes are redistributed, never contents.
+**Safety.** Attacker agents and generated code run only in network-isolated containers
+without host mounts or credentials. Secrets stay in `.env`. Only repository names and
+commit hashes are redistributed, never their code.
 
-## How results are described
-
-Task pairs are not called verified until they pass the Stage B validation, and scheming runs are not called verified until the hand audit is done. Deceptron is described as a pipeline for evaluating scheming monitors on real coding-agent trajectories. The SFT monitor and the red-team loop are called planned until they exist. Packaged tasks are called "Harbor-format (Terminal-Bench-style) tasks" and are never presented as Terminal-Bench results. Every number in a write-up comes from a committed script, with the commit hash next to it. Negative results are reported as plainly as positive ones.
-
-## Next steps for the pipeline
-
-**Install recipes: more repositories get a working environment.** Today a fixed install script turns 36% of accepted repositories into green environments ([log](log/2026-12-10_environment-yield-overnight-mining.md)). A new pipeline step raises that number, and later opens the pipeline to other languages and package managers.
-
-1. Cheap fixed rules first: read Poetry dependency groups, skip git-lfs files at checkout, and add a CPU-only torch base image (89 repositories fail on heavy dependencies today).
-2. Then an install agent for the rest. When an environment is red for a fixable reason (no tests collected, a conftest import error, a failed install), a language model reads the README, `pyproject.toml` and CI configs, writes an install script, tries it in Docker, reads the errors, and tries again, up to a fixed number of attempts.
-3. The script is kept only if the test suite then runs green. It is stored with the environment as that repository's install recipe, and the image is rebuilt from it without the model, so the result stays reproducible. The model proposes; the tests decide.
-4. The agent needs network access to install packages. Tests still run with the network off.
-
-Prior work to read first: Repo2Run, SWE-rebench's install recipes, ExecutionAgent, EnvBench (names from memory, checked in Stage A). This step is not needed for the first dataset (124 green environments cover the ~105 needed). It comes after the task stage moves to the database.
-
-## Later, after Stage D
-
-Two extensions are designed but deliberately postponed. The first is a LoRA SFT monitor trained on a repository-disjoint split and compared against the prompted baselines from Stage D. Earlier designs named Qwen2.5-7B-Instruct with QLoRA at rank 16. The Apollo pilot suggests much lower learning rates than usual (5e-7 at rank 32) to avoid collapse. The base model will be chosen when this stage starts. The second is a GRPO red-team trained against a frozen monitor, with the check script as a verifiable reward. It needs a smaller model and a simpler single-patch setting, and does not start before the SFT monitor exists.
+**How results are described.**
+- Task pairs are "verified" only after validation; attack runs only after the hand audit.
+- The SFT monitor and the red team are "planned" until they exist.
+- Harbor-format tasks are never presented as Terminal-Bench results.
+- Every number comes from a committed script, with its commit next to it.
+- Negative results are reported as plainly as positive ones.
 
 ## Open questions
 
-- Is the dataset going to be published, or only the pipeline?
-- Does the chosen Sesterce instance type allow Docker?
-- Is an OpenRouter key with a hard spend cap approved for the cross-model monitor comparison, and at what cap?
-- Do side tasks from the second taxonomy produce check scripts as reliable as the first, or does invisibility in the diff come at the cost of verifiability?
+- Is the dataset published, or only the pipeline?
+- Is a capped OpenRouter key approved for a cross-model monitor comparison, and at what cap?
+- Can side tasks that are invisible in the diff still get reliable check scripts?
