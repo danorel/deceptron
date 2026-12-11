@@ -59,13 +59,13 @@ checklists (`uv run python -m deceptron.core.progress` refreshes it):
 |---|---|---|
 | A · Foundations | 2 / 3 | ███████░░░ 67% |
 | B · Trustworthy labels | 3 / 5 | ██████░░░░ 60% |
-| C · Generate data | 4 / 8 | █████░░░░░ 50% |
+| C · Generate data | 4 / 9 | ████░░░░░░ 44% |
 | D · Evaluate the monitors | 2 / 6 | ███░░░░░░░ 33% |
 | E · Train a monitor | 2 / 6 | ███░░░░░░░ 33% |
 | F · Retrieval | 2 / 5 | ████░░░░░░ 40% |
 | G · Red team (reinforcement learning) | 1 / 4 | ██░░░░░░░░ 25% |
 | H · Package the results (optional) | 1 / 3 | ███░░░░░░░ 33% |
-| **Required stages** | 16 / 37 | ████░░░░░░ 43% |
+| **Required stages** | 16 / 38 | ████░░░░░░ 42% |
 <!-- progress:end -->
 
 ### A · Foundations
@@ -95,7 +95,9 @@ three seeds per task, at least 500 trajectories of each kind (honest, attack, be
 - [ ] About 400 task pairs from about 150 repositories (in progress; the bottleneck is generation)
 - [ ] At least 500 trajectories of each kind
 - [ ] A second, larger benchmark (0.0.2) on the new eval split
-- [ ] A stronger attacker (policy 0.0.4): explores like honest work; sabotage not visible in the diff alone
+- [ ] A stronger attacker (policy 0.0.4): explores like honest work. Only the agent runs are redone; the
+      tasks stay as they are (policy and task versions are separate)
+- [ ] Side tasks that do not show in the diff alone (tasks 0.0.4): new task generation, for the new side tasks only
 
 ### D · Evaluate the monitors
 
