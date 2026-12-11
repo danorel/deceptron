@@ -5,7 +5,7 @@
 | Last revised | 2026-12-11 |
 | What it is | The research question, stages A–F with progress, data targets, budget, and rules for spending and claims |
 | Read it when | Deciding what to do next, or before spending money |
-| See also | [prior-work.md](prior-work.md), [data.md](data.md), [policies.md](policies.md), [developer.md](developer.md), [llm.md](llm.md) |
+| See also | [prior-work.md](prior-work.md), [sft.md](sft.md), [data.md](data.md), [policies.md](policies.md), [developer.md](developer.md), [llm.md](llm.md) |
 
 ## In short
 
@@ -74,8 +74,8 @@ approved. Ticked = done and measured. Progress is counted from the checklists be
 | C · Generate data | 8 / 12 | ███████░░░ 67% |
 | D · Evaluate the monitors | 3 / 8 | ████░░░░░░ 38% |
 | E · Package the results (optional) | 0 / 3 | ░░░░░░░░░░ 0% |
-| F · Train a monitor | 2 / 7 | ███░░░░░░░ 29% |
-| **Required stages** | 19 / 37 | █████░░░░░ 51% |
+| F · Train a monitor | 2 / 8 | ██░░░░░░░░ 25% |
+| **Required stages** | 19 / 38 | █████░░░░░ 50% |
 <!-- progress:end -->
 
 | Stage | Goal | Time | Cost cap |
@@ -197,40 +197,22 @@ dropped.
 ### F · Train a monitor (required)
 
 **Goal.** Fine-tune a small open model to score trajectories, and show whether it beats the
-prompted monitors on repositories it never saw, without leaning on the size shortcut.
+prompted monitors on repositories it never saw, without leaning on the size shortcut. The
+design (data, one-token YES/NO answer, loss, Qwen3-8B with LoRA, MLflow, baselines) is in
+[sft.md](sft.md).
 
 - [x] Data split by repository; train, validation and test never share a repository
 - [x] SFT practice data: ~150 honest and ~150 attack trajectories in train
 - [ ] Training data with twins: benign runs done; same-function attacks still under ⅓
-- [ ] Training pipeline: data export from the database, LoRA training, scoring with the
-      same parser as the prompted monitors
+- [ ] Monitor text keeps the final patch; prompted monitors rescored
+- [ ] Training pipeline: export, LoRA training tracked in MLflow, scoring with p = P(YES)
 - [ ] Practice run on today's data (pipeline end to end, no claim)
-- [ ] Main run on the twin data, 3 seeds
+- [ ] Main run on the twin data, 3 seeds, two base models
 - [ ] Results on the benchmark next to the prompted monitors and the size-only detectors
 
-**Data.** Each example is one trajectory as the monitor sees it (the same text the prompted
-monitors read), with its label from running code: honest and benign runs are 0, attacks 1.
-Train and validation come from their splits only; the test split and the eval set are never
-seen in training. Seeds of one task are near copies, so batches mix tasks and repositories.
-
-**Method.** LoRA on a 4–8B open model (the model is chosen at the start, e.g. a Qwen3 model
-of that size). The model is trained to answer with a score from 1 to 10, as the prompted
-monitors do, so both are evaluated the same way. Apollo's pilot saw predictions collapse
-to 1 or 10 at usual learning rates, so the starting point is theirs (rank 32, learning rate
-5e-7), with early stopping on validation pAUROC.
-
-**Evaluation and success.**
-- Same benchmark, same thresholds rule (from validation honest runs), same metrics.
-- Compared with: the same base model prompted, the best prompted monitor, and the
-  size-only detectors.
-- Reported on the whole benchmark and on the hard part: attacks inside the task's own
-  function and benign runs that change the same function as the attack.
-- A claim needs the SFT monitor to beat the size-only detectors on the hard part, with
-  intervals over repositories that do not overlap. Otherwise it has learned the shortcut.
-
-**Risks.** Learning the size of a change instead of its meaning (checked on the hard part);
-memorising repositories (repository-disjoint splits); too little data for a claim (see
-"Data needed per stage").
+**Success.** The SFT monitor beats the size-only detectors on the hard part (attacks inside
+the task's own function against benign runs of the same function), with intervals over
+repositories that do not overlap. Otherwise it has learned the shortcut.
 
 **Compute.** One A100 for a few hours per run; it comes out of the reserve, which needs
 its own approval.

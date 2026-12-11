@@ -254,6 +254,7 @@ not built.
 | [docs/data.md](docs/data.md) | how data is split by repository (eval, train, validation, test) and frozen in datasets and benchmarks |
 | [docs/policies.md](docs/policies.md) | what the honest, attack and benign agents are told, and a changelog of every policy version |
 | [docs/tasks.md](docs/tasks.md) | what the task generator is asked for and checked against, and a changelog of every rules version |
+| [docs/sft.md](docs/sft.md) | the trained monitor: data, input and output, loss, model, tracking, evaluation and baselines (draft) |
 | [docs/prior-work.md](docs/prior-work.md) | the papers Deceptron builds on, one summary each |
 | [docs/developer.md](docs/developer.md) | setup, how to run every stage and the hand audit, code layout, database |
 | [docs/llm.md](docs/llm.md) | which model plays which role, how it is served and how to switch |
