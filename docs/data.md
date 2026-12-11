@@ -5,7 +5,7 @@
 | Last revised | 2026-12-11 |
 | What it is | How data is divided into an isolated evaluation part and a monitor-building part, and how each part grows in frozen, versioned datasets |
 | Read it when | Before adding data, training or evaluating anything, or comparing results across time |
-| See also | [policies.md](policies.md), [analysis-plan.md](analysis-plan.md), [developer.md](developer.md#storage), [tasks.md](tasks.md) |
+| See also | [policies.md](policies.md), [analysis-plan.md](analysis-plan.md), [developer.md](developer.md#6-database), [tasks.md](tasks.md) |
 
 ## Why
 

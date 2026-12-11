@@ -5,7 +5,7 @@
 | Last revised | 2026-12-10 |
 | What it is | How monitor results will be measured, compared and reported, decided in advance |
 | Read it when | Before running or reading any evaluation, and before changing a metric, split or prompt |
-| See also | [plan.md](plan.md), [policies.md](policies.md), [developer.md](developer.md#monitors-and-evaluation), [prior-work.md](prior-work.md) |
+| See also | [plan.md](plan.md), [policies.md](policies.md), [developer.md](developer.md#3-every-stage-in-pipeline-order), [prior-work.md](prior-work.md) |
 
 ## Why this exists
 
