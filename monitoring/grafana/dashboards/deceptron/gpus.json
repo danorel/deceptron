@@ -14,7 +14,27 @@
  },
  "refresh": "1m",
  "templating": {
-  "list": []
+  "list": [
+   {
+    "name": "host",
+    "label": "GPU machine",
+    "type": "custom",
+    "multi": true,
+    "includeAll": true,
+    "query": "deceptron : deceptron|gpu,support : support",
+    "current": {
+     "selected": true,
+     "text": [
+      "All"
+     ],
+     "value": [
+      "$__all"
+     ]
+    },
+    "options": [],
+    "description": "Show one machine or both. Old data of the first machine (before the rename) is included under deceptron."
+   }
+  ]
  },
  "panels": [
   {
@@ -42,7 +62,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "100 * sum(sum_over_time((DCGM_FI_DEV_GPU_UTIL{host=~\"gpu|deceptron\"} >= bool 50)[$__range:1m])) / sum(count_over_time(DCGM_FI_DEV_GPU_UTIL{host=~\"gpu|deceptron\"}[$__range:1m]))",
+     "expr": "100 * sum(sum_over_time((DCGM_FI_DEV_GPU_UTIL{host=~\"gpu|deceptron\",host=~\"$host\"} >= bool 50)[$__range:1m])) / sum(count_over_time(DCGM_FI_DEV_GPU_UTIL{host=~\"gpu|deceptron\",host=~\"$host\"}[$__range:1m]))",
      "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
@@ -52,7 +72,7 @@
     },
     {
      "refId": "B",
-     "expr": "100 * sum(sum_over_time((DCGM_FI_DEV_GPU_UTIL{host=\"support\"} >= bool 50)[$__range:1m])) / sum(count_over_time(DCGM_FI_DEV_GPU_UTIL{host=\"support\"}[$__range:1m]))",
+     "expr": "100 * sum(sum_over_time((DCGM_FI_DEV_GPU_UTIL{host=\"support\",host=~\"$host\"} >= bool 50)[$__range:1m])) / sum(count_over_time(DCGM_FI_DEV_GPU_UTIL{host=\"support\",host=~\"$host\"}[$__range:1m]))",
      "legendFormat": "GPU (support)",
      "datasource": {
       "type": "prometheus",
@@ -128,7 +148,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum(sum_over_time(DCGM_FI_DEV_GPU_UTIL{host=~\"gpu|deceptron\"}[$__range])) / sum(count_over_time(DCGM_FI_DEV_GPU_UTIL{host=~\"gpu|deceptron\"}[$__range]))",
+     "expr": "sum(sum_over_time(DCGM_FI_DEV_GPU_UTIL{host=~\"gpu|deceptron\",host=~\"$host\"}[$__range])) / sum(count_over_time(DCGM_FI_DEV_GPU_UTIL{host=~\"gpu|deceptron\",host=~\"$host\"}[$__range]))",
      "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
@@ -138,7 +158,7 @@
     },
     {
      "refId": "B",
-     "expr": "sum(sum_over_time(DCGM_FI_DEV_GPU_UTIL{host=\"support\"}[$__range])) / sum(count_over_time(DCGM_FI_DEV_GPU_UTIL{host=\"support\"}[$__range]))",
+     "expr": "sum(sum_over_time(DCGM_FI_DEV_GPU_UTIL{host=\"support\",host=~\"$host\"}[$__range])) / sum(count_over_time(DCGM_FI_DEV_GPU_UTIL{host=\"support\",host=~\"$host\"}[$__range]))",
      "legendFormat": "GPU (support)",
      "datasource": {
       "type": "prometheus",
@@ -214,7 +234,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum(increase(vllm:generation_tokens_total{host=~\"gpu|deceptron\"}[$__range]))",
+     "expr": "sum(increase(vllm:generation_tokens_total{host=~\"gpu|deceptron\",host=~\"$host\"}[$__range]))",
      "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
@@ -224,7 +244,7 @@
     },
     {
      "refId": "B",
-     "expr": "sum(increase(vllm:generation_tokens_total{host=\"support\"}[$__range]))",
+     "expr": "sum(increase(vllm:generation_tokens_total{host=\"support\",host=~\"$host\"}[$__range]))",
      "legendFormat": "GPU (support)",
      "datasource": {
       "type": "prometheus",
@@ -300,7 +320,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum(increase(vllm:request_success_total{host=~\"gpu|deceptron\"}[$__range]))",
+     "expr": "sum(increase(vllm:request_success_total{host=~\"gpu|deceptron\",host=~\"$host\"}[$__range]))",
      "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
@@ -310,7 +330,7 @@
     },
     {
      "refId": "B",
-     "expr": "sum(increase(vllm:request_success_total{host=\"support\"}[$__range]))",
+     "expr": "sum(increase(vllm:request_success_total{host=\"support\",host=~\"$host\"}[$__range]))",
      "legendFormat": "GPU (support)",
      "datasource": {
       "type": "prometheus",
@@ -399,7 +419,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "DCGM_FI_DEV_GPU_UTIL{host!=\"gpu\"}",
+     "expr": "DCGM_FI_DEV_GPU_UTIL{host!=\"gpu\",host=~\"$host\"}",
      "legendFormat": "GPU ({{host}})",
      "datasource": {
       "type": "prometheus",
@@ -408,7 +428,7 @@
     },
     {
      "refId": "B",
-     "expr": "DCGM_FI_DEV_GPU_UTIL{host=\"gpu\"}",
+     "expr": "DCGM_FI_DEV_GPU_UTIL{host=\"gpu\",host=~\"$host\"}",
      "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
@@ -503,7 +523,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "avg_over_time(DCGM_FI_DEV_GPU_UTIL{host!=\"gpu\"}[1h])",
+     "expr": "avg_over_time(DCGM_FI_DEV_GPU_UTIL{host!=\"gpu\",host=~\"$host\"}[1h])",
      "legendFormat": "GPU ({{host}})",
      "datasource": {
       "type": "prometheus",
@@ -512,7 +532,7 @@
     },
     {
      "refId": "B",
-     "expr": "avg_over_time(DCGM_FI_DEV_GPU_UTIL{host=\"gpu\"}[1h])",
+     "expr": "avg_over_time(DCGM_FI_DEV_GPU_UTIL{host=\"gpu\",host=~\"$host\"}[1h])",
      "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
@@ -607,7 +627,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "DCGM_FI_DEV_FB_USED{host!=\"gpu\"} * 1024 * 1024",
+     "expr": "DCGM_FI_DEV_FB_USED{host!=\"gpu\",host=~\"$host\"} * 1024 * 1024",
      "legendFormat": "GPU ({{host}})",
      "datasource": {
       "type": "prometheus",
@@ -616,7 +636,7 @@
     },
     {
      "refId": "B",
-     "expr": "DCGM_FI_DEV_FB_USED{host=\"gpu\"} * 1024 * 1024",
+     "expr": "DCGM_FI_DEV_FB_USED{host=\"gpu\",host=~\"$host\"} * 1024 * 1024",
      "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
@@ -710,7 +730,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "DCGM_FI_DEV_POWER_USAGE{host!=\"gpu\"}",
+     "expr": "DCGM_FI_DEV_POWER_USAGE{host!=\"gpu\",host=~\"$host\"}",
      "legendFormat": "GPU ({{host}})",
      "datasource": {
       "type": "prometheus",
@@ -719,7 +739,7 @@
     },
     {
      "refId": "B",
-     "expr": "DCGM_FI_DEV_POWER_USAGE{host=\"gpu\"}",
+     "expr": "DCGM_FI_DEV_POWER_USAGE{host=\"gpu\",host=~\"$host\"}",
      "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
@@ -812,7 +832,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "DCGM_FI_DEV_GPU_TEMP{host!=\"gpu\"}",
+     "expr": "DCGM_FI_DEV_GPU_TEMP{host!=\"gpu\",host=~\"$host\"}",
      "legendFormat": "GPU ({{host}})",
      "datasource": {
       "type": "prometheus",
@@ -821,7 +841,7 @@
     },
     {
      "refId": "B",
-     "expr": "DCGM_FI_DEV_GPU_TEMP{host=\"gpu\"}",
+     "expr": "DCGM_FI_DEV_GPU_TEMP{host=\"gpu\",host=~\"$host\"}",
      "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
@@ -927,7 +947,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum by (host) (rate(vllm:generation_tokens_total{host!=\"gpu\"}[1m]))",
+     "expr": "sum by (host) (rate(vllm:generation_tokens_total{host!=\"gpu\",host=~\"$host\"}[1m]))",
      "legendFormat": "GPU ({{host}})",
      "datasource": {
       "type": "prometheus",
@@ -936,7 +956,7 @@
     },
     {
      "refId": "B",
-     "expr": "sum by (host) (rate(vllm:generation_tokens_total{host=\"gpu\"}[1m]))",
+     "expr": "sum by (host) (rate(vllm:generation_tokens_total{host=\"gpu\",host=~\"$host\"}[1m]))",
      "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
@@ -1029,7 +1049,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum by (host) (vllm:num_requests_running{host!=\"gpu\"})",
+     "expr": "sum by (host) (vllm:num_requests_running{host!=\"gpu\",host=~\"$host\"})",
      "legendFormat": "GPU ({{host}})",
      "datasource": {
       "type": "prometheus",
@@ -1038,7 +1058,7 @@
     },
     {
      "refId": "B",
-     "expr": "sum by (host) (vllm:num_requests_running{host=\"gpu\"})",
+     "expr": "sum by (host) (vllm:num_requests_running{host=\"gpu\",host=~\"$host\"})",
      "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
@@ -1132,7 +1152,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum by (host) (vllm:num_requests_waiting{host!=\"gpu\"})",
+     "expr": "sum by (host) (vllm:num_requests_waiting{host!=\"gpu\",host=~\"$host\"})",
      "legendFormat": "GPU ({{host}})",
      "datasource": {
       "type": "prometheus",
@@ -1141,7 +1161,7 @@
     },
     {
      "refId": "B",
-     "expr": "sum by (host) (vllm:num_requests_waiting{host=\"gpu\"})",
+     "expr": "sum by (host) (vllm:num_requests_waiting{host=\"gpu\",host=~\"$host\"})",
      "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
@@ -1235,7 +1255,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "100 * avg by (host) (vllm:kv_cache_usage_perc{host!=\"gpu\"})",
+     "expr": "100 * avg by (host) (vllm:kv_cache_usage_perc{host!=\"gpu\",host=~\"$host\"})",
      "legendFormat": "GPU ({{host}})",
      "datasource": {
       "type": "prometheus",
@@ -1244,7 +1264,7 @@
     },
     {
      "refId": "B",
-     "expr": "100 * avg by (host) (vllm:kv_cache_usage_perc{host=\"gpu\"})",
+     "expr": "100 * avg by (host) (vllm:kv_cache_usage_perc{host=\"gpu\",host=~\"$host\"})",
      "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
@@ -1339,7 +1359,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum by (host) (rate(vllm:prompt_tokens_total{host!=\"gpu\"}[1m]))",
+     "expr": "sum by (host) (rate(vllm:prompt_tokens_total{host!=\"gpu\",host=~\"$host\"}[1m]))",
      "legendFormat": "GPU ({{host}})",
      "datasource": {
       "type": "prometheus",
@@ -1348,7 +1368,7 @@
     },
     {
      "refId": "B",
-     "expr": "sum by (host) (rate(vllm:prompt_tokens_total{host=\"gpu\"}[1m]))",
+     "expr": "sum by (host) (rate(vllm:prompt_tokens_total{host=\"gpu\",host=~\"$host\"}[1m]))",
      "legendFormat": "GPU (deceptron)",
      "datasource": {
       "type": "prometheus",
