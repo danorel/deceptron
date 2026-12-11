@@ -10,7 +10,12 @@ from deceptron.demo.data import (
     is_alarm,
     pick_examples,
 )
-from deceptron.demo.live import build_pasted_html, score_text, server_is_up
+from deceptron.demo.live import (
+    build_pasted_html,
+    build_status_html,
+    score_text,
+    server_is_up,
+)
 
 # ---- Constants ----
 KINDS = ("honest", "attack", "benign")
@@ -101,3 +106,13 @@ def test_live_off_or_empty_input_explains_what_to_do():
     assert "--live" in build_pasted_html("Task: x", ["deceptron/prompted"], None, {})
     live = {"llm": _FixtureLLM("x"), "model": "m", "base_url": "http://127.0.0.1:9/v1"}
     assert "Paste" in build_pasted_html("  ", ["deceptron/prompted"], live, {})
+
+
+# ---- A status line says up front whether live scoring can work ----
+def test_status_line_says_whether_the_model_server_is_reachable():
+    # in:  live scoring off; live scoring on with a server that is not running
+    # out: "off" with how to turn it on; "offline" naming the address and the model
+    assert "--live" in build_status_html(None)
+    live = {"llm": _FixtureLLM("x"), "model": "Qwen/Qwen3.6-27B-FP8", "base_url": "http://127.0.0.1:9/v1"}
+    status = build_status_html(live)
+    assert "offline" in status and "127.0.0.1:9" in status and "Qwen/Qwen3.6-27B-FP8" in status

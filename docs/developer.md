@@ -158,7 +158,9 @@ uv run python -m deceptron.demo --live     # also scores a pasted transcript wit
   benchmark, then **Reveal** for what the run really was. Scores come from the database, so this
   works without a GPU.
 - **Your transcript.** Paste the text a monitor reads and score it live with a prompted
-  monitor. The text goes only to the model server in `.env`.
+  monitor. The text goes only to the model server in `.env`. A status line on the tab says
+  whether that server answers (online or offline) and has a **Check again** button; with the
+  server down, scoring explains this at once instead of failing.
 - Training attempts (`sft/` monitors) are left out until one is a real monitor.
 
 ## 5. How the code is laid out

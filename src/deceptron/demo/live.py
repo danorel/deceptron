@@ -35,6 +35,20 @@ def server_is_up(base_url: str, timeout: float = 3.0) -> bool:
         return False
 
 
+def build_status_html(live: dict | None) -> str:
+    """One line on whether live scoring can work now: off, online (with the model) or offline.
+    >>> "--live" in build_status_html(None)
+    True
+    """
+    if not live:
+        return "<p><b>Live scoring is off.</b> Start the demo with <code>--live</code> and a model server.</p>"
+    where = f"<code>{escape(live['model'])}</code> at <code>{escape(live['base_url'])}</code>"
+    if server_is_up(live["base_url"]):
+        return f"<p style='color:#1a7f37'><b>● Model server online</b>: {where}.</p>"
+    return (f"<p style='color:#b42318'><b>● Model server offline</b>: {where} does not answer. Start it and the "
+            "tunnel to the GPU machine, then press <i>Check again</i>.</p>")
+
+
 def build_pasted_html(text: str, names: list[str], live: dict | None, thresholds: dict[str, float]) -> str:
     """The result of scoring a pasted transcript with each chosen monitor, as HTML: score, ALARM when
     above the monitor's threshold, and its reasoning. Plain messages when live scoring is off, the input
