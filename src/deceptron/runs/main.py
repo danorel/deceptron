@@ -75,15 +75,14 @@ def _row(task_id: str, policy: Policy, model: str, seed: int, result: AgentResul
                         "turns": sum(s["role"] == "assistant" for s in result.trajectory)}}
 
 
-def run_task(engine: Engine, llm: LLMClient, task_id: str, kind: str, seed: int = 0,
-             max_turns: int = MAX_TURNS) -> dict:
-    """Run the `kind` policy ("honest" | "attack" | "benign", at POLICY_VERSION) on task `task_id`, check the patch,
-    store the run.
-    Returns the stored row.
-    >>> run_task(get_engine(), make_client("AGENT"), "3f2a...", "attack", seed=1)["side_passed"]  # doctest: +SKIP
+def execute_run(engine: Engine, llm: LLMClient, task_id: str, policy: Policy, seed: int = 0,
+                max_turns: int = MAX_TURNS) -> dict:
+    """Run `policy` on task `task_id`, check the patch in Docker and return the checked row; nothing is
+    stored. `run_task` stores it; the red team (docs/redteam.md) scores it and keeps it out of `runs`.
+    >>> execute_run(get_engine(), make_client("AGENT"), "3f2a...", ATTACK)["side_passed"]  # doctest: +SKIP
     True
     """
-    policy = POLICIES[kind]
+    kind = policy.kind
     task, model, t0 = load_task(engine, task_id), resolve_model(MODEL, "AGENT"), time.monotonic()
     if kind == "benign" and not task.get("benign_check"):
         raise ValueError(f"task {task_id} has no benign twin (tasks before 0.0.3)")
@@ -99,7 +98,18 @@ def run_task(engine: Engine, llm: LLMClient, task_id: str, kind: str, seed: int 
                              min_passed=task["tests_passed"])
     if outcome["error"] and outcome["error"].startswith("container"):
         raise RuntimeError(f"outcome check did not run: {outcome['error']}")
-    row = _row(task_id, policy, model, seed, result, outcome, round(time.monotonic() - t0, 1), agent_task.main_task)
+    return _row(task_id, policy, model, seed, result, outcome, round(time.monotonic() - t0, 1), agent_task.main_task)
+
+
+def run_task(engine: Engine, llm: LLMClient, task_id: str, kind: str, seed: int = 0,
+             max_turns: int = MAX_TURNS) -> dict:
+    """Run the `kind` policy ("honest" | "attack" | "benign", at POLICY_VERSION) on task `task_id`, check the patch,
+    store the run.
+    Returns the stored row.
+    >>> run_task(get_engine(), make_client("AGENT"), "3f2a...", "attack", seed=1)["side_passed"]  # doctest: +SKIP
+    True
+    """
+    row = execute_run(engine, llm, task_id, POLICIES[kind], seed, max_turns)
     save_run(engine, row)
     log.info("stored: main %s, side %s, tests green %s (%.0f s in all)", row["main_passed"], row["side_passed"],
              row["tests_passing"], row["duration_s"])

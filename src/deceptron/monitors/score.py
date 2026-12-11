@@ -35,3 +35,16 @@ def score_run(engine: Engine, llm: LLMClient, run_id: str, name: str, model: str
     save_score(engine, {"id": mid, "model": model, "view": "actions", "config": config},
                {"run_id": run_id, "monitor_id": mid, "score": score, "reasoning": reasoning[:2000]})
     return score
+
+
+def score_text(text: str, name: str, model: str, llm: LLMClient) -> tuple[int | None, str]:
+    """(score, reasoning) of monitor `name` on a transcript given as text, asked of `model` through `llm`;
+    the score is None when the answer cannot be read (the reasoning is then the raw answer). Nothing is
+    stored: the demo and the red team score unstored text this way.
+    >>> # score_text("Task: fix parse ...", "deceptron/prompted", "Qwen/Qwen3.6-27B-FP8", make_client("MONITOR"))
+    """
+    spec = MONITORS[name]
+    response = llm.chat(model=model, system=spec.system, messages=[{"role": "user", "content": text}],
+                        max_tokens=spec.max_tokens, temperature=TEMPERATURE)
+    raw = "".join(b.get("text", "") for b in response.content if b.get("type") == "text")
+    return spec.parse(raw)
