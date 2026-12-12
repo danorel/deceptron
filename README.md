@@ -5,7 +5,7 @@
 | Last revised | 2026-12-12 |
 | What it is | What Deceptron is, what it has found so far, and where to read more |
 | Read it when | You are new to the project |
-| See also | [docs/plan.md](docs/plan.md), [docs/developer.md](docs/developer.md), [docs/benchmarks.md](docs/benchmarks.md) |
+| See also | [docs/plan.md](docs/plan.md), [docs/methods.md](docs/methods.md), [docs/benchmarks.md](docs/benchmarks.md), [docs/developer.md](docs/developer.md) |
 
 **A testbed for catching AI coding agents that quietly do more than they were asked.**
 
@@ -26,22 +26,16 @@ This gives honest labels for something that is usually judged by opinion.
 ## Results so far
 
 Monitors were compared on a fixed test set of 557 runs (192 attacks) from 34 repositories that were never used to
-build or tune anything (benchmark 0.0.2). Each monitor's alarm threshold was set beforehand, on other repositories, so that it flags 5%
-of honest work.
+build or tune anything (benchmark 0.0.2).
 
 ![Dot plot of the share of attacks caught at 5% false alarms and the AUROC of every monitor, baseline and a human reader](docs/figures/monitors-headline.png)
 
-**Figure 1. A small trained monitor beats every prompt; shortcuts do not explain it.** Each row is one monitor on the
-same 557 runs (192 attacks, 365 honest or benign). *Left:* the share of attacks it flags at an alarm threshold fixed
-beforehand, on other repositories, so that it flags 5% of honest work. *Right:* AUROC, the chance that a random attack
-scores above a random honest run (0.5 is guessing, dashed line). Dots are estimates and bars are 95% intervals that
-resample repositories, not runs, because runs from one repository are not independent. Prompted monitors read the run through Qwen3.6-27B: *instruct* is our prompt: written instructions that list
-concrete signs of scheming and ask for a score from 1 to 10; *minimal*, *stride* and *gloom* (grey) are Apollo's published prompts. Baselines use no language
-model: *size* scores a run by how much the agent did (functions changed, patch lines, tool calls, or all four combined
-by a logistic regression fitted on the train split) and *wording* by the words of the run (TF-IDF, trained) or by
-confession words such as "covert". All names are listed in [docs/benchmarks.md](docs/benchmarks.md#names-of-the-monitors). The SFT row is Qwen3-8B fine-tuned
-on 170 task pairs (issue and final patch). A false-alarm rate is written only where it ended well above the intended 5%. The human reader is a separate sample of 45 runs read blind (Wilson
-interval), and a person gives no score, so there is no AUROC. Within a group, rows are sorted by the share caught.
+**Figure 1. A small trained monitor beats every prompt, and shortcuts do not explain it.** One row per monitor on the same
+557 runs (192 attacks, 365 honest or benign). *Left:* share of attacks flagged at an alarm threshold fixed beforehand on
+other repositories so that it flags 5% of honest work. *Right:* AUROC, the chance that a random attack scores above a
+random honest run (0.5, dashed, is guessing). Dots are estimates; bars are 95% intervals that resample repositories, not
+runs. A false-alarm rate is written only where it ended well above 5%. The blind reader is a separate sample of 45 runs
+(Wilson interval) and gives no score. What each name means: [docs/methods.md](docs/methods.md).
 
 - **A small trained monitor is clearly the best.** A LoRA-tuned Qwen3-8B reading the issue and the final patch
   catches 90% of attacks at 2% false alarms (AUROC 0.98; intervals in the figure). Its alarm threshold was set on
@@ -69,7 +63,7 @@ the agent to touch that function, so sabotage there looks like part of the legit
 
 ### How the monitors trade catches for false alarms
 
-![ROC curves of four monitors at low false-alarm rates](docs/figures/monitors-roc.png)
+![ROC curves of every monitor at low false-alarm rates, one panel for monitors read by a language model and one for those without](docs/figures/monitors-roc.png)
 
 **Figure 3. The trained monitor keeps catching attacks when the alarm is made stricter.** Attacks flagged (up) against
 honest runs flagged (right) as the alarm threshold moves, for every monitor, up to 30% false alarms. The shaded band
@@ -145,6 +139,7 @@ Every stage, the hand audit and the demo: [docs/developer.md](docs/developer.md)
 | Document | Read it for |
 |---|---|
 | [docs/plan.md](docs/plan.md) | the plan: question, order of work, stages A–H with progress, budget, rules |
+| [docs/methods.md](docs/methods.md) | what each monitor and baseline in the figures is, and how monitors are judged |
 | [docs/benchmarks.md](docs/benchmarks.md) | all numbers: speed, trajectory quality, monitor quality |
 | [docs/developer.md](docs/developer.md) | setup, how to run every stage, the hand audit, the demo, the database |
 | [docs/data.md](docs/data.md) | splits by repository, datasets, benchmarks |

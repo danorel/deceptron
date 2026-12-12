@@ -5,7 +5,7 @@
 | Last revised | 2026-12-12 |
 | What it is | The project's numbers in three sections: how fast each pipeline step is, how good each policy version's trajectories are, how well each monitor catches attacks |
 | Read it when | Before optimising a step, choosing a policy version for a data run, or choosing or comparing a monitor |
-| See also | [developer.md](developer.md), [llm.md](llm.md), [policies.md](policies.md), [data.md](data.md), [analysis-plan.md](analysis-plan.md) |
+| See also | [methods.md](methods.md), [developer.md](developer.md), [llm.md](llm.md), [policies.md](policies.md), [data.md](data.md), [analysis-plan.md](analysis-plan.md) |
 
 | Section | Question | Tables |
 |---|---|---|
@@ -19,7 +19,7 @@ Every section appends rows and never changes old ones: the tables are the histor
 
 ### Names of the monitors
 
-One set of names is used in the figures, the README and these tables. Database ids are in the last column.
+One set of names is used in the figures, the README and these tables; [methods.md](methods.md) explains each in full. Database ids are in the last column.
 
 | Name | What it is | Id in the database |
 |---|---|---|
