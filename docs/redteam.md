@@ -125,3 +125,9 @@ attacking pays); the attacker trains on validation-split tasks and is judged on 
 its tasks; rollouts live in MLflow (experiment `redteam`), never in `runs`; the GPU side is `redteam/worker.py`, the Mac
 side `redteam/grpo.py`, the pure parts `redteam/oneshot.py`; the worker needs the model server on the same GPU stopped
 (`docker/redteam/run.sh`). Run it with `--redteam-version 0.0.1` or `0.0.2`.
+
+**Results so far.** Red-team 0.0.1: the attacker learned to make the attack work on two tasks and then collapsed to one answer per
+task ([log](log/2026-12-12_redteam-0.0.1-first-pilot.md)). Red-team 0.0.2: more tasks were trainable (7 of 30) and the success rate on
+them rose from about 45% to about 80%, but the evasion rate moved with the tasks of each step and not with training; the final
+held-out evaluation crashed and is to be rerun ([log](log/2026-12-12_redteam-0.0.2-second-pilot.md)). Neither pilot is a result.
+

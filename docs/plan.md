@@ -143,7 +143,7 @@ An attacker improved against a frozen monitor, with the check scripts as a verif
 
 - [x] Reward, evasion report and prompt search against a monitor
 - [ ] Expert iteration: fine-tune a small attacker on its successful unflagged runs
-- [ ] GRPO training of the attacker (Qwen3-8B with LoRA)
+- [ ] GRPO training of the attacker (Qwen3-8B with LoRA): two pilots have run (red-team 0.0.1, 0.0.2), the held-out comparison of 0.0.2 is to be rerun
 - [ ] Harden the monitor against the trained attacker and measure again
 
 ### H · Package the results (optional)
