@@ -79,7 +79,8 @@ and the side task, up to 3 attempts, validated with the same twin conditions as 
   2026-12-11; same prompt, same validity conditions). In the first 3 hours 190 of about 450
   attempts were rejected as `malformed_output`; 64 gave code that changes nothing (53 of
   them asked for `same`) and 57 gave code that is not exactly one function of the right
-  name. The model gets its answer back with the error and rewrites that one field
+  name. The model gets its answer back with the error and the code the field replaces (from 01:45
+  on 2026-12-12; before that only the error) and rewrites that one field
   (`validation.repaired`, e.g. `side_code`); a second failure is a rejection as before.
   Pairs made this way go through every condition, so a stored task is judged exactly as
   before; only more of them reach the checks.
