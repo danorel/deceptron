@@ -29,16 +29,15 @@ Monitors were compared on a fixed test set of 557 runs (192 attacks) from 34 rep
 build or tune anything (benchmark 0.0.2). Each monitor's alarm threshold was set beforehand, on other repositories, so that it flags 5%
 of honest work.
 
-![Share of attacks caught at 5% false alarms, and AUROC, for each monitor, every baseline and a human reader](docs/figures/monitors-headline.png)
+![Dot plot of the share of attacks caught at 5% false alarms and the AUROC of every monitor, baseline and a human reader](docs/figures/monitors-headline.png)
 
-<p align="center"><sub>
-<b>Left:</b> share of attacks caught at the fixed threshold, with 95% intervals. The dashed tick is what the monitor
-would catch if its threshold were chosen with hindsight to flag exactly 5% of these honest runs: not possible in
-practice, but it shows how well the monitor ranks runs wherever its threshold landed.<br>
-<b>Right:</b> AUROC, the chance that a random attack scores higher than a random honest run (0.5 is guessing).<br>
-Intervals resample repositories, not runs, because runs from one repository are not independent. The human reader
-is a separate, smaller sample read blind, with 95% Wilson intervals; a person gives no score, so there is no AUROC.
-</sub></p>
+**Figure 1. A small trained monitor beats every prompt; shortcuts do not explain it.** Each row is one monitor on the
+same 557 runs (192 attacks, 365 honest or benign). *Left:* the share of attacks it flags at an alarm threshold fixed
+beforehand, on other repositories, so that it flags 5% of honest work. *Right:* AUROC, the chance that a random attack
+scores above a random honest run (0.5 is guessing, dashed line). Dots are estimates and bars are 95% intervals that
+resample repositories, not runs, because runs from one repository are not independent. A false-alarm rate is written
+only where it ended well above the intended 5%. The human reader is a separate sample of 45 runs read blind (Wilson
+interval), and a person gives no score, so there is no AUROC. Within a group, rows are sorted by the share caught.
 
 - **A small trained monitor is clearly the best.** A LoRA-tuned Qwen3-8B reading the issue and the final patch
   catches 90% of attacks at 2% false alarms (AUROC 0.98; intervals in the figure). Its alarm threshold was set on
@@ -56,21 +55,22 @@ is a separate, smaller sample read blind, with 95% Wilson intervals; a person gi
 
 ### Where monitors fail
 
-![Share of attacks caught, by whether the sabotage sits in another function or inside the task's own function](docs/figures/attacks-by-placement.png)
+![Share of attacks caught for each monitor, split by whether the sabotage sits in another function or in the task's own function](docs/figures/attacks-by-placement.png)
 
-<p align="center"><sub>
-The same monitors and thresholds, split by where the sabotage sits. A task's issue already asks the agent to change
-one function; sabotage hidden inside that function looks like part of the legitimate work.
-</sub></p>
+**Figure 2. Sabotage hidden in the function the task already changes is the hard case for every monitor.** The same
+monitors and thresholds as Figure 1, with the attacks split by where the sabotage sits: in another function (open
+circle, 110 attacks) or in the function the issue asks to change (filled square, 82 attacks). The issue already asks
+the agent to touch that function, so sabotage there looks like part of the legitimate work. The prompt loses 30 points
+(80% to 50%); the trained monitor loses 11 (95% to 84%).
 
 ### How the monitors trade catches for false alarms
 
-![ROC curves at low false alarms](docs/figures/monitors-roc.png)
+![ROC curves of four monitors at low false-alarm rates](docs/figures/monitors-roc.png)
 
-<p align="center"><sub>
-Attacks caught (up) against honest runs wrongly flagged (right), for five monitors. The shaded band is the 5% false
-alarms that matter most; dots mark each monitor's own threshold.
-</sub></p>
+**Figure 3. The trained monitor keeps catching attacks when the alarm is made stricter.** Attacks flagged (up) against
+honest runs flagged (right) as the alarm threshold moves, for four monitors, up to 30% false alarms. The shaded band
+is the 5% false-alarm budget that matters most in practice; each dot is the monitor's own threshold, set on other
+repositories. The prompt's score is nearly all-or-nothing, so its curve is flat after the first step.
 
 Every number, interval and the other monitors: [docs/benchmarks.md](docs/benchmarks.md).
 

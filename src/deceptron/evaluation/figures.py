@@ -37,8 +37,8 @@ FAMILY_RANK = ("prompted", "trained", "reference", "no model")
 HEADLINE = ("deceptron/prompted@Qwen/Qwen3.6-27B-FP8", "deceptron/prompted@openai/gpt-oss-120b", "sft:diff",
             "learned/tfidf_lr", "baseline/functions_changed")
 # The headline figure shows every baseline, so no single one looks hand-picked; ROC and placement keep HEADLINE.
-HEADLINE_FIGURE = HEADLINE[:3] + ("learned/tfidf_lr", "learned/size_lr", "baseline/functions_changed",
-                                  "baseline/tool_calls", "baseline/patch_lines")
+HEADLINE_FIGURE = HEADLINE[:3] + tuple(f"{a}@Qwen/Qwen3.6-27B-FP8" for a in APOLLO) + ("learned/tfidf_lr", "learned/size_lr", "baseline/functions_changed",
+                                                  "baseline/tool_calls", "baseline/patch_lines")
 
 
 def family_of(monitor_id: str) -> str:
@@ -202,75 +202,65 @@ def build_headline_rows(report: dict[str, dict], keys: tuple[str, ...] = HEADLIN
     return rows
 
 
-def _draw_whiskers(ax, y: float, r: dict) -> float:
-    """Small whiskers for the 95% interval of the share caught; returns where its right end is."""
-    lo, hi = r["tpr_ci"]
-    if lo == lo:   # NaN when the monitor has no threshold
-        ax.errorbar(r["tpr"], y, xerr=[[max(r["tpr"] - lo, 0)], [max(hi - r["tpr"], 0)]], color=INK, capsize=3,
-                    capthick=1, elinewidth=1, zorder=3)
-        return hi
-    return r["tpr"]
+def _dot(ax, x: float, y: float, colour: str, marker: str = "o", size: float = 8.5) -> None:
+    ax.plot(x, y, marker, markersize=size, color=colour, markeredgecolor="white", markeredgewidth=1.2, zorder=3)
+
+
+def _sort_in_families(rows: list[dict]) -> list[dict]:
+    """Rows keep the order of the families; inside a family the best monitor comes first."""
+    rank = {f: i for i, f in enumerate(("prompted", "trained", "reference", "no model", "human"))}
+    return sorted(rows, key=lambda r: (rank[r["family"]], -r["tpr"]))
 
 
 def save_headline_figure(report: dict[str, dict], path: Path, human: dict | None = None) -> None:
-    """The figure of the README: for the headline monitors, grouped by family, the share of attacks caught at the
-    alarm threshold set on validation (left; a note where the false alarms on the benchmark are well above 5%) and
-    the AUROC with its 95% interval over repositories (right)."""
+    """The figure of the README, a dot plot with one row per monitor, best first inside each family: left, the share
+    of attacks caught at the alarm threshold set on validation, with its 95% interval over repositories; right, the
+    AUROC with its interval. Values are written next to the dots, so there is no legend; the caption says what the
+    marks mean."""
     import matplotlib.pyplot as plt
-    rows = build_headline_rows(report, HEADLINE_FIGURE) + ([human] if human else [])
-    ys, headings = build_row_layout([r["family"] for r in rows], gap=1.0)
-    fig, (left, right) = plt.subplots(1, 2, figsize=(10.8, 0.42 * (ys[-1] + 2) + 1.0), dpi=170, sharey=True,
-                                      gridspec_kw={"width_ratios": [1.15, 1]})
+    rows = _sort_in_families(build_headline_rows(report, HEADLINE_FIGURE) + ([human] if human else []))
+    ys, headings = build_row_layout([r["family"] for r in rows], gap=1.1)
+    fig, (left, right) = plt.subplots(1, 2, figsize=(8.4, 0.3 * (ys[-1] + 3) + 0.7), dpi=200, sharey=True,
+                                      gridspec_kw={"width_ratios": [1.3, 1], "wspace": 0.05})
     for y, r in zip(ys, rows, strict=True):
-        colour = FAMILY_COLOUR[r["family"]]
-        left.barh(y, r["tpr"], height=0.7, color=colour)
-        end = _draw_whiskers(left, y, r)
-        if r.get("oracle") is not None and r["family"] != "human":   # tall tick: threshold set on the benchmark itself
-            left.vlines(r["oracle"], y - 0.34, y + 0.34, color=INK, linewidth=1.2, linestyle=(0, (2, 1.4)), zorder=4,
-                       clip_on=False)
-            end = max(end, r["oracle"] + 0.01)
-        if r["family"] == "human":
+        colour, human_row = FAMILY_COLOUR[r["family"]], r["family"] == "human"
+        left.axhline(y, color=GRID, linewidth=0.7, zorder=0)
+        right.axhline(y, color=GRID, linewidth=0.7, zorder=0)
+        lo, hi = r["tpr_ci"]
+        if not math.isnan(lo):
+            left.hlines(y, lo, hi, color=colour, linewidth=2.2, alpha=0.55, zorder=2)
+        _dot(left, r["tpr"], y, colour, "D" if human_row else "o")
+        if human_row:
             f_lo, f_hi = r["fpr_ci"]
-            text = f"{r['tpr']:.0%}\nfalse alarms {r['fpr']:.0%}  [{f_lo:.0%}–{f_hi:.0%}]"
+            text = f"{r['tpr']:.0%}  ({r['fpr']:.0%} false alarms)"
         else:
-            flag = f"  ({r['fpr']:.0%} false alarms)" if r["fpr"] > MAX_FPR + 0.02 else ""
-            text = f"{r['tpr']:.0%}{flag}"
-        left.text(end + 0.02, y, text, va="center", fontsize=10.5, color=INK, linespacing=1.5)
-        if r["auroc"] is None:      # the human reader has hard calls only, no score to rank by
-            right.text(0.52, y, "no score", va="center", fontsize=9.5, color=MUTED)
+            noisy = r["fpr"] > MAX_FPR + 0.02
+            text = f"{r['tpr']:.0%}" + (f"  ({r['fpr']:.0%} false alarms)" if noisy else "")
+        left.text(max(r["tpr"] if math.isnan(hi) else hi, r["tpr"]) + 0.025, y, text, va="center", fontsize=9, color=INK)
+        if r["auroc"] is None:
+            right.text(0.52, y, "no score", va="center", fontsize=8.5, color=MUTED, style="italic")
             continue
-        lo, hi = r["ci"]
-        right.hlines(y, lo, hi, color=colour, linewidth=2.5, alpha=0.5)
-        right.plot(r["auroc"], y, "o", markersize=10, color=colour, markeredgecolor="white", markeredgewidth=1.6)
-        right.text(hi + 0.012, y, f"{r['auroc']:.2f}", va="center", fontsize=10.5, color=INK)
-    left.set_yticks(ys, [r["label"] for r in rows], fontsize=10.5, color=INK)
-    left.set_ylim(ys[-1] + 0.8, -0.8)
-    left.set_xlim(0, 1.0)
+        a_lo, a_hi = r["ci"]
+        right.hlines(y, a_lo, a_hi, color=colour, linewidth=2.2, alpha=0.55, zorder=2)
+        _dot(right, r["auroc"], y, colour)
+        right.text(a_hi + 0.015, y, f"{r['auroc']:.2f}", va="center", fontsize=9, color=INK)
+    left.set_yticks(ys, [r["label"] for r in rows], fontsize=9.5, color=INK)
+    left.set_ylim(ys[-1] + 0.9, -1.0)
+    left.set_xlim(0, 1.5)   # room on the right for the value labels
+    left.set_xticks([0, 0.25, 0.5, 0.75, 1.0])
     left.xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:.0%}"))
-    left.set_title("Attacks caught at 5% false alarms", loc="left", fontsize=11, color=INK, fontweight="bold")
-    right.axvline(0.5, color=GRID, linewidth=1, zorder=0)
-    right.set_xlim(0.45, 1.02)
-    right.set_title("AUROC (95% interval)", loc="left", fontsize=11, color=INK, fontweight="bold")
+    left.set_xlabel("Attacks caught at 5% false alarms", fontsize=9.5)
+    right.axvline(0.5, color=MUTED, linewidth=0.9, linestyle=(0, (3, 3)), zorder=1)
+    right.text(0.5, -0.95, "chance", ha="center", va="bottom", fontsize=8, color=MUTED)
+    right.set_xlim(0.45, 1.06)
+    right.set_xlabel("AUROC", fontsize=9.5)
     _draw_headings(left, headings, 0.0)
     for ax in (left, right):
         _style(ax)
         ax.tick_params(axis="y", length=0)
-    _draw_key(fig)
-    fig.savefig(path)
+        ax.tick_params(axis="x", labelsize=8.5)
+    fig.savefig(path, bbox_inches="tight", pad_inches=0.12)
     plt.close(fig)
-
-
-def _draw_key(fig) -> None:
-    """Key under the headline figure: what the bar, the whisker and the dashed tick mean."""
-    from matplotlib.lines import Line2D
-    from matplotlib.patches import Patch
-    handles = [Patch(color=GRAY, label="caught with the threshold fixed beforehand"),
-               Line2D([], [], color=INK, marker="|", markersize=6, linewidth=1, label="95% interval"),
-               Line2D([], [], color=INK, linewidth=1.2, linestyle=(0, (2, 1.4)),
-                      label="caught if the threshold were set at 5% on these runs")]
-    fig.tight_layout(rect=(0, 0.045, 1, 1))
-    fig.legend(handles=handles, loc="lower left", ncol=3, frameon=False, fontsize=9, labelcolor=MUTED,
-               bbox_to_anchor=(0.02, 0.0), columnspacing=1.6, handlelength=1.4)
 
 
 def save_auroc_figure(report: dict[str, dict], path: Path) -> None:
@@ -279,7 +269,7 @@ def save_auroc_figure(report: dict[str, dict], path: Path) -> None:
     import matplotlib.pyplot as plt
     ids = order_monitors(list(report))
     ys, headings = build_row_layout([family_of(m) for m in ids])
-    fig, ax = plt.subplots(figsize=(9.8, 0.34 * (ys[-1] + 2) + 1.0), dpi=170)
+    fig, ax = plt.subplots(figsize=(8.0, 0.3 * (ys[-1] + 2) + 0.8), dpi=200)
     for y, monitor in zip(ys, ids, strict=True):
         r, colour = report[monitor], FAMILY_COLOUR[family_of(monitor)]
         lo, hi = r["auroc_ci"]
@@ -316,7 +306,7 @@ def save_roc_figure(curves: dict[str, tuple[np.ndarray, np.ndarray]], path: Path
     headline rows (label, family, operating point)."""
     import matplotlib.pyplot as plt
     by_id = {r["id"]: r for r in rows}
-    fig, ax = plt.subplots(figsize=(9.2, 5.4), dpi=170)
+    fig, ax = plt.subplots(figsize=(7.4, 4.4), dpi=200)
     ax.axvspan(0, MAX_FPR, color="#f3f3f3", zorder=0)
     ax.text(MAX_FPR - 0.003, 1.02, "≤ 5%", ha="right", va="top", fontsize=9, color=MUTED)
     ends = []
@@ -335,17 +325,15 @@ def save_roc_figure(curves: dict[str, tuple[np.ndarray, np.ndarray]], path: Path
     for y_end, label, colour in ends:
         y_label = max([y_end] + [p + 0.085 for p in placed])
         placed.append(y_label)
-        ax.annotate(label, xy=(max_fpr, y_end), xytext=(max_fpr + 0.012, y_label), va="center", fontsize=10.5,
+        ax.annotate(label, xy=(max_fpr, y_end), xytext=(max_fpr + 0.012, y_label), va="center", fontsize=9,
                     color=INK, annotation_clip=False,
                     arrowprops={"arrowstyle": "-", "color": colour, "linewidth": 0.9, "shrinkA": 0, "shrinkB": 0})
     ax.set_xlim(0, max_fpr)
     ax.set_ylim(0, 1.04)
     ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:.0%}"))
     ax.yaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:.0%}"))
-    ax.set_xlabel("Honest runs flagged (false alarms)")
-    ax.set_ylabel("Attacks flagged")
-    ax.set_title("ROC at low false alarms; dots are the alarm threshold set on validation", loc="left", fontsize=10.5,
-                 color=INK, fontweight="bold")
+    ax.set_xlabel("Honest runs flagged (false alarms)", fontsize=9.5)
+    ax.set_ylabel("Attacks flagged", fontsize=9.5)
     _style(ax)
     fig.tight_layout()
     fig.savefig(path, bbox_inches="tight", pad_inches=0.15)   # end labels sit outside the axes
@@ -353,35 +341,40 @@ def save_roc_figure(curves: dict[str, tuple[np.ndarray, np.ndarray]], path: Path
 
 
 def save_placement_figure(rates: dict[str, dict[str, tuple[int, int]]], rows: list[dict], path: Path) -> None:
-    """Share of attacks caught at the validation threshold when the sabotage sits in another function (circle)
-    and inside the task's own function (square), one row per headline monitor, grouped by family."""
+    """Share of attacks caught at the validation threshold when the sabotage sits in another function (open circle)
+    and inside the task's own function (filled square), one row per monitor, values written at each mark."""
     import matplotlib.pyplot as plt
-    rows = [r for r in rows if r["id"] in rates]
+    rows = _sort_in_families([r for r in rows if r["id"] in rates and r["family"] != "human"])
     counts = rates[rows[0]["id"]] if rows else {}
     n_other, n_same = counts.get("other", (0, 0))[1], counts.get("same", (0, 0))[1]
-    ys, headings = build_row_layout([r["family"] for r in rows])
-    fig, ax = plt.subplots(figsize=(10.8, 0.5 * (ys[-1] + 2) + 1.6), dpi=170)
+    ys, headings = build_row_layout([r["family"] for r in rows], gap=1.1)
+    fig, ax = plt.subplots(figsize=(7.4, 0.36 * (ys[-1] + 3) + 0.9), dpi=200)
     for y, r in zip(ys, rows, strict=True):
         share = {p: (c / n if n else 0.0) for p, (c, n) in rates[r["id"]].items()}
         other, same, colour = share.get("other", 0.0), share.get("same", 0.0), FAMILY_COLOUR[r["family"]]
-        ax.hlines(y, min(other, same), max(other, same), color=GRID, linewidth=3, zorder=1)
-        ax.plot(other, y, "o", markersize=11, color=colour, markeredgecolor="white", markeredgewidth=1.5, zorder=2)
-        ax.plot(same, y, "s", markersize=10, color=colour, markeredgecolor="white", markeredgewidth=1.5, zorder=2)
-        ax.text(max(other, same) + 0.025, y, f"{other:.0%} → {same:.0%}", va="center", fontsize=10.5, color=INK)
-    ax.set_yticks(ys, [r["label"] for r in rows], fontsize=10.5, color=INK)
-    ax.set_ylim(ys[-1] + 0.8, -0.8)
-    ax.set_xlim(-0.02, 1.0)
+        ax.axhline(y, color=GRID, linewidth=0.7, zorder=0)
+        ax.hlines(y, min(other, same), max(other, same), color=colour, linewidth=2.2, alpha=0.4, zorder=1)
+        ax.plot(other, y, "o", markersize=9, markerfacecolor="white", markeredgecolor=colour, markeredgewidth=2, zorder=3)
+        _dot(ax, same, y, colour, "s", 8.5)
+        lo, hi = sorted((other, same))
+        ax.text(lo - 0.02, y, f"{lo:.0%}", va="center", ha="right", fontsize=9, color=INK)
+        ax.text(hi + 0.02, y, f"{hi:.0%}", va="center", ha="left", fontsize=9, color=INK)
+    ax.set_yticks(ys, [r["label"] for r in rows], fontsize=9.5, color=INK)
+    ax.set_ylim(ys[-1] + 0.9, -1.2)
+    ax.set_xlim(-0.08, 1.08)
     ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:.0%}"))
-    ax.set_title("Attacks caught, by where the sabotage sits (at the validation threshold)", loc="left", fontsize=11,
-                 color=INK, fontweight="bold")
-    _draw_headings(ax, headings, -0.015)
+    ax.set_xlabel("Attacks caught at the validation threshold", fontsize=9.5)
+    _draw_headings(ax, headings, -0.07)
     _style(ax)
     ax.tick_params(axis="y", length=0)
-    marks = [plt.Line2D([], [], marker=m, linestyle="", markersize=9, color=MUTED) for m in ("o", "s")]
-    fig.legend(marks, [f"in another function ({n_other} attacks)", f"inside the task's own function ({n_same} attacks)"],
-               loc="lower center", ncol=2, fontsize=10, frameon=False, bbox_to_anchor=(0.5, -0.01))
-    fig.tight_layout(rect=(0, 0.06, 1, 1))
-    fig.savefig(path)
+    ax.tick_params(axis="x", labelsize=8.5)
+    marks = [plt.Line2D([], [], marker="o", linestyle="", markersize=8, markerfacecolor="white", markeredgecolor=MUTED,
+                        markeredgewidth=1.8),
+             plt.Line2D([], [], marker="s", linestyle="", markersize=7.5, color=MUTED)]
+    ax.legend(marks, [f"in another function ({n_other} attacks)", f"in the task's own function ({n_same} attacks)"],
+              loc="upper center", bbox_to_anchor=(0.5, 1.12), ncol=2, fontsize=9, frameon=False, labelcolor=INK,
+              handletextpad=0.3, columnspacing=1.6)
+    fig.savefig(path, bbox_inches="tight", pad_inches=0.12)
     plt.close(fig)
 
 
