@@ -12,7 +12,7 @@ next stage's job on its queue:
     run-agent       agent on a working copy + outcome check in Docker, 1 run
     plan-scores     labelled runs not yet scored  -> queue "scores", one job per (run, monitor)
     score-run       monitor LLM on 1 run's trajectory
-    evaluate-monitors  scores -> evaluations (dev/test x policy version x subset), every monitor
+    evaluate-monitors  scores -> evaluations (validation/test x policy version x subset), every monitor
 
 Workers pull jobs from a queue as soon as they are free; add workers or raise a
 queue's limit to scale a stage (see deceptron.pipeline.deploy and docs/developer.md).

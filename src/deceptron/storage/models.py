@@ -280,7 +280,7 @@ class Evaluation(Record):
     __table_args__ = (UniqueConstraint("monitor_id", "split", "policy_version", "subset"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     monitor_id: Mapped[str] = mapped_column(ForeignKey("monitors.id"), index=True)
-    split: Mapped[str]                        # "dev" | "test"
+    split: Mapped[str]                        # "validation" | "test"
     policy_version: Mapped[str | None]        # runs of this policy version; "all" = every version pooled
     subset: Mapped[str] = mapped_column(server_default="all")  # attacks: all | silent | same | other
     n_honest: Mapped[int]
