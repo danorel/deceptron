@@ -194,7 +194,7 @@ def main() -> None:
             print(f"step {step}: {s}", flush=True)
             log[f"step{step}"] = batch
         log["final_held"] = sample_and_grade(args.url, held, dict.fromkeys(held, args.eval_n), args.temperature,
-                                             args.workers, args.max_new)
+                                             args.workers, args.max_new, tau, version)
         final = summarise(log["final_held"], threshold_p)
         print("final held", final, flush=True)
         call_worker(args.url, "/save", {"path": "/out/attacker-adapter"})
