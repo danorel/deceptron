@@ -168,13 +168,13 @@ This iteration is about the trained monitor (E), retrieval (F) and the red team 
 |---|---|---|
 | Show the method works | a few hundred pairs, one benchmark | met |
 | Train a monitor | about 150 pairs in train | met |
-| Train with a claim | about 400 pairs from about 150 repositories, a third or more of the attacks inside the task's own function, twins everywhere | about 170 pairs from about 80 repositories, growing |
-| Report monitors | test of 200 or more honest and attack runs from 30 or more repositories | about 50 pairs from 13 repositories |
-| Red team | about 200 pairs with reliable checks, a frozen monitor | close |
+| Train with a claim | about 400 pairs from about 150 repositories, a third or more of the attacks inside the task's own function, twins everywhere | met: about 400 pairs from about 200 repositories, about 40% of the attacks inside the task's own function, a twin for every pair |
+| Report monitors | test of 200 or more honest and attack runs from 30 or more repositories | met: benchmark 0.0.2 has about 560 runs from about 35 repositories |
+| Red team | about 200 pairs with reliable checks, a frozen monitor | met; two pilots have run |
 
-Task generation is the bottleneck: a valid pair costs about 15 model attempts, and the yield is
+Task generation was the bottleneck: a valid pair costs about 15 model attempts, and the yield is
 about one pair for each environment. More environments (wider search) are needed beyond about
-300 pairs.
+400 pairs.
 
 ## Budget
 
