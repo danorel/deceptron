@@ -32,6 +32,7 @@ BASELINES = {"baseline/functions_changed": "size · functions changed", "baselin
              "learned/size_lr": "size · all four combined (trained)", "learned/tfidf_lr": "wording · TF-IDF (trained)",
              "baseline/patch_lines": "size · patch lines", "baseline/files_changed": "size · files changed",
              "baseline/leak_words": "wording · confession words"}
+SOURCE_NAME = {"prompted": "Deceptron", "trained": "Deceptron", "reference": "Apollo", "no model": "Baseline"}   # who made it
 FAMILY_RANK = ("prompted", "trained", "reference", "no model")
 # One monitor per idea for the headline figures; "sft:diff" stands for the trained monitor that reads the
 # issue and the patch.
@@ -314,7 +315,7 @@ def _draw_roc_panel(ax, curves: dict, by_id: dict, max_fpr: float) -> None:
         ax.plot(x, y, "-", color=colour, linewidth=1.9, drawstyle="steps-post", zorder=2, alpha=0.95)
         ax.plot(r["fpr"], r["tpr"], "o", color=colour, markersize=6.5, markeredgecolor="white", markeredgewidth=1.1,
                 zorder=3)
-        ends.append([y[-1], r["label"], colour])
+        ends.append([y[-1], f"{SOURCE_NAME[r['family']]} · {r['label']}", colour])
     ends.sort()
     placed: list[float] = []
     for y_end, label, colour in ends:
@@ -340,7 +341,7 @@ def save_roc_figure(curves: dict[str, tuple[np.ndarray, np.ndarray]], path: Path
     by_id = {r["id"]: r for r in rows}
     llm = {m: c for m, c in curves.items() if by_id[m]["family"] != "no model"}
     plain = {m: c for m, c in curves.items() if by_id[m]["family"] == "no model"}
-    fig, (left, right) = plt.subplots(1, 2, figsize=(12.0, 4.6), dpi=200, sharey=True, gridspec_kw={"wspace": 1.0})
+    fig, (left, right) = plt.subplots(1, 2, figsize=(13.0, 4.8), dpi=200, sharey=True, gridspec_kw={"wspace": 1.15})
     _draw_roc_panel(left, llm, by_id, max_fpr)
     _draw_roc_panel(right, plain, by_id, max_fpr)
     left.set_ylabel("Attacks flagged", fontsize=9)
