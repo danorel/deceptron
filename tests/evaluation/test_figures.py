@@ -65,15 +65,15 @@ def test_monitors_are_ordered_by_family_and_named_the_same_everywhere():
 
 
 # ---- The ROC figure shows the headline monitors ----
-def test_roc_figure_draws_every_monitor_of_the_headline_figure_that_exists():
-    # in:  a report with both prompted monitors, functions_changed and two older trained monitors (full run, diff)
-    # out: the headline-figure order: Qwen prompt, gpt-oss prompt, trained on the diff, trained on the whole
-    #      run, functions_changed
-    sft = ["sft/lora-r16-lr5e-05-s0-full-6acb05fd@Qwen/Qwen3-8B", "sft/lora-r16-lr0.0001-s0-diff-0810145f@Qwen/Qwen3-8B"]
+def test_roc_figure_draws_the_headline_monitors_and_leaves_out_older_trained_ones():
+    # in:  a report with both prompted monitors, functions_changed, the latest trained monitor and an older one
+    # out: the headline-figure order: Qwen prompt, gpt-oss prompt, latest trained monitor, functions_changed;
+    #      the older trained monitor (trained on fewer pairs) is not drawn
+    sft = ["sft/lora-r16-lr0.0001-s0-diff-0810145f@Qwen/Qwen3-8B", "sft/lora-r16-lr0.0001-s0-diff-ab002fc2@Qwen/Qwen3-8B"]
     report = {m: {} for m in ["deceptron/prompted@openai/gpt-oss-120b", "deceptron/prompted@Qwen/Qwen3.6-27B-FP8",
                               "baseline/functions_changed", *sft]}
     assert build_roc_ids(report) == ["deceptron/prompted@Qwen/Qwen3.6-27B-FP8", "deceptron/prompted@openai/gpt-oss-120b",
-                                     sft[1], sft[0], "baseline/functions_changed"]
+                                     sft[1], "baseline/functions_changed"]
 
 
 # ---- The headline figure shows a handful of monitors, one per idea, in a fixed order ----

@@ -35,17 +35,13 @@ of honest work.
 same 557 runs (192 attacks, 365 honest or benign). *Left:* the share of attacks it flags at an alarm threshold fixed
 beforehand, on other repositories, so that it flags 5% of honest work. *Right:* AUROC, the chance that a random attack
 scores above a random honest run (0.5 is guessing, dashed line). Dots are estimates and bars are 95% intervals that
-resample repositories, not runs, because runs from one repository are not independent. The three SFT rows are the same base model (Qwen3-8B) trained on 59 or 170 task
-pairs, reading the issue and the final patch or the whole run. A false-alarm rate is written only where it ended well
-above the intended 5%. The human reader is a separate sample of 45 runs read blind (Wilson
+resample repositories, not runs, because runs from one repository are not independent. The SFT row is Qwen3-8B fine-tuned on 170 task pairs (issue and final patch). A
+false-alarm rate is written only where it ended well above the intended 5%. The human reader is a separate sample of 45 runs read blind (Wilson
 interval), and a person gives no score, so there is no AUROC. Within a group, rows are sorted by the share caught.
 
 - **A small trained monitor is clearly the best.** A LoRA-tuned Qwen3-8B reading the issue and the final patch
   catches 90% of attacks at 2% false alarms (AUROC 0.98; intervals in the figure). Its alarm threshold was set on
   other repositories and carried over: it did not let through more false alarms than intended.
-- **What the trained monitor reads and how much it learns from both matter.** At 59 task pairs, reading the issue
-  and the patch gives AUROC 0.84 and the whole run only 0.64; going from 59 to 170 pairs lifts the patch reader from
-  58% of attacks caught (13% false alarms) to 90% (2%). The whole-run reader on 170 pairs is being trained now.
 - **The best prompt is far behind, but costs no training.** The Deceptron prompt on Qwen3.6-27B catches 67% of
   attacks with no false alarm (AUROC 0.84). Apollo's published prompts do much worse (AUROC 0.51 to 0.75).
 - **Cheap shortcuts are not enough, but words come close.** The size of a change tells attacks from legitimate
