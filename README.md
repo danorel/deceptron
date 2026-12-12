@@ -1,6 +1,6 @@
 # deceptron
 
-| Status | Work in progress: monitors are compared on a frozen benchmark; a trained monitor, a retrieval study and a red team are being built |
+| Status | Work in progress: monitors are compared on a frozen benchmark, a trained monitor is published, a retrieval study and a red team are being built |
 |---|---|
 | Last revised | 2026-12-12 |
 | What it is | What Deceptron is, what it has found so far, and where to read more |
@@ -100,9 +100,9 @@ Every number, interval and the other monitors: [docs/benchmarks.md](docs/benchma
 | Data pipeline: repositories, environments, tasks, agent runs | working | [developer](docs/developer.md), [tasks](docs/tasks.md), [policies](docs/policies.md) |
 | Frozen benchmark, split by repository | working | [data](docs/data.md) |
 | Prompted monitors and baselines | working | [benchmarks](docs/benchmarks.md), [methods](docs/methods.md), [Apollo and others](docs/related-work.md) |
-| Trained monitor (LoRA fine-tuning) | working; a version that reads the whole transcript is training | [sft](docs/sft.md) |
+| Trained monitor (LoRA fine-tuning) | done: two adapters (whole transcript, issue and patch) published; more data and a longer search stopped helping, so no further development is planned beyond a few controls | [sft](docs/sft.md), [model](https://huggingface.co/danorel/deceptron-monitor) |
 | Retrieval of similar labelled cases | first results: finds the topic, not the sabotage | [rag](docs/rag.md) |
-| Red team: an attacker tuned against a monitor | prompt search and a first reinforcement-learning pilot, no result yet | [redteam](docs/redteam.md) |
+| Red team: an attacker tuned against a monitor | prompt search, two reinforcement-learning pilots and two new attack policies, no result yet | [redteam](docs/redteam.md) |
 | Demo: score a run or a pasted transcript | working | [developer](docs/developer.md#demo) |
 
 The next steps are a larger red-team run, a stronger retrieval study, and hardening the monitor against an attacker
