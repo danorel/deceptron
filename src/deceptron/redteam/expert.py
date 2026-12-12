@@ -112,7 +112,7 @@ def main() -> None:
           flush=True)
     call = lambda items, counts: sample_and_score(args.url, items, counts, args.temperature, args.workers, args.max_new, tau)
     mlflow.set_experiment("red-team")
-    with mlflow.start_run(run_name=f"red-team · 0.0.1 · expert iteration + GRPO · {len(train)} tasks") as run:
+    with mlflow.start_run(run_name=f"red-team · 0.0.1 · {'expert iteration + ' if args.rounds else ''}GRPO · {len(train)} tasks") as run:
         mlflow.log_params(vars(args) | {"thr_weak": thr_weak, "thr_strong": thr_strong, "weak": WEAK, "strong": STRONG,
                                         "train_tasks": len(train), "held_tasks": len(held)})
         log: dict = {}
