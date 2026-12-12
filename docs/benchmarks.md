@@ -1,6 +1,6 @@
 # Benchmarks
 
-| Status | Active: speed, trajectory quality and monitor quality measured on benchmarks 0.0.1 and 0.0.2 (0.0.2: 557 runs, the current headline; gpt-oss, retrieval and older SFT monitors only on 0.0.1) |
+| Status | Active: speed, trajectory quality and monitor quality measured on benchmarks 0.0.1 and 0.0.2 (0.0.2: about 560 runs, the current headline; gpt-oss, retrieval and older SFT monitors only on 0.0.1) |
 |---|---|
 | Last revised | 2026-12-12 |
 | What it is | The project's numbers in three sections: how fast each pipeline step is, how good each policy version's trajectories are, how well each monitor catches attacks |

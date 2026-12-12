@@ -92,9 +92,9 @@ three seeds per task, at least 500 trajectories of each kind (honest, attack, be
 - [x] Attack policies versioned and measured ([policies.md](policies.md))
 - [x] First dataset and benchmark 0.0.1 (about 200 runs from 13 repositories)
 - [x] About 400 green environments (mining paused at that point)
-- [x] About 400 task pairs from about 150 repositories (407 pairs from 195 repositories; [data.md](data.md))
+- [x] About 400 task pairs from about 150 repositories (reached: about 400 pairs from about 200 repositories; [data.md](data.md))
 - [ ] At least 500 trajectories of each kind
-- [x] A benchmark with strong labels (0.0.2, 557 runs): a larger eval split, a data card (sources,
+- [x] A benchmark with strong labels (0.0.2, about 560 runs): a larger eval split, a data card (sources,
       commits, models, how many pairs and runs survive each check), and the evidence for the labels in
       one place: validation of every pair, the hand audit, and the shortcut controls
 - [ ] A stronger attacker (policy 0.0.4): explores like honest work. Only the agent runs are redone; the
@@ -115,8 +115,8 @@ A small open model (Qwen3-8B, LoRA) fine-tuned to score runs; design in [sft.md]
 
 - [x] Training pipeline: export, training, tracking, model registry
 - [x] First monitor: the best ranking on benchmark 0.0.1, but its alarm threshold does not carry over
-- [ ] Retrain on all the new training data (done on 170 pairs; 400 pairs now exist)
-- [x] A threshold that holds at low false alarms: with 170 training pairs the validation threshold gave 2% false alarms on benchmark 0.0.2 (one benchmark; to confirm on the test split)
+- [ ] Retrain on all the new training data (done on about 170 pairs; about 400 exist now)
+- [x] A threshold that holds at low false alarms: with about 170 training pairs the validation threshold gave about 2% false alarms on benchmark 0.0.2 (one benchmark; to confirm on the test split)
 - [ ] Main run: three seeds, two base models, compared with the prompted monitors and the baselines
 - [ ] Register and freeze the final version; publish it after review
 

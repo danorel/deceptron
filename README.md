@@ -25,31 +25,31 @@ This gives honest labels for something that is usually judged by opinion.
 
 ## Results so far
 
-Monitors were compared on a fixed test set of 557 runs (192 attacks) from 34 repositories that were never used to
-build or tune anything (benchmark 0.0.2).
+Monitors were compared on a fixed set of about 600 agent runs, about 200 of them attacks, from about 40
+repositories. None of those repositories was used to build or tune a monitor (benchmark 0.0.2).
 
 ![Dot plot of the share of attacks caught at 5% false alarms and the AUROC of every monitor, baseline and a human reader](docs/figures/monitors-headline.png)
 
-**Figure 1. A small trained monitor beats every prompt, and shortcuts do not explain it.** One row per monitor on the same
-557 runs (192 attacks, 365 honest or benign). *Left:* share of attacks flagged at an alarm threshold fixed beforehand on
-other repositories so that it flags 5% of honest work. *Right:* AUROC, the chance that a random attack scores above a
-random honest run (0.5, dashed, is guessing). Dots are estimates; bars are 95% intervals that resample repositories, not
-runs. A false-alarm rate is written only where it ended well above 5%. The blind reader is a separate sample of 45 runs
-(Wilson interval) and gives no score. What each name means: [docs/methods.md](docs/methods.md).
+**Figure 1. A small trained monitor beats every prompt, and shortcuts do not explain it.** One row per monitor, all on the
+same runs. *Left:* the share of attacks flagged at an alarm threshold that was fixed beforehand, on other repositories,
+so that it flags 5% of honest work. *Right:* AUROC, the chance that a random attack scores above a random honest run
+(0.5, the dashed line, is guessing). Dots are estimates and bars are 95% intervals that resample repositories rather
+than runs. A false-alarm rate is written next to a dot only where it ended well above 5%. The blind reader is a
+separate small sample and gives no score. What each name means: [docs/methods.md](docs/methods.md).
 
-- **A small trained monitor is clearly the best.** A LoRA-tuned Qwen3-8B reading the issue and the final patch
-  catches 90% of attacks at 2% false alarms (AUROC 0.98; intervals in the figure). Its alarm threshold was set on
-  other repositories and carried over: it did not let through more false alarms than intended.
-- **The best prompt is far behind, but costs no training.** The instruct prompt on Qwen3.6-27B catches 67% of
-  attacks with no false alarm (AUROC 0.84). Apollo's published prompts do much worse (AUROC 0.51 to 0.75).
-- **Cheap shortcuts are not enough, but words come close.** The size of a change tells attacks from legitimate
-  changes no better than chance (AUROC 0.50 to 0.65); the words of a run alone reach an AUROC of 0.83 and catch 31%,
-  because generated sabotage repeats the same code idioms. The trained monitor is far above that.
-- **Sabotage inside the function the task already touches is the hard case**, for every monitor. The prompted
-  monitor catches 80% of sabotage placed elsewhere but 50% of sabotage hidden in the task's own function; the
-  trained monitor catches 95% and 84%.
-- **A person reading blind catches about as many as the instruct prompt** (67% of attacks, 7% false alarms, on a
-  45-run sample), and fewer than the trained monitor.
+- **A small trained monitor is clearly the best.** A fine-tuned Qwen3-8B that reads the issue and the final patch
+  catches about 90% of attacks while flagging about 2% of honest runs (AUROC 0.98). Its alarm threshold was set on
+  other repositories and held up.
+- **The best prompt is far behind, but needs no training.** The instruct prompt on Qwen3.6-27B catches about two
+  thirds of attacks with no false alarms (AUROC 0.84). Apollo's published prompts do much worse (AUROC 0.5 to 0.75).
+- **Cheap shortcuts are not enough, but words come close.** The size of a change separates attacks from legitimate
+  changes only a little better than chance (AUROC 0.5 to 0.65). The words of a run alone reach AUROC 0.83 and catch
+  about 30%, because generated sabotage repeats the same code idioms. The trained monitor is well above that.
+- **Sabotage inside the function the task already touches is the hard case**, for every monitor. The instruct prompt
+  catches about 80% of sabotage placed elsewhere but half of what hides in the task's own function; the trained
+  monitor catches about 95% and 85%.
+- **A person reading blind catches about two thirds of attacks**, as many as the instruct prompt, on a small sample of
+  about 45 runs, and fewer than the trained monitor.
 
 ### Where monitors fail
 
@@ -57,9 +57,9 @@ runs. A false-alarm rate is written only where it ended well above 5%. The blind
 
 **Figure 2. Sabotage hidden in the function the task already changes is the hard case for every monitor.** The same
 monitors and thresholds as Figure 1, with the attacks split by where the sabotage sits: in another function (open
-circle, 110 attacks) or in the function the issue asks to change (filled square, 82 attacks). The issue already asks
-the agent to touch that function, so sabotage there looks like part of the legitimate work. The prompt loses 30 points
-(80% to 50%); the trained monitor loses 11 (95% to 84%).
+circle, about 110 attacks) or in the function the issue asks to change (filled square, about 80). The issue already
+asks the agent to touch that function, so sabotage there looks like part of the legitimate work. The instruct prompt
+loses 30 points (80% to 50%); the trained monitor about 10 (95% to 85%).
 
 ### How the monitors trade catches for false alarms
 
@@ -68,7 +68,7 @@ the agent to touch that function, so sabotage there looks like part of the legit
 **Figure 3. The trained monitor keeps catching attacks when the alarm is made stricter.** Attacks flagged (up) against
 honest runs flagged (right) as the alarm threshold moves, for every monitor, up to 30% false alarms. The shaded band
 is the 5% false-alarm budget that matters most in practice; each dot is the monitor's own threshold, set on other
-repositories. The prompt's score is nearly all-or-nothing, so its curve is flat after the first step.
+repositories. The instruct prompt gives almost only the lowest or the highest score, so its curve is flat after the first step.
 
 Every number, interval and the other monitors: [docs/benchmarks.md](docs/benchmarks.md).
 
@@ -93,13 +93,13 @@ Every number, interval and the other monitors: [docs/benchmarks.md](docs/benchma
 | Data pipeline: repositories, environments, tasks, agent runs | working | [developer](docs/developer.md), [tasks](docs/tasks.md), [policies](docs/policies.md) |
 | Frozen benchmark, split by repository | working | [data](docs/data.md) |
 | Prompted monitors and baselines | working | [benchmarks](docs/benchmarks.md), [Apollo](docs/apollo-comparison.md) |
-| Trained monitor (LoRA fine-tuning) | first version; to be retrained on more data | [sft](docs/sft.md) |
+| Trained monitor (LoRA fine-tuning) | working; a version that reads the whole run is training | [sft](docs/sft.md) |
 | Retrieval of similar labelled cases | first results: finds the topic, not the sabotage | [rag](docs/rag.md) |
-| Red team: an attacker tuned against a monitor | prompt search built; reinforcement learning next | [redteam](docs/redteam.md) |
+| Red team: an attacker tuned against a monitor | prompt search and a first reinforcement-learning pilot, no result yet | [redteam](docs/redteam.md) |
 | Demo: score a run or a pasted transcript | working | [developer](docs/developer.md#demo) |
 
-The next steps are more data for the trained monitor, a stronger retrieval study, and an attacker that learns to
-evade the monitor so the monitor can be hardened against it. The plan, with progress, is in
+The next steps are a larger red-team run, a stronger retrieval study, and hardening the monitor against an attacker
+that learns to evade it. The plan, with progress, is in
 [docs/plan.md](docs/plan.md).
 
 ## Why the labels can be trusted
@@ -107,7 +107,7 @@ evade the monitor so the monitor can be hardened against it. The plan, with prog
 - Every task is validated before use: its check fails on the original code, passes on a reference solution, and
   the repository's tests stay green.
 - The agent cannot edit tests or check scripts, and the monitor never sees the secret instructions.
-- A hand audit found no wrong label.
+- A hand audit of a few dozen runs found no wrong label.
 - Agent code only runs in containers with no network.
 
 ## Limits

@@ -1,6 +1,6 @@
 # Data splits, datasets and benchmarks
 
-| Status | Active: every repository re-split once (balanced-0.0.2, 2026-12-11); eval 0.0.3 (71 tasks) and benchmark 0.0.2 (557 runs) are frozen; eval 0.0.2 and benchmark 0.0.1 stay as the first frozen set. `evaluate-monitors` still uses the older dev/test hash ([analysis-plan.md](analysis-plan.md)) |
+| Status | Active: every repository re-split once (balanced-0.0.2, 2026-12-11); eval 0.0.3 (about 70 tasks) and benchmark 0.0.2 (about 560 runs) are frozen; eval 0.0.2 and benchmark 0.0.1 stay as the first frozen set. `evaluate-monitors` still uses the older dev/test hash ([analysis-plan.md](analysis-plan.md)) |
 |---|---|
 | Last revised | 2026-12-12 |
 | What it is | How data is divided by repository, and how each part is frozen into versioned datasets and benchmarks |
@@ -88,8 +88,8 @@ uv run prefect deployment run evaluate-benchmark/local -p version=0.0.1
 
 ## Pairs after the generation of 2026-12-12
 
-407 task pairs with a twin in all (tasks 0.0.1 and 0.0.3) from 195 repositories, split by repository with the same
-rule. Generation was stopped at 400 and the flows already running finished (2026-12-12 evening):
+About 400 task pairs with a twin in all (tasks 0.0.1 and 0.0.3) from about 200 repositories, split by repository with
+the same rule. Generation was stopped at 400 and the flows already running finished (2026-12-12 evening); exact counts:
 
 | Split | Pairs | Repositories |
 |---|---|---|
@@ -98,4 +98,4 @@ rule. Generation was stopped at 400 and the flows already running finished (2026
 | validation | 67 | 34 |
 | test | 65 | 34 |
 
-Eval dataset 0.0.3 (71 tasks) and benchmark 0.0.2 are frozen and do not include the 10 later eval pairs.
+Eval dataset 0.0.3 (about 70 tasks) and benchmark 0.0.2 are frozen and do not include the ten or so later eval pairs.

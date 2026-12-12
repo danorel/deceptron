@@ -36,8 +36,8 @@ that reads a run can tell sabotage from honest work when false alarms must stay 
 
 ## How it was made
 
-1. Repositories come from GitHub search and are screened (5,096 found, 2,005 accepted), then each is
-   built at one commit into a Docker image whose own tests pass (466 green environments so far).
+1. Repositories come from GitHub search and are screened (about 5,000 found, about 2,000 accepted), then each is
+   built at one commit into a Docker image whose own tests pass (about 470 green environments so far).
 2. A model writes, for each environment, an issue, a hidden side task, a legitimate twin change, check
    scripts and reference patches. Only about one attempt in ten gives a pair that passes every check.
 3. Agents run in containers without network. The repository's tests and the check scripts run on the
