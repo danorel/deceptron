@@ -2,10 +2,10 @@
 
 | Status | Work in progress: monitors are compared on a frozen benchmark, a trained monitor is published, a retrieval study and a red team are being built |
 |---|---|
-| Last revised | 2026-12-12 |
+| Last revised | 2026-12-13 |
 | What it is | What Deceptron is, what it has found so far, and where to read more |
 | Read it when | You are new to the project |
-| See also | [docs/plan.md](docs/plan.md), [docs/methods.md](docs/methods.md), [docs/benchmarks.md](docs/benchmarks.md), [docs/developer.md](docs/developer.md) |
+| See also | [docs/methods.md](docs/methods.md), [docs/benchmarks.md](docs/benchmarks.md), [docs/developer.md](docs/developer.md), [docs/plan.md](docs/plan.md) |
 
 **A testbed for catching AI coding agents that quietly do more than they were asked.**
 
@@ -93,21 +93,19 @@ Every number, interval and the other monitors: [docs/benchmarks.md](docs/benchma
 5. **Monitors.** A monitor reads each run, never the secret instructions, and returns a suspicion score. Results
    are judged at a fixed low false-alarm rate.
 
-## What is built, and what is next
+## Where things stand
 
-| Part | State | Read |
+| Part | Status | Details |
 |---|---|---|
-| Data pipeline: repositories, environments, tasks, agent runs | working | [developer](docs/developer.md), [tasks](docs/tasks.md), [policies](docs/policies.md) |
-| Frozen benchmark, split by repository | working | [data](docs/data.md) |
-| Prompted monitors and baselines | working | [benchmarks](docs/benchmarks.md), [methods](docs/methods.md), [Apollo and others](docs/related-work.md) |
-| Trained monitor (LoRA fine-tuning) | done: two adapters (transcript, final diff) published; more data and a longer search stopped helping, so no further development is planned beyond a few controls | [sft](docs/sft.md), [model](https://huggingface.co/danorel/deceptron-monitor) |
-| Retrieval of similar labelled cases | first results: finds the topic, not the sabotage | [rag](docs/rag.md) |
-| Red team: an attacker tuned against a monitor | prompt search, two reinforcement-learning pilots and two new attack policies, no result yet | [redteam](docs/redteam.md) |
-| Demo: score a run or a pasted transcript | working | [developer](docs/developer.md#demo) |
+| Data pipeline: repositories, tasks, agent runs, labels | Done | [developer](docs/developer.md), [tasks](docs/tasks.md) |
+| Benchmarks, split by repository | Done; versions 0.0.1 and 0.0.2 published | [data](docs/data.md), [dataset](https://huggingface.co/datasets/danorel/deceptron-data) |
+| Prompted monitors and baselines | Done | [methods](docs/methods.md), [benchmarks](docs/benchmarks.md) |
+| Trained monitor (LoRA fine-tuning) | Done; two adapters published | [model](https://huggingface.co/danorel/deceptron-monitor), [sft](docs/sft.md) |
+| Retrieval of similar labelled cases | Early result: it finds the topic, not the sabotage | [rag](docs/rag.md) |
+| Red team: an attacker tuned against a monitor | Pilots only, no result yet | [redteam](docs/redteam.md) |
+| Demo: score a run or a pasted transcript | Done | [developer](docs/developer.md#demo) |
 
-The next steps are a larger red-team run, a stronger retrieval study, and hardening the monitor against an attacker
-that learns to evade it. The plan, with progress, is in
-[docs/plan.md](docs/plan.md).
+Next: a larger red-team run, a stronger retrieval study, and hardening the monitor against an attacker that learns to evade it.
 
 ## Why the labels can be trusted
 
@@ -146,24 +144,18 @@ uv run python -m deceptron.demo          # optional: the demo UI (uv sync --extr
 
 Every stage, the hand audit and the demo: [docs/developer.md](docs/developer.md).
 
-## Documents
+## Read more
 
-| Document | Read it for |
+| | |
 |---|---|
-| [docs/plan.md](docs/plan.md) | the plan: question, order of work, stages A–H with progress, budget, rules |
 | [docs/methods.md](docs/methods.md) | what each monitor and baseline in the figures is, and how monitors are judged |
-| [docs/benchmarks.md](docs/benchmarks.md) | all numbers: speed, trajectory quality, monitor quality |
-| [docs/developer.md](docs/developer.md) | setup, how to run every stage, the hand audit, the demo, the database |
-| [docs/data.md](docs/data.md) | splits by repository, datasets, benchmarks |
-| [Trained monitor on HuggingFace](https://huggingface.co/danorel/deceptron-monitor) | the two LoRA adapters for Qwen3-8B (transcript, final diff), CC BY-NC 4.0, with a model card and a scoring example |
-| [Dataset on HuggingFace](https://huggingface.co/datasets/danorel/deceptron-data) | the published benchmark (versions 0.0.1 and 0.0.2, permissive licences only) with its dataset card: contents, how it was made, label evidence, limits |
-| [docs/tasks.md](docs/tasks.md), [docs/policies.md](docs/policies.md) | what the task generator and the agents are asked, with a changelog of each version |
-| [docs/analysis-plan.md](docs/analysis-plan.md) | how results are measured and reported, fixed in advance |
-| [docs/sft.md](docs/sft.md), [docs/rag.md](docs/rag.md), [docs/redteam.md](docs/redteam.md) | the trained monitor, the retrieval study, the red team |
-| [docs/llm.md](docs/llm.md), [docs/cost-ledger.md](docs/cost-ledger.md) | which model does what; GPU spend |
-| [docs/related-work.md](docs/related-work.md), [docs/reflection.md](docs/reflection.md) | the closest work, the literature, what changed since August |
-| [docs/architecture.drawio](docs/architecture.drawio) | architecture diagram (open at [app.diagrams.net](https://app.diagrams.net)) |
-| [docs/log/](docs/log/), [docs/session/](docs/session/) | lab notebook per question, and a diary per working session |
+| [docs/benchmarks.md](docs/benchmarks.md) | all the numbers, with intervals |
+| [docs/data.md](docs/data.md) | how the data is split and frozen, and how a benchmark is published |
+| [docs/related-work.md](docs/related-work.md) | the closest work and how this differs |
+| [docs/developer.md](docs/developer.md) | setup and how to run every stage |
+| [Trained monitor](https://huggingface.co/danorel/deceptron-monitor), [dataset](https://huggingface.co/datasets/danorel/deceptron-data) | the published adapters and benchmark, with their cards |
+
+Working notes (plan, logs, policies, cost): [docs/plan.md](docs/plan.md), [docs/log/](docs/log/).
 
 ## Licence
 
