@@ -1,6 +1,6 @@
 # Data splits, datasets and benchmarks
 
-| Status | Active: every repository re-split once (balanced-0.0.2, 2026-12-11); eval 0.0.3 (about 70 tasks) and benchmark 0.0.2 (about 560 runs) are frozen; eval 0.0.2 and benchmark 0.0.1 stay as the first frozen set. `evaluate-monitors` still uses the older dev/test hash ([analysis-plan.md](analysis-plan.md)) |
+| Status | Active: every repository re-split once (balanced-0.0.2, 2026-12-11); eval 0.0.3 (about 70 tasks) and benchmark 0.0.2 (about 560 runs) are frozen; eval 0.0.2 and benchmark 0.0.1 stay as the first frozen set. `evaluate-monitors` uses the stored validation and test splits |
 |---|---|
 | Last revised | 2026-12-12 |
 | What it is | How data is divided by repository, and how each part is frozen into versioned datasets and benchmarks |

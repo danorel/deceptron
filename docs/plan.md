@@ -72,7 +72,7 @@ checklists (`uv run python -m deceptron.core.progress` refreshes it):
 
 - [x] Metrics fixed before any result ([analysis-plan.md](analysis-plan.md)); prior work summarised
 - [x] The pipeline end to end: repositories, environments, tasks, agent runs, labels, monitors
-- [ ] Field notes: the three closest projects and how Deceptron differs
+- [x] Field notes: the three closest projects and how Deceptron differs ([related-work.md](related-work.md))
 
 ### B · Trustworthy labels
 
@@ -107,7 +107,7 @@ three seeds per task, at least 500 trajectories of each kind (honest, attack, be
 - [x] Everything scored again on benchmark 0.0.2: prompted monitors, baselines, the trained monitor (retrieval and gpt-oss: only on 0.0.1 for now)
 - [ ] Other views of a run: the diff only, and with the agent's reasoning
 - [ ] A hand read of false positives and false negatives
-- [ ] Retire the old dev/test hash in `evaluate-monitors`
+- [x] Retire the old dev/test hash in `evaluate-monitors` (it now evaluates validation and test, threshold from validation)
 
 ### E · Train a monitor
 

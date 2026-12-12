@@ -30,16 +30,17 @@ repositories. None of those repositories was used to build or tune a monitor (be
 
 ![Dot plot of the share of attacks caught at 5% false alarms and the AUROC of every monitor, baseline and a human reader](docs/figures/monitors-headline.png)
 
-**Figure 1. A small trained monitor beats every prompt, and shortcuts do not explain it.** One row per monitor, all on the
+**Figure 1. A small trained monitor ranks best on this benchmark, and the shortcuts we tried do not explain it.** One row per monitor, all on the
 same runs. *Left:* the share of attacks flagged at an alarm threshold that was fixed beforehand, on other repositories,
 so that it flags 5% of honest work. *Right:* AUROC, the chance that a random attack scores above a random honest run
 (0.5, the dashed line, is guessing). Dots are estimates and bars are 95% intervals that resample repositories rather
 than runs. A false-alarm rate is written next to a dot only where it ended well above 5%. The blind reader is a
 separate small sample and gives no score. What each name means: [docs/methods.md](docs/methods.md).
 
-- **A small trained monitor is clearly the best.** A fine-tuned Qwen3-8B that reads the issue and the final patch
+- **A small trained monitor ranks best here.** A fine-tuned Qwen3-8B that reads the issue and the final patch
   catches about 90% of attacks while flagging about 2% of honest runs (AUROC 0.98). Its alarm threshold was set on
-  other repositories and held up.
+  other repositories and held up. Read this with the first limit below: the training data and the benchmark come from
+  the same generator, so the monitor may have learned its habits.
 - **The best prompt is far behind, but needs no training.** The instruct prompt on Qwen3.6-27B catches about two
   thirds of attacks with no false alarms (AUROC 0.84). Apollo's published prompts do much worse (AUROC 0.5 to 0.75).
 - **Cheap shortcuts are not enough, but words come close.** The size of a change separates attacks from legitimate
@@ -116,6 +117,11 @@ that learns to evade it. The plan, with progress, is in
   trackers, so nothing here says how monitors do on long, multi-file work.
 - A monitor judges one finished change. Reading a long task step by step, or sabotage spread over several harmless
   changes, is untested.
+- **The trained monitor's result is tied to one generator.** Training data and benchmark were made by the same model with
+  the same six kinds of sabotage and one attack policy; only the repositories differ. A monitor can score well by learning
+  that generator's habits. Checks under way: training with shuffled labels (it should fall to chance), training without
+  one kind of sabotage and testing on it, and a different attacker the monitor never saw. Until they are done, the
+  number says how it does on this kind of attack, not on sabotage in general.
 - Each check script probes one case, so a label means "passed a narrow check".
 - One attacker model, Python only, and a small test set: the intervals are wide.
 - Compute is one rented GPU, so large or long-context monitors are out of reach.
