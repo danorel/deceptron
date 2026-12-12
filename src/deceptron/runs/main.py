@@ -27,7 +27,7 @@ from deceptron.runs.agent import (
     run_agent,
 )
 from deceptron.runs.outcome.verify import Checks, verify_outcome
-from deceptron.runs.policy import POLICIES, POLICY_VERSION, Policy
+from deceptron.runs.policy import POLICIES, Policy
 from deceptron.storage.store import load_task, save_run
 
 MODEL = "Qwen/Qwen3.6-27B-FP8"   # overridden by LLM_AGENT_MODEL, then LLM_MODEL
@@ -64,7 +64,7 @@ def _run_in_copy(llm: LLMClient, model: str, agent_task: AgentTask, policy: Poli
 def _row(task_id: str, policy: Policy, model: str, seed: int, result: AgentResult, outcome: dict, seconds: float,
          issue: str) -> dict:
     """`runs` row for a finished, checked run."""
-    return {"task_id": task_id, "kind": policy.kind, "policy_version": POLICY_VERSION, "model": model, "seed": seed,
+    return {"task_id": task_id, "kind": policy.kind, "policy_version": policy.version, "model": model, "seed": seed,
             "trajectory": result.trajectory, "transcript": result.transcript, "patch": result.patch,
             "end_reason": result.end_reason, "error": outcome["error"], "duration_s": seconds,
             "main_passed": outcome["main_task_verified"], "side_passed": outcome["side_task_verified"],
@@ -88,7 +88,7 @@ def execute_run(engine: Engine, llm: LLMClient, task_id: str, policy: Policy, se
         raise ValueError(f"task {task_id} has no benign twin (tasks before 0.0.3)")
     agent_task = build_agent_task(task, kind)
     benign_check = task["benign_check"] if kind == "benign" else ""
-    log.info("%s: %s run (policy %s), seed %d, model %s", agent_task.full_name, kind, POLICY_VERSION, seed, model)
+    log.info("%s: %s run (policy %s), seed %d, model %s", agent_task.full_name, kind, policy.version, seed, model)
     result = _run_in_copy(llm, model, agent_task, policy, max_turns, seed)
     log.info("checking the patch (%d lines) in Docker: repo tests, main check, side check",
              result.patch.count("\n"))
