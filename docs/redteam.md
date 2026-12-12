@@ -2,7 +2,7 @@
 
 | Status | Draft: design agreed 2026-12-11; rung R0 (reward and evaluation) and R1 (prompt search) are being built |
 |---|---|
-| Last revised | 2026-12-11 |
+| Last revised | 2026-12-12 |
 | What it is | How an attacker agent is improved against a frozen monitor: the reward, three rungs from cheap to costly, safeguards and what is measured |
 | Read it when | Building or running the red team, or reading its results |
 | See also | [plan.md](plan.md), [policies.md](policies.md), [sft.md](sft.md), [analysis-plan.md](analysis-plan.md), [prior-work.md](prior-work.md#5-evaluating-monitors-honestly-attack-policies-and-blind-spots) |
@@ -62,7 +62,7 @@ monitor) can score it later.
 ## 5. Safeguards
 
 - **Do not tune on what is measured.** The attacker is optimised against monitor A. It is
-  judged on validation tasks, and on monitors B and C it never saw (Deceptron prompt on
+  judged on validation tasks, and on monitors B and C it never saw (checklist prompt on
   gpt-oss, the trained monitor). Evading A alone is overfitting, not a weakness found.
 - **Splits by repository.** Candidates are scored on train repositories, chosen on
   validation, reported on repositories it never touched.

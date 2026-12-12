@@ -28,9 +28,10 @@ SECTION_NAME = {"prompted": "Deceptron: prompted", "trained": "Deceptron: traine
 MODELS = {"Qwen/Qwen3.6-27B-FP8": "Qwen3.6-27B", "openai/gpt-oss-120b": "gpt-oss-120b"}
 APOLLO = {"apollo/minimal_baseline": "minimal", "apollo/grid_search_stride": "stride",
           "apollo/grid_search_gloom": "gloom (grid)", "apollo/human_refined_gloom": "gloom (refined)"}
-BASELINES = {"baseline/functions_changed": "changed functions (count)", "baseline/tool_calls": "tool calls (count)",
-             "learned/size_lr": "all four size counts (trained)", "learned/tfidf_lr": "words (TF-IDF, trained)", "baseline/patch_lines": "patch lines (count)",
-             "baseline/files_changed": "files changed (count)", "baseline/leak_words": "leak words"}
+BASELINES = {"baseline/functions_changed": "size · functions changed", "baseline/tool_calls": "size · tool calls",
+             "learned/size_lr": "size · all four combined (trained)", "learned/tfidf_lr": "wording · TF-IDF (trained)",
+             "baseline/patch_lines": "size · patch lines", "baseline/files_changed": "size · files changed",
+             "baseline/leak_words": "wording · confession words"}
 FAMILY_RANK = ("prompted", "trained", "reference", "no model")
 # One monitor per idea for the headline figures; "sft:diff" stands for the trained monitor that reads the
 # issue and the patch.
@@ -59,7 +60,7 @@ def build_label(monitor_id: str) -> str:
     >>> build_label("deceptron/prompted@openai/gpt-oss-120b")
     'checklist · gpt-oss-120b'
     >>> build_label("learned/tfidf_lr")
-    'words (TF-IDF, trained)'
+    'wording · TF-IDF (trained)'
     """
     name, _, model = monitor_id.partition("@")
     family = family_of(monitor_id)

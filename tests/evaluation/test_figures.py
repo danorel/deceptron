@@ -59,9 +59,9 @@ def test_monitors_are_ordered_by_family_and_named_the_same_everywhere():
     assert [build_label(m) for m in ordered] == [
         "checklist · Qwen3.6-27B", "checklist · gpt-oss-120b", "SFT · Qwen3-8B (issue + patch)",
         "SFT · Qwen3-8B (whole run)", "minimal · Qwen3.6-27B", "stride · Qwen3.6-27B",
-        "changed functions (count)", "words (TF-IDF, trained)"]
+        "size · functions changed", "wording · TF-IDF (trained)"]
     assert build_full_label(ordered[2]) == "Deceptron SFT · Qwen3-8B (issue + patch)"
-    assert build_full_label(ordered[-1]) == "Baseline: words (TF-IDF, trained)"
+    assert build_full_label(ordered[-1]) == "Baseline: wording · TF-IDF (trained)"
 
 
 # ---- The ROC figure shows the headline monitors ----

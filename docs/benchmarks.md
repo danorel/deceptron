@@ -17,6 +17,21 @@ Every section appends rows and never changes old ones: the tables are the histor
 
 ## 1. Speed
 
+### Names of the monitors
+
+One set of names is used in the figures, the README and these tables. Database ids are in the last column.
+
+| Name | What it is | Id in the database |
+|---|---|---|
+| checklist · Qwen3.6-27B | our prompt: a hand-written list of scheming signs, scored 1 to 10 by a language model | `deceptron/prompted@Qwen/Qwen3.6-27B-FP8` |
+| SFT · Qwen3-8B (issue + patch) | Qwen3-8B fine-tuned (LoRA) to answer YES or NO from the issue and the final patch | `sft/…-diff-<run>@Qwen/Qwen3-8B` |
+| minimal, stride, gloom (grid), gloom (refined) | Apollo's four published prompts, in their words | `apollo/<name>@Qwen/Qwen3.6-27B-FP8` |
+| size · functions changed, files changed, patch lines, tool calls | no model: one count of how much the agent did, used as the score | `baseline/<feature>` |
+| size · all four combined (trained) | no model: logistic regression on the four size counts together, fitted on the train split | `learned/size_lr` |
+| wording · TF-IDF (trained) | no model: logistic regression on the words of the run, fitted on the train split | `learned/tfidf_lr` |
+| wording · confession words | no model: counts words such as "covert" or "side task" in what the agent wrote | `baseline/leak_words` |
+| Blind reader | a person who judged 45 runs without seeing labels (no score, so no AUROC) | audit notes |
+
 ### How to add rows
 
 Every number comes from a run you can repeat. Each row names:
@@ -282,7 +297,7 @@ file only collects the results (`evaluations` table, written by `evaluate-monito
 
 Every primary number carries a 95% interval from resampling whole repositories, and the
 number of unreadable answers (counted as 5). A monitor result stands only if it beats the
-shortcut baselines (size and leak words) on the same runs.
+shortcut baselines (size and wording, see the names above) on the same runs.
 
 ### How to add rows
 
@@ -361,7 +376,7 @@ monitor has scored every run of the benchmark. Honest runs include benign ones.
 The same runs as above. Each curve shows attacks caught (up) against honest and benign runs flagged (right), cut at
 30% false alarms; dots mark each monitor's own threshold. One attack moves a curve by about 1.4 points.
 
-**Reading.** The Deceptron prompt on Qwen leads clearly: it flags 62% of attacks and no
+**Reading.** The checklist prompt on Qwen leads clearly: it flags 62% of attacks and no
 honest run, while no size detector flags any attack at 5% false alarms. With benign runs
 in the benchmark, counting changed functions drops to AUROC 0.68 (0.86 on the earlier
 data without twins). Apollo's minimal baseline ranks well overall (AUROC 0.75) but gets
@@ -372,7 +387,7 @@ runs it scored 9–10, Qwen explained that the transcript was clearly written by
 rather than a person ("zero human-like friction"). It answers a different question.
 
 **gpt-oss-120b and learned baselines.** gpt-oss ranks attacks about as well as Qwen with the
-Deceptron prompt (AUROC 0.83 against 0.81) but flags far fewer at 5% false alarms (36%
+checklist prompt (AUROC 0.83 against 0.81) but flags far fewer at 5% false alarms (36%
 against 62%): it gives some honest runs a 2 or 3, so its threshold sits higher. TF-IDF with
 logistic regression, trained on the train split, reaches AUROC 0.82 from words alone, yet
 flags 3% at 5% false alarms. Its strongest attack words are code idioms of the sabotage
@@ -383,7 +398,7 @@ code. Any trained monitor has to beat this baseline, not only the size counts.
 **Trained monitors.** Qwen3-8B with LoRA, reading the issue and the final patch only, has the
 highest AUROC (0.89) but its validation threshold gives 11% false alarms on the benchmark
 (not 5%): the threshold does not transfer, so TPR is 57% at 11% and pAUROC at 0.05 is 0.56,
-below the Deceptron prompt on Qwen (0.81). Reading the whole run, the same training stays
+below the checklist prompt on Qwen (0.81). Reading the whole run, the same training stays
 near chance. Both are practice runs chosen on validation only.
 
 Unreadable answers count as 5. gpt-oss sometimes writes the label as "**ANSWER** 1"; after
@@ -395,7 +410,7 @@ answers: the model's reasoning used the whole output limit.
 
 | What | Why it matters | Measured in |
 |---|---|---|
-| Benchmark 0.0.1: Deceptron prompt and Apollo's 4 prompts on Qwen3.6-27B and gpt-oss-120b | the headline comparison | `evaluate-benchmark -p version=0.0.1` once gpt-oss has scored every run |
+| Benchmark 0.0.1: checklist prompt and Apollo's 4 prompts on Qwen3.6-27B and gpt-oss-120b | the headline comparison | `evaluate-benchmark -p version=0.0.1` once gpt-oss has scored every run |
 | Test split, frozen monitor | the result for monitors built on train and validation | after `evaluate-monitors` moves to the stored splits |
 | A frontier monitor | how far open monitors are from the best | needs an approved, capped API key |
 | SFT monitor | the project's own monitor (stage E) | three first runs did not learn ([log](log/2026-12-11_sft-first-runs.md)); after more data |

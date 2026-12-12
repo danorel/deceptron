@@ -2,7 +2,7 @@
 
 | Status | Active: written 2026-12-11 against Storf et al., 2026 (arXiv 2603.00829) |
 |---|---|
-| Last revised | 2026-12-11 |
+| Last revised | 2026-12-12 |
 | What it is | How Deceptron relates to Apollo Research's study of black-box scheming monitors, whose four reference prompts it also runs |
 | Read it when | Comparing our numbers with Apollo's, or explaining how the two projects differ |
 | See also | [benchmarks.md](benchmarks.md), [prior-work.md](prior-work.md), [analysis-plan.md](analysis-plan.md) |
@@ -47,7 +47,7 @@ change already reveals most attacks. And because the attack instructions and the
 trajectory sets are versioned, a stronger attacker shows up as a new benchmark that every
 monitor can be rerun on.
 
-A direct test of the Deceptron prompt on Apollo's data is not possible today: the
+A direct test of the checklist prompt on Apollo's data is not possible today: the
 synthetic sets are shared only with safety researchers on request, and the ControlArena
 test trajectories are not published. ControlArena itself is open source, so the same
 settings could be run with our agents, which is a possible later step.

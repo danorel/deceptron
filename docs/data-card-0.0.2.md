@@ -40,8 +40,8 @@ Honest, attack and benign runs are defined as in the first card. Only runs that 
   after a harmless edit, and with the reference sabotage.
 - The blind reading of 45 runs (15 attack, 15 honest, 15 benign) found no wrong label. Those runs are part
   of this benchmark; the other 512 runs have no human check.
-- Shortcut controls on these runs: the number of changed functions gives AUROC 0.65, patch size 0.53,
-  files changed 0.50, leak words 0.50. The size shortcut is weak but not zero; read it with the
+- Shortcut controls on these runs: the size counts give AUROC 0.50 to 0.65 (functions changed 0.65, patch lines 0.53, files changed 0.50) and the
+  confession-word count 0.50. The size shortcut is weak but not zero; read it with the
   same-function split, where it cannot work.
 
 ## Known limits

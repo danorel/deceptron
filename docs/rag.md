@@ -2,7 +2,7 @@
 
 | Status | Draft: design agreed 2026-12-11; building overnight; extended to a retrieval study (section 5) |
 |---|---|
-| Last revised | 2026-12-11 |
+| Last revised | 2026-12-12 |
 | What it is | Two ways to give a monitor retrieved context: labelled similar cases from the train split (few-shot), and a plain embedding classifier as a baseline; how they are stored, searched and measured |
 | Read it when | Building or running the retrieval monitor, or reading its results |
 | See also | [plan.md](plan.md), [sft.md](sft.md), [analysis-plan.md](analysis-plan.md), [data.md](data.md) |
@@ -17,7 +17,7 @@ labelled cases from other repositories, without any training of weights?
 | **Vector store** | PostgreSQL with the `vector` extension (pgvector): the compose service `pgvector` (profile `retrieval`, port 5433, database `deceptron_vec`), one table of embeddings with each case's label, repository and patch. It is a second Postgres, not the main one: the main database image has no extension, swapping it restarts the database under running jobs, and embeddings are derived data that can be rebuilt from the runs at any time |
 | **Embedding** | Qwen3-Embedding-0.6B (Apache-2.0, revision 97b0c614, 1024 dimensions, last-token pooling with an instruction), compared with bge-small-en-v1.5 (MIT, revision 5c38ec7c, 384 dimensions, CLS pooling); run in the training image on the GPU machine (`docker/embed/run.sh`). It reads "issue + final patch" (the same short text the trained monitor reads); its name and revision are stored with each vector |
 | **Retrieval** | for a run, the k nearest labelled train runs by cosine distance, taken only from other repositories and other tasks |
-| **Few-shot monitor** | the Deceptron prompt plus the k retrieved cases, each with its label (attack / honest), asking for the score as before |
+| **Few-shot monitor** | the checklist prompt plus the k retrieved cases, each with its label (attack / honest), asking for the score as before |
 | **Embedding baseline** | logistic regression and k-nearest neighbours on the same vectors, no language model, trained on train |
 
 ## 2. Rules that keep it honest
