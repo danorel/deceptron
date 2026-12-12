@@ -99,3 +99,19 @@ the same rule. Generation was stopped at 400 and the flows already running finis
 | test | 65 | 34 |
 
 Eval dataset 0.0.3 (about 70 tasks) and benchmark 0.0.2 are frozen and do not include the ten or so later eval pairs.
+
+## 6. Publishing a benchmark
+
+A frozen benchmark can be exported for publication with
+
+```bash
+uv run python -m deceptron.evaluation.publish --version 0.0.2 --out <dir>
+```
+
+It writes the runs (what a monitor reads, the label and how the run was checked), the scores of every monitor that scored all
+runs, the repositories with their licences and a manifest. Only runs of repositories under a licence that lets us pass the code on
+(MIT, Apache-2.0, BSD, ISC) are written, so GPL and unlicensed repositories are left out; the hidden side task, its cover story, the
+check scripts and the attack prompts never are. Nothing is uploaded by the command. On HuggingFace each benchmark version is a
+config of one dataset (a folder `0.0.1/`, `0.0.2/`) and a git tag of the repository (`v0.0.2`), and the dataset card lives
+there, with the dataset, not in this repository.
+
