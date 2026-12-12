@@ -3,7 +3,7 @@ sees and which adapter is kept. The GPU part (torch, transformers) runs on the G
 """
 
 from deceptron.training.prompt import INSTRUCTION
-from deceptron.training.register import build_version_tags
+from deceptron.training.register import build_hf_tags, build_model_name, build_version_tags
 from deceptron.training.save import build_score_rows, build_sft_monitor_id
 from deceptron.training.train import (
     build_class_weights,
@@ -99,3 +99,14 @@ def test_run_name_says_view_data_and_setting():
     from deceptron.training.train import build_run_name
     assert build_run_name("diff", 1254, 1e-4, 0) == "sft · final diff · 1254 ex · lr 0.0001 · seed 0"
     assert build_run_name("full", 1254, 1e-4, 1).startswith("sft · transcript ·")
+
+
+# ---- The MLflow registry mirrors the HuggingFace model: one model per view, versions named like the HF ones ----
+def test_registered_model_name_and_hf_tags_match_the_huggingface_layout():
+    # in:  view "full" (transcript), HF version "0.0.2"
+    # out: model "deceptron-monitor-transcript"; tags point at danorel/deceptron-monitor, subfolder 0.0.2/transcript
+    assert build_model_name("full") == "deceptron-monitor-transcript"
+    assert build_model_name("diff") == "deceptron-monitor-final-diff"
+    tags = build_hf_tags("full", "0.0.2")
+    assert tags["hf_repo"] == "danorel/deceptron-monitor" and tags["hf_subfolder"] == "0.0.2/transcript"
+    assert tags["hf_version"] == "0.0.2" and tags["status"] == "published"

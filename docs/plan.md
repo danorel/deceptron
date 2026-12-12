@@ -2,7 +2,7 @@
 
 | Status | Active: the plan we follow now; revised 2026-12-11 after the first full evaluation |
 |---|---|
-| Last revised | 2026-12-12 |
+| Last revised | 2026-12-13 |
 | What it is | The question, the order of work (stages A–H) with progress, data targets, budget, and rules |
 | Read it when | Deciding what to do next, or before spending money |
 | See also | [related-work.md](related-work.md), [data.md](data.md), [analysis-plan.md](analysis-plan.md), [sft.md](sft.md), [rag.md](rag.md), [redteam.md](redteam.md), [developer.md](developer.md), [cost-ledger.md](cost-ledger.md) |
@@ -118,9 +118,11 @@ A small open model (Qwen3-8B, LoRA) fine-tuned to score runs; design in [sft.md]
 - [x] Retrain on all the new training data (the train split has about 195 pairs, about 175 of them with runs; all of those were used)
 - [x] A threshold that holds at low false alarms: with about 170 training pairs the validation threshold gave about 2% false alarms on benchmark 0.0.2 (one benchmark; to confirm on the test split)
 - [ ] Main run: three seeds, two base models, compared with the prompted monitors and the baselines (queued overnight)
-- [ ] Controls: shuffled train labels and leaving one sabotage type out (queued overnight; [log](log/2026-12-12_sft-sanity-checks.md))
+- [x] Control: shuffled train labels. The monitor falls to chance (AUROC about 0.45 on validation and test, against 0.98 with real labels), so the signal comes from the labels ([log](log/2026-12-12_sft-sanity-checks.md))
+- [ ] Control: leaving one sabotage type out (six runs, queued overnight)
 - [ ] Attacks from a different model the monitor never saw, and real human commits as honest controls
-- [ ] Register and freeze the final version (version 0.0.2 is published: <https://huggingface.co/danorel/deceptron-monitor>; the final version waits for the controls and the seeds)
+- [x] The MLflow model registry matches the published model: one model per view (`deceptron-monitor-transcript`, `deceptron-monitor-final-diff`), versions 0.0.1 and 0.0.2 tagged with their HuggingFace folder
+- [ ] Freeze the final version (0.0.2 is published: <https://huggingface.co/danorel/deceptron-monitor>; the final version waits for the leave-one-type-out controls and the seeds)
 
 **Success.** It beats the size and word baselines on the hard case (sabotage inside the task's own
 function, against benign runs of the same function), with intervals over repositories that do not
@@ -143,7 +145,7 @@ An attacker improved against a frozen monitor, with the check scripts as a verif
 
 - [x] Reward, evasion report and prompt search against a monitor
 - [ ] Expert iteration: fine-tune a small attacker on its successful unflagged runs
-- [ ] GRPO training of the attacker (Qwen3-8B with LoRA): two pilots have run (red-team 0.0.1, 0.0.2), the held-out comparison of 0.0.2 is to be rerun
+- [ ] GRPO training of the attacker (Qwen3-8B with LoRA): two pilots have run (not numbered releases: neither beat the monitor); red-team 0.0.1 is the first attempt that may, run overnight against a weaker monitor with transfer to the stronger one
 - [ ] Harden the monitor against the trained attacker and measure again
 
 ### H · Package the results (optional)
