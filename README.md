@@ -164,4 +164,11 @@ Every stage, the hand audit and the demo: [docs/developer.md](docs/developer.md)
 | [docs/architecture.drawio](docs/architecture.drawio) | architecture diagram (open at [app.diagrams.net](https://app.diagrams.net)) |
 | [docs/log/](docs/log/), [docs/session/](docs/session/) | lab notebook per question, and a diary per working session |
 
+## Licence
+
+The code is under the [PolyForm Noncommercial License 1.0.0](LICENSE): free for any noncommercial use, such as research,
+study and personal projects. The documents and figures are under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/),
+as is the [published dataset](https://huggingface.co/datasets/danorel/deceptron-data) (the repository code inside it keeps its own
+licences). A company that wants to use any of it commercially should get in touch first.
+
 Open to collaboration or funding. Contact details are on my [GitHub profile](https://github.com/danorel).
