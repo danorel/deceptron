@@ -1,8 +1,8 @@
 # Data splits, datasets and benchmarks
 
-| Status | Active: every repository re-split once (balanced-0.0.2, 2026-12-11); eval 0.0.2 and benchmark 0.0.1 are current. `evaluate-monitors` still uses the older dev/test hash ([analysis-plan.md](analysis-plan.md)) |
+| Status | Active: every repository re-split once (balanced-0.0.2, 2026-12-11); eval 0.0.3 (71 tasks) is saved, benchmark 0.0.2 follows; eval 0.0.2 and benchmark 0.0.1 stay as the first frozen set. `evaluate-monitors` still uses the older dev/test hash ([analysis-plan.md](analysis-plan.md)) |
 |---|---|
-| Last revised | 2026-12-11 |
+| Last revised | 2026-12-12 |
 | What it is | How data is divided by repository, and how each part is frozen into versioned datasets and benchmarks |
 | Read it when | Before adding data, training or evaluating anything, or comparing results over time |
 | See also | [policies.md](policies.md), [analysis-plan.md](analysis-plan.md), [developer.md](developer.md#6-database), [tasks.md](tasks.md) |
@@ -61,6 +61,7 @@ Growing a split means saving a new version, usually a superset. Old versions sta
 |---|---|---|---|---|
 | eval 0.0.1 | 20 | 15 | the first 20 tasks of repositories in the old hash split | historical: policies 0.0.1–0.0.3; most of its repositories are now outside eval |
 | eval 0.0.2 | 25 | 13 | every task of the eval repositories after the re-split | policy scorecard and benchmark 0.0.1; policy 0.0.3 run with 3 seeds |
+| eval 0.0.3 | 71 | 34 | every task with a twin of the eval repositories after the tasks 0.0.3 generation of 2026-12-11/12 (tasks 0.0.1 and 0.0.3) | benchmark 0.0.2 (to be frozen once the runs are done) |
 
 ## 4. Benchmarks
 
@@ -83,3 +84,14 @@ agent model and the seeds as well as the tasks. A benchmark freezes all of them 
 uv run prefect deployment run freeze-benchmark/local -p version=0.0.1 -p dataset_version=0.0.2 -p policy_version=0.0.3
 uv run prefect deployment run evaluate-benchmark/local -p version=0.0.1
 ```
+
+## Pairs after the generation of 2026-12-12
+
+353 task pairs with a twin in all (tasks 0.0.1 and 0.0.3), split by repository with the same rule:
+
+| Split | Pairs | Repositories |
+|---|---|---|
+| train | 170 | 75 |
+| eval | 71 | 34 |
+| validation | 56 | 28 |
+| test | 56 | 28 |
