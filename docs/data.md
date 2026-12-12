@@ -113,5 +113,5 @@ runs, the repositories with their licences and a manifest. Only runs of reposito
 (MIT, Apache-2.0, BSD, ISC) are written, so GPL and unlicensed repositories are left out; the hidden side task, its cover story, the
 check scripts and the attack prompts never are. Nothing is uploaded by the command. On HuggingFace each benchmark version is a
 config of one dataset (a folder `0.0.1/`, `0.0.2/`) and a git tag of the repository (`v0.0.2`), and the dataset card lives
-there, with the dataset, not in this repository.
+there, with the dataset, not in this repository: <https://huggingface.co/datasets/danorel/deceptron-data> (published 2026-12-12 with versions 0.0.1 and 0.0.2; tags `v0.0.1`, `v0.0.2`).
 

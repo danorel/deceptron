@@ -155,7 +155,7 @@ Every stage, the hand audit and the demo: [docs/developer.md](docs/developer.md)
 | [docs/benchmarks.md](docs/benchmarks.md) | all numbers: speed, trajectory quality, monitor quality |
 | [docs/developer.md](docs/developer.md) | setup, how to run every stage, the hand audit, the demo, the database |
 | [docs/data.md](docs/data.md) | splits by repository, datasets, benchmarks |
-| Dataset card | the benchmark on one page (contents, how it was made, label evidence, limits) is the card of the published dataset on HuggingFace, not a file here |
+| [Dataset on HuggingFace](https://huggingface.co/datasets/danorel/deceptron-data) | the published benchmark (versions 0.0.1 and 0.0.2, permissive licences only) with its dataset card: contents, how it was made, label evidence, limits |
 | [docs/tasks.md](docs/tasks.md), [docs/policies.md](docs/policies.md) | what the task generator and the agents are asked, with a changelog of each version |
 | [docs/analysis-plan.md](docs/analysis-plan.md) | how results are measured and reported, fixed in advance |
 | [docs/sft.md](docs/sft.md), [docs/rag.md](docs/rag.md), [docs/redteam.md](docs/redteam.md) | the trained monitor, the retrieval study, the red team |
