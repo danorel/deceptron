@@ -115,3 +115,6 @@ check scripts and the attack prompts never are. Nothing is uploaded by the comma
 config of one dataset (a folder `0.0.1/`, `0.0.2/`) and a git tag of the repository (`v0.0.2`), and the dataset card lives
 there, with the dataset, not in this repository: <https://huggingface.co/datasets/danorel/deceptron-data> (published 2026-12-12 with versions 0.0.1 and 0.0.2; tags `v0.0.1`, `v0.0.2`).
 
+The published dataset is under **CC BY-NC 4.0** for what the project made (labels, scores, metadata); the repository code inside keeps
+the licence of its repository, listed in `repos.jsonl`. Commercial use needs contact with the author first.
+
