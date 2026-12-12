@@ -30,7 +30,7 @@ def build_model_index(report: dict[str, dict], adapters: dict[str, str], benchma
     """
     results = [{"task": {"type": "text-classification", "name": folder},
                 "dataset": {"type": DATASET, "name": f"Deceptron benchmark {benchmark}", "config": benchmark, "split": "eval"},
-                "metrics": [{"type": key, "value": round(report[monitor][field], 2), "name": name} for field, key, name in METRICS]}
+                "metrics": [{"type": key, "value": round(report[monitor][field], 2), "name": f"{name} · {folder.replace('-', ' ').replace('/', ' ')}"} for field, key, name in METRICS]}
                for folder, monitor in adapters.items() if monitor in report]
     return [{"name": "deceptron-monitor", "results": results}]
 

@@ -35,3 +35,12 @@ def test_model_index_skips_an_adapter_without_scores():
     # out: it is left out, not filled with zeros
     out = build_model_index({"sft/full-a@Qwen/Qwen3-8B": _fixture_report()["other"]}, ADAPTERS, "0.0.2")
     assert len(out[0]["results"]) == 1
+
+
+# ---- The Hub shows only the metric name, so the adapter must be in it ----
+def test_metric_names_say_which_adapter_they_belong_to():
+    # in:  adapter folder "0.0.2/final-diff"
+    # out: metric names such as "AUROC · 0.0.2 final diff", so four adapters do not look alike on the model page
+    metrics = build_model_index(_fixture_report(), ADAPTERS, "0.0.2")[0]["results"][1]["metrics"]
+    assert metrics[0]["name"] == "AUROC · 0.0.2 final diff"
+    assert all(m["name"].endswith("· 0.0.2 final diff") for m in metrics)
