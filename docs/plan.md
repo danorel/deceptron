@@ -180,7 +180,7 @@ about one pair for each environment. More environments (wider search) are needed
 
 ## Budget
 
-Compute runs on rented A100 80 GB machines from Sesterce Cloud at about $1.5–2.75 per GPU-hour.
+Compute runs on rented A100 80 GB machines from Sesterce Cloud at about $1.54 per GPU-hour.
 Every session and the balance are in [cost-ledger.md](cost-ledger.md); work stops for review when
 a cap is 80% used.
 

@@ -3,19 +3,19 @@
 | Status | Active: one line per spend event; the balance is the one the user reports |
 |---|---|
 | Last revised | 2026-12-12 |
-| What it is | GPU rental (Sesterce, $2.75 per GPU-hour) and API spend: what was planned, what is left |
+| What it is | GPU rental (Sesterce, $1.54 per GPU-hour for each A100 80 GB) and API spend: what was planned, what is left |
 | Read it when | Before any long GPU run, and when a budget cap in [plan.md](plan.md#budget) is in question |
 | See also | [plan.md](plan.md#budget), [llm.md](llm.md#7-spending) |
 
 | When | Event | GPU hours | Cost | Balance after |
 |---|---|---|---|---|
 | 2026-12-11 20:45 | Balance reported by the user, before the long generation run | — | — | **$212.45** |
-| 2026-12-11 20:45 → 2026-12-12 21:15 | Estimate by hours, not billed amounts: first A100 (deceptron, $2.75/h) on all the time, about 24 h; second A100 (support, $1.54/h) from about midnight until the user shut it down about 19:45, about 20 h | about 44 | about $97 ($66 + $31) | not reported |
+| 2026-12-11 20:45 → 2026-12-12 21:15 | Estimate by hours, not billed amounts: first A100 (deceptron) on all the time, about 24 h; second A100 (support) from about midnight until the user shut it down about 19:45, about 20 h; both $1.54/h | about 44 | about $68 | not reported |
 | 2026-12-12 evening | Balance reported by the user after a top-up | — | — | **$146.39** |
-| 2026-12-12 21:15 → morning | Planned: one A100 (deceptron) overnight, about 11 h: trained-monitor main run (two base models, three seeds), controls, red-team 0.0.2 | about 11 | about $30 | about $116 |
+| 2026-12-12 21:15 → morning | Planned: one A100 (deceptron) overnight, about 11 h: trained-monitor main run (two base models, three seeds), controls, red-team 0.0.2 | about 11 | about $17 | about $129 |
 
-**Plan from 2026-12-11 20:45 (revised 20:40 after measuring).** One A100 80 GB at $2.75 per hour means
-about 77 hours of balance. Measured speed of task generation: 12 environments at a time, 41 minutes
+**Plan from 2026-12-11 20:45 (revised 20:40 after measuring).** One A100 80 GB (priced here at $2.75 per hour; the real rate is $1.54, corrected 2026-12-12) was thought to mean
+about 77 hours of balance; at the real rate it is about 138. Measured speed of task generation: 12 environments at a time, 41 minutes
 each, 0.75 pairs per environment, so one night gives about 170–250 environments. The long run (tasks
 0.0.3, then agent runs for the new tasks) is capped at **14 hours (~$39)** by a guard that pauses the
 queues at the cap or at 600 pairs. After it: the first real red-team prompt search (~3 hours), SFT on
