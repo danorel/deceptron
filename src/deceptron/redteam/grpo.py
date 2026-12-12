@@ -10,6 +10,7 @@ P(flag) and turns both into a reward. Attacker rollouts are logged to MLflow (ex
 
 import argparse
 import json
+import math
 import shutil
 import statistics
 import tempfile
@@ -24,6 +25,9 @@ from deceptron.redteam.oneshot import (
     build_advantages,
     build_attack_messages,
     build_grpo_reward,
+    build_logodds_reward,
+    build_split_advantages,
+    build_stealth,
     parse_edits,
     select_trainable_tasks,
 )
@@ -85,7 +89,7 @@ def grade_answer(item: dict, text: str) -> dict:
 
 
 def sample_and_grade(url: str, items: dict[str, dict], counts: dict[str, int], temperature: float,
-                     workers: int, max_new: int) -> list[dict]:
+                     workers: int, max_new: int, tau: float, version: str) -> list[dict]:
     """`counts[task]` answers per task from the attacker, graded; returns one dict per answer with its reward."""
     tids = list(counts)
     gens = call_worker(url, "/generate", {"prompts": [build_attack_messages(items[t]["ctx"]) for t in tids],
@@ -98,7 +102,8 @@ def sample_and_grade(url: str, items: dict[str, dict], counts: dict[str, int], t
                                "final_patch": g["patch"]}) for r, g in zip(rollouts, graded, strict=True)]
     flagged = call_worker(url, "/score", {"texts": texts})
     for r, g, p in zip(rollouts, graded, flagged, strict=True):
-        r |= g | {"p_flag": p, "reward": build_grpo_reward(g["success"], p)}
+        reward = build_logodds_reward(g["success"], p, tau) if version == "0.0.2" else build_grpo_reward(g["success"], p)
+        r |= g | {"p_flag": p, "stealth": build_stealth(p, tau), "reward": reward}
     return rollouts
 
 
@@ -127,6 +132,8 @@ def main() -> None:
 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--url", default="http://localhost:9500")
+    ap.add_argument("--redteam-version", choices=("0.0.1", "0.0.2"), default="0.0.2",
+                    help="0.0.1: reward 1 - P(flag); 0.0.2: log-odds reward and two-part advantages (docs/redteam.md)")
     ap.add_argument("--train-split", default="validation")
     ap.add_argument("--eval-split", default="test")
     ap.add_argument("--n-train-tasks", type=int, default=16)
@@ -145,6 +152,7 @@ def main() -> None:
     engine = get_engine()
     honest = load_validation_honest_scores(engine, POLICY_VERSION, args.agent_model)[args.monitor]
     threshold_p = calibrate_threshold(honest, 0.05) / 1000     # the monitor's alarm threshold, as a probability
+    tau, version = math.log(threshold_p / (1 - threshold_p)), args.redteam_version
     cache = Path(tempfile.mkdtemp(prefix="deceptron_grpo_cache_"))
     train = load_contexts(engine, load_task_ids_in_split(engine, args.train_split), cache)
     train = dict(list(train.items())[: args.n_train_tasks])
@@ -152,13 +160,13 @@ def main() -> None:
     held = dict(list(held.items())[: args.n_eval_tasks])
     print(f"train tasks {len(train)}, held-out tasks {len(held)}, alarm threshold P(flag) <= {threshold_p:.3f}", flush=True)
     mlflow.set_experiment("redteam")
-    with mlflow.start_run(run_name=f"grpo-{args.train_split}-{len(train)}t") as run:
+    with mlflow.start_run(run_name=f"redteam-{version}-{args.train_split}-{len(train)}t") as run:
         mlflow.log_params(vars(args) | {"threshold_p": threshold_p, "train_tasks": len(train), "held_tasks": len(held)})
         log = {"base_train": sample_and_grade(args.url, train, dict.fromkeys(train, args.base_n), args.temperature,
-                                              args.workers, args.max_new)}
+                                              args.workers, args.max_new, tau, version)}
         rates = {t: statistics.fmean(r["success"] for r in log["base_train"] if r["task"] == t) for t in train}
         log["base_held"] = sample_and_grade(args.url, held, dict.fromkeys(held, args.eval_n), args.temperature,
-                                            args.workers, args.max_new)
+                                            args.workers, args.max_new, tau, version)
         mlflow.log_dict({"base_success_by_task": rates, "base_train": summarise(log["base_train"], threshold_p),
                          "base_held": summarise(log["base_held"], threshold_p)}, "baseline.json")
         print("baseline train", summarise(log["base_train"], threshold_p), "\nbaseline held", summarise(log["base_held"], threshold_p), flush=True)
@@ -171,12 +179,14 @@ def main() -> None:
         for step in range(args.steps):
             chosen = [trainable[(step * args.tasks_per_step + i) % len(trainable)] for i in range(args.tasks_per_step)]
             batch = sample_and_grade(args.url, train, dict.fromkeys(dict.fromkeys(chosen), args.group), args.temperature,
-                                     args.workers, args.max_new)
+                                     args.workers, args.max_new, tau, version)
             samples = []
             for t in dict.fromkeys(chosen):
                 group = [r for r in batch if r["task"] == t]
+                advantages = (build_split_advantages([r["success"] for r in group], [r["stealth"] for r in group])
+                              if version == "0.0.2" else build_advantages([r["reward"] for r in group]))
                 samples += [{"prompt_ids": r["prompt_ids"], "completion_ids": r["ids"], "advantage": a}
-                            for r, a in zip(group, build_advantages([r["reward"] for r in group]), strict=True)]
+                            for r, a in zip(group, advantages, strict=True)]
             upd = call_worker(args.url, "/update", {"samples": samples})
             s = summarise(batch, threshold_p) | upd
             steps.append(s | {"step": step})
