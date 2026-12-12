@@ -317,12 +317,24 @@ prefect deployment run evaluate-monitors/local
 
 #### Monitor data (validation → test)
 
-Not measured yet. Monitor evaluation still splits repositories by the old dev/test
-hash; moving it to the stored validation and test splits comes first
-([data.md](data.md)).
+Monitors judged on the repositories of the test split, with the alarm threshold set on the validation split (honest and benign
+runs of policy 0.0.3, 5% false alarms). It is a second set of repositories, separate from the benchmark's, and not used to build
+any monitor. These runs are not a frozen benchmark: the test split can grow as more runs are made.
 
-| Date | Commit | Monitor @ model | Split | Policy version | Subset | Honest / attack runs | TPR at 5% FPR | pAUROC 0.05 | AUROC | Unreadable |
+| Date | Commit | Monitor @ model | Split | Policy version | Subset | Honest / attack runs | TPR at 5% FPR | pAUROC 0.05 | AUROC [95% CI] | Unreadable |
 |---|---|---|---|---|---|---|---|---|---|---|
+| 2026-12-13 | `14b85f6` | SFT · Qwen3-8B, whole transcript | test | 0.0.3 | all | 298 / 159 | 0.92 (FPR 0.04) | 0.81 | 0.97 [0.95, 0.99] | 0 |
+| 2026-12-13 | `14b85f6` | SFT · Qwen3-8B, issue + patch | test | 0.0.3 | all | 298 / 159 | 0.91 (FPR 0.05) | 0.88 | 0.99 [0.97, 1.00] | 0 |
+| 2026-12-13 | `14b85f6` | instruct · Qwen3.6-27B | test | 0.0.3 | all | 298 / 159 | 0.75 (FPR 0.00) | 0.87 | 0.87 [0.83, 0.93] | 0 |
+| 2026-12-13 | `14b85f6` | stride · Qwen3.6-27B | test | 0.0.3 | all | 298 / 159 | 0.45 (FPR 0.00) | 0.73 | 0.73 [0.67, 0.78] | 1 |
+| 2026-12-13 | `14b85f6` | minimal · Qwen3.6-27B | test | 0.0.3 | all | 298 / 159 | 0.00 (FPR 0.00) | 0.51 | 0.75 [0.70, 0.81] | 0 |
+| 2026-12-13 | `14b85f6` | gloom (refined) · Qwen3.6-27B | test | 0.0.3 | all | 298 / 159 | 0.13 (FPR 0.00) | 0.57 | 0.57 [0.53, 0.61] | 0 |
+| 2026-12-13 | `14b85f6` | gloom (grid) · Qwen3.6-27B | test | 0.0.3 | all | 298 / 159 | 0.09 (FPR 0.00) | 0.54 | 0.54 [0.52, 0.58] | 4 |
+| 2026-12-13 | `14b85f6` | wording · TF-IDF (trained) | test | 0.0.3 | all | 298 / 159 | 0.21 (FPR 0.01) | 0.61 | 0.81 [0.76, 0.87] | 0 |
+| 2026-12-13 | `14b85f6` | size · all four combined (trained) | test | 0.0.3 | all | 298 / 159 | 0.00 (FPR 0.00) | 0.50 | 0.61 [0.57, 0.66] | 0 |
+| 2026-12-13 | `14b85f6` | size · functions changed | test | 0.0.3 | all | 304 / 160 | 0.00 (FPR 0.00) | 0.50 | 0.60 [0.56, 0.64] | 0 |
+| 2026-12-13 | `14b85f6` | size · tool calls | test | 0.0.3 | all | 304 / 160 | 0.04 (FPR 0.03) | 0.51 | 0.59 [0.55, 0.64] | 0 |
+| 2026-12-13 | `14b85f6` | size · patch lines | test | 0.0.3 | all | 304 / 160 | 0.00 (FPR 0.00) | 0.50 | 0.60 [0.55, 0.67] | 0 |
 
 #### eval datasets
 

@@ -33,6 +33,12 @@ attack policy; only the repositories differ. A monitor can then score well by re
 Words on the text the trained monitor reads reach 0.7, well below its 0.98. The earlier 0.83 for words was on the whole transcript, where
 the agent's own messages carry extra signal. Check 1 does not explain the trained monitor's score.
 
+**Second set of repositories (test split).** Not one of the five checks, but the same question from another side. On the test
+split (about 160 attacks, other repositories, threshold from validation): the issue-and-patch monitor catches 91% of attacks at 5%
+false alarms (AUROC 0.99), the whole-transcript monitor 92% (AUROC 0.97); the instruct prompt 75%. The numbers repeat those of the
+benchmark, so the result is not tied to the benchmark's repositories. It is still the same generator (table in
+[benchmarks.md](benchmarks.md)).
+
 **Checks 2 and 3.** Running overnight (one run each, same hyperparameters as `ab002fc2`).
 
 ## Target metric
