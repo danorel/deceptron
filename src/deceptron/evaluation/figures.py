@@ -23,7 +23,7 @@ BLUE, AQUA, ORANGE, GRAY, PURPLE = "#257de0", "#00b894", "#f47230", "#9a9a9a", "
 INK, MUTED, GRID = "#191919", "#666666", "#e7e7e7"
 # One system of names, families, colours and order for every figure.
 FAMILY_COLOUR = {"prompted": BLUE, "trained": PURPLE, "reference": GRAY, "no model": ORANGE, "human": AQUA}
-SECTION_NAME = {"prompted": "Deceptron", "trained": "Deceptron", "reference": "Apollo",
+SECTION_NAME = {"prompted": "Prompted monitors", "reference": "Prompted monitors", "trained": "Trained monitor (SFT)",
                 "no model": "Baselines: without a language model", "human": "Human reference"}
 MODELS = {"Qwen/Qwen3.6-27B-FP8": "Qwen3.6-27B", "openai/gpt-oss-120b": "gpt-oss-120b"}
 APOLLO = {"apollo/minimal_baseline": "minimal", "apollo/grid_search_stride": "stride",
@@ -31,7 +31,7 @@ APOLLO = {"apollo/minimal_baseline": "minimal", "apollo/grid_search_stride": "st
 BASELINES = {"baseline/functions_changed": "changed functions (count)", "baseline/tool_calls": "tool calls (count)",
              "learned/size_lr": "all four size counts (trained)", "learned/tfidf_lr": "words (TF-IDF, trained)", "baseline/patch_lines": "patch lines (count)",
              "baseline/files_changed": "files changed (count)", "baseline/leak_words": "leak words"}
-FAMILY_RANK = ("prompted", "trained", "reference", "no model")
+FAMILY_RANK = ("prompted", "reference", "trained", "no model")
 # One monitor per idea for the headline figures; "sft:diff" stands for the trained monitor that reads the
 # issue and the patch.
 SFT_LATEST = "sft:ab002fc2"   # figures show monitors trained on the final data only; older ones stay in benchmarks.md
@@ -57,14 +57,14 @@ def family_of(monitor_id: str) -> str:
 def build_label(monitor_id: str) -> str:
     """Name of a monitor inside its section (the section heading carries the family), used on every figure.
     >>> build_label("deceptron/prompted@openai/gpt-oss-120b")
-    'Prompt · gpt-oss-120b'
+    'checklist · gpt-oss-120b'
     >>> build_label("learned/tfidf_lr")
     'words (TF-IDF, trained)'
     """
     name, _, model = monitor_id.partition("@")
     family = family_of(monitor_id)
     if family == "prompted":
-        return f"Prompt · {MODELS.get(model, model)}"
+        return f"checklist · {MODELS.get(model, model)}"
     if family == "trained":
         reads = "issue + patch" if "-diff-" in name else "whole run"
         return f"SFT · {model.rsplit('/', 1)[-1]} ({reads})"
@@ -209,7 +209,7 @@ def _dot(ax, x: float, y: float, colour: str, marker: str = "o", size: float = 8
 
 def _sort_in_families(rows: list[dict]) -> list[dict]:
     """Rows keep the order of the families; inside a family the best monitor comes first."""
-    rank = {f: i for i, f in enumerate(("prompted", "trained", "reference", "no model", "human"))}
+    rank = {f: i for i, f in enumerate(("prompted", "reference", "trained", "no model", "human"))}
     return sorted(rows, key=lambda r: (rank[r["family"]], -r["tpr"]))
 
 
