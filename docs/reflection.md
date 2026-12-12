@@ -92,7 +92,7 @@ than this page assumed:
 So the lesson above held even more strongly. The problem was not only that valid
 runs are expensive, but that we could not be sure the runs we had were valid.
 
-The field also moved on ([prior-work.md](prior-work.md)). A credible monitor
+The field also moved on ([related-work.md](related-work.md)). A credible monitor
 evaluation now needs three things:
 
 - several attack policies, reported separately;

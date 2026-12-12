@@ -1,7 +1,7 @@
 """Apollo's 4 reference monitor prompts (Appendix G.1, verbatim) plus their reported
 test pAUROC@0.20 figures and optimization datasets: Storf et al., "Constitutional
 Black-Box Monitoring for Scheming in LLM Agents", arXiv 2603.00829v2. See
-docs/prior-work.md for provenance and caveats; tests/monitors/test_apollo_prompts.py
+docs/related-work.md for provenance and caveats; tests/monitors/test_apollo_prompts.py
 checks the wording against the paper.
 
 Registered as monitors "apollo/<name>" in deceptron.monitors.registry. The

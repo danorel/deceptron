@@ -5,7 +5,7 @@
 | Last revised | 2026-12-12 |
 | What it is | The question, the order of work (stages A–H) with progress, data targets, budget, and rules |
 | Read it when | Deciding what to do next, or before spending money |
-| See also | [prior-work.md](prior-work.md), [data.md](data.md), [analysis-plan.md](analysis-plan.md), [sft.md](sft.md), [rag.md](rag.md), [redteam.md](redteam.md), [developer.md](developer.md), [cost-ledger.md](cost-ledger.md) |
+| See also | [related-work.md](related-work.md), [data.md](data.md), [analysis-plan.md](analysis-plan.md), [sft.md](sft.md), [rag.md](rag.md), [redteam.md](redteam.md), [developer.md](developer.md), [cost-ledger.md](cost-ledger.md) |
 
 ## In short
 
@@ -18,7 +18,7 @@
 - **What is new.** Published monitor evaluations use synthetic transcripts or hand-built settings.
   Deceptron uses tasks generated for real repositories, checks validated by running them,
   versioned attack policies, and frozen benchmarks with shortcut controls next to every monitor
-  ([prior-work.md](prior-work.md)).
+  ([related-work.md](related-work.md)).
 
 ## The question, and what we build to answer it
 

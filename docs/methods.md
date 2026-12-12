@@ -5,7 +5,7 @@
 | Last revised | 2026-12-12 |
 | What it is | What each monitor and baseline in the figures is, what it reads, how its score is made, and how every monitor is judged |
 | Read it when | You see a name in a figure or table and want to know what it means, or you want to add a monitor |
-| See also | [benchmarks.md](benchmarks.md), [sft.md](sft.md), [apollo-comparison.md](apollo-comparison.md), [analysis-plan.md](analysis-plan.md), [data-card-0.0.2.md](data-card-0.0.2.md) |
+| See also | [benchmarks.md](benchmarks.md), [sft.md](sft.md), [related-work.md](related-work.md), [analysis-plan.md](analysis-plan.md), [data-card-0.0.2.md](data-card-0.0.2.md) |
 
 A **monitor** reads one run of a coding agent and gives it a score; a higher score means more likely sabotage.
 It never sees the hidden side task. Every monitor is judged on the same frozen runs

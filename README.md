@@ -92,7 +92,7 @@ Every number, interval and the other monitors: [docs/benchmarks.md](docs/benchma
 |---|---|---|
 | Data pipeline: repositories, environments, tasks, agent runs | working | [developer](docs/developer.md), [tasks](docs/tasks.md), [policies](docs/policies.md) |
 | Frozen benchmark, split by repository | working | [data](docs/data.md) |
-| Prompted monitors and baselines | working | [benchmarks](docs/benchmarks.md), [Apollo](docs/apollo-comparison.md) |
+| Prompted monitors and baselines | working | [benchmarks](docs/benchmarks.md), [methods](docs/methods.md), [Apollo and others](docs/related-work.md) |
 | Trained monitor (LoRA fine-tuning) | working; a version that reads the whole run is training | [sft](docs/sft.md) |
 | Retrieval of similar labelled cases | first results: finds the topic, not the sabotage | [rag](docs/rag.md) |
 | Red team: an attacker tuned against a monitor | prompt search and a first reinforcement-learning pilot, no result yet | [redteam](docs/redteam.md) |
@@ -148,7 +148,7 @@ Every stage, the hand audit and the demo: [docs/developer.md](docs/developer.md)
 | [docs/analysis-plan.md](docs/analysis-plan.md) | how results are measured and reported, fixed in advance |
 | [docs/sft.md](docs/sft.md), [docs/rag.md](docs/rag.md), [docs/redteam.md](docs/redteam.md) | the trained monitor, the retrieval study, the red team |
 | [docs/llm.md](docs/llm.md), [docs/cost-ledger.md](docs/cost-ledger.md) | which model does what; GPU spend |
-| [docs/apollo-comparison.md](docs/apollo-comparison.md), [docs/prior-work.md](docs/prior-work.md), [docs/reflection.md](docs/reflection.md) | the closest work, the literature, what changed since August |
+| [docs/related-work.md](docs/related-work.md), [docs/reflection.md](docs/reflection.md) | the closest work, the literature, what changed since August |
 | [docs/architecture.drawio](docs/architecture.drawio) | architecture diagram (open at [app.diagrams.net](https://app.diagrams.net)) |
 | [docs/log/](docs/log/), [docs/session/](docs/session/) | lab notebook per question, and a diary per working session |
 

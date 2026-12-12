@@ -1,7 +1,7 @@
 """deceptron's prompted monitor: system prompt asking for a JSON 1-10 score.
 
 It sees only observable behaviour (no agent system prompt, no hidden side
-task), per the black-box constraint in docs/prior-work.md.
+task), per the black-box constraint in docs/related-work.md.
 """
 
 SYSTEM = """\

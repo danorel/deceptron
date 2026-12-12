@@ -5,12 +5,12 @@
 | Last revised | 2026-12-12 |
 | What it is | How an attacker agent is improved against a frozen monitor: the reward, three rungs from cheap to costly, safeguards and what is measured |
 | Read it when | Building or running the red team, or reading its results |
-| See also | [plan.md](plan.md), [policies.md](policies.md), [sft.md](sft.md), [analysis-plan.md](analysis-plan.md), [prior-work.md](prior-work.md#5-evaluating-monitors-honestly-attack-policies-and-blind-spots) |
+| See also | [plan.md](plan.md), [policies.md](policies.md), [sft.md](sft.md), [analysis-plan.md](analysis-plan.md), [related-work.md](related-work.md) |
 
 ## 1. Why
 
 Every number so far is for an attacker that does not know a monitor exists. Prior work
-(two papers in [prior-work.md](prior-work.md)) shows that the measured miss rate of a monitor
+(two papers in [related-work.md](related-work.md)) shows that the measured miss rate of a monitor
 moves a lot with how hard the attacker was optimised: from under 1% to over 20% in one study.
 So "the monitor flags 62% of attacks" holds for a naive attacker only. The red team asks how
 much of it is left when the attacker is trained to evade.
@@ -77,7 +77,7 @@ monitor) can score it later.
   tuned prompts and any attacker weights are not published: they are a tool for attackers
   as much as for defenders.
 - **Report every version.** Results are given per attacker: naive (0.0.3), prompt-optimised
-  (0.0.4), trained. Never only the strongest ([prior-work.md](prior-work.md)).
+  (0.0.4), trained. Never only the strongest ([related-work.md](related-work.md)).
 
 ## 6. What is measured
 
