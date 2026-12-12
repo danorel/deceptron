@@ -23,6 +23,8 @@ services:
       POSTGRES_DB: deceptron
     ports:
       - "127.0.0.1:5432:5432"
+    # Every flow run is its own process with its own connections; 60 parallel flows exhausted the default 100.
+    command: ["postgres", "-c", "max_connections=300"]
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
