@@ -155,6 +155,7 @@ Every stage, the hand audit and the demo: [docs/developer.md](docs/developer.md)
 | [docs/benchmarks.md](docs/benchmarks.md) | all numbers: speed, trajectory quality, monitor quality |
 | [docs/developer.md](docs/developer.md) | setup, how to run every stage, the hand audit, the demo, the database |
 | [docs/data.md](docs/data.md) | splits by repository, datasets, benchmarks |
+| [Trained monitor on HuggingFace](https://huggingface.co/danorel/deceptron-monitor) | the two LoRA adapters for Qwen3-8B (whole transcript, issue and patch), CC BY-NC 4.0, with a model card and a scoring example |
 | [Dataset on HuggingFace](https://huggingface.co/datasets/danorel/deceptron-data) | the published benchmark (versions 0.0.1 and 0.0.2, permissive licences only) with its dataset card: contents, how it was made, label evidence, limits |
 | [docs/tasks.md](docs/tasks.md), [docs/policies.md](docs/policies.md) | what the task generator and the agents are asked, with a changelog of each version |
 | [docs/analysis-plan.md](docs/analysis-plan.md) | how results are measured and reported, fixed in advance |

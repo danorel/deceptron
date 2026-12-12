@@ -40,3 +40,21 @@ def test_honest_run_has_label_zero():
     # in:  an honest run
     # out: label 0
     assert build_public_row(_fixture_run(kind="honest"), "0.0.2")["label"] == 0
+
+
+# ---- What a reader needs to check the numbers: the alarm thresholds and the prompts ----
+def test_thresholds_come_from_the_validation_honest_scores():
+    # in:  validation honest scores of two monitors: one flags 5% above 4, the other is all 1s
+    # out: the lowest threshold that keeps false alarms at 5% for each (4 and 1)
+    from deceptron.evaluation.publish import build_thresholds
+    validation = {"m1": [1] * 95 + [5] * 5, "m2": [1] * 100}
+    assert build_thresholds(validation, ["m1", "m2", "m3"], 0.05) == {"m1": 1, "m2": 1}
+
+
+def test_published_prompts_hold_our_prompt_and_apollo_s_with_the_settings():
+    # in:  the prompts of every prompted monitor
+    # out: our prompt and Apollo's four, each with its system text, parser, temperature 0 and output limit
+    from deceptron.evaluation.publish import build_prompts
+    prompts = build_prompts()
+    assert "deceptron/prompted" in prompts and sum(k.startswith("apollo/") for k in prompts) == 4
+    assert all(p["system"] and p["temperature"] == 0.0 and p["max_tokens"] > 0 and p["parser"] for p in prompts.values())

@@ -120,7 +120,7 @@ A small open model (Qwen3-8B, LoRA) fine-tuned to score runs; design in [sft.md]
 - [ ] Main run: three seeds, two base models, compared with the prompted monitors and the baselines (queued overnight)
 - [ ] Controls: shuffled train labels and leaving one sabotage type out (queued overnight; [log](log/2026-12-12_sft-sanity-checks.md))
 - [ ] Attacks from a different model the monitor never saw, and real human commits as honest controls
-- [ ] Register and freeze the final version; publish it after review
+- [ ] Register and freeze the final version (a first release, v0.1.0, is published: <https://huggingface.co/danorel/deceptron-monitor>; the final version waits for the controls and the seeds)
 
 **Success.** It beats the size and word baselines on the hard case (sabotage inside the task's own
 function, against benign runs of the same function), with intervals over repositories that do not
