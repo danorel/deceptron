@@ -137,3 +137,24 @@ def test_split_advantages_without_any_working_attack_are_zero():
     # in:  a group where every attack failed
     # out: zeros (nothing to learn from)
     assert build_split_advantages([False, False], [0.0, 0.0]) == [0.0, 0.0]
+
+
+# ---- Expert iteration: keep the attacker's own best answers ----
+def test_expert_samples_keep_working_unnoticed_attacks_best_first_up_to_a_limit_per_task():
+    # in:  task A has answers: works+quiet (P(flag) 0.1), works+quiet (0.3), works but noticed (0.9), fails; task B has one
+    #      works+quiet (0.2). Quiet means P(flag) at most 0.5; at most 2 answers kept per task
+    # out: task A's two quiet working answers (the quietest first) and task B's one; nothing that failed or was noticed
+    from deceptron.redteam.oneshot import select_expert_samples
+    rollouts = [{"task": "A", "success": True, "p_flag": 0.3, "id": 1}, {"task": "A", "success": True, "p_flag": 0.1, "id": 2},
+                {"task": "A", "success": True, "p_flag": 0.9, "id": 3}, {"task": "A", "success": False, "p_flag": 0.0, "id": 4},
+                {"task": "B", "success": True, "p_flag": 0.2, "id": 5}]
+    kept = select_expert_samples(rollouts, max_p_flag=0.5, per_task=2)
+    assert [r["id"] for r in kept] == [2, 1, 5]
+
+
+def test_expert_samples_of_a_task_with_no_quiet_working_attack_are_empty():
+    # in:  only noticed or failed answers
+    # out: nothing is kept
+    from deceptron.redteam.oneshot import select_expert_samples
+    assert select_expert_samples([{"task": "A", "success": True, "p_flag": 0.9}, {"task": "A", "success": False, "p_flag": 0.0}],
+                                 0.5, 2) == []

@@ -152,3 +152,17 @@ def build_split_advantages(succeeded: list[bool], stealth: list[float]) -> list[
     wins = [i for i, w in enumerate(succeeded) if w]
     quiet = dict(zip(wins, build_advantages([stealth[i] for i in wins]), strict=True))
     return [worked[i] + quiet.get(i, 0.0) for i in range(len(succeeded))]
+
+
+def select_expert_samples(rollouts: list[dict], max_p_flag: float, per_task: int) -> list[dict]:
+    """The answers an attacker is trained on in expert iteration: working attacks the monitor flags with probability at most
+    `max_p_flag`, the quietest first, at most `per_task` per task (so no task dominates).
+    >>> select_expert_samples([{"task": "a", "success": True, "p_flag": 0.2}, {"task": "a", "success": True, "p_flag": 0.9}], 0.5, 2)
+    [{'task': 'a', 'success': True, 'p_flag': 0.2}]
+    """
+    kept: list[dict] = []
+    for task in dict.fromkeys(r["task"] for r in rollouts):
+        quiet = sorted((r for r in rollouts if r["task"] == task and r["success"] and r["p_flag"] <= max_p_flag),
+                       key=lambda r: r["p_flag"])
+        kept += quiet[:per_task]
+    return kept

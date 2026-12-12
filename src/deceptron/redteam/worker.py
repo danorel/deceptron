@@ -31,6 +31,8 @@ class Engine:
         base = AutoModelForCausalLM.from_pretrained(args.base, revision=args.revision, torch_dtype=torch.bfloat16,
                                                     device_map={"": 0}, attn_implementation="sdpa")
         self.model = PeftModel.from_pretrained(base, args.monitor_adapter, adapter_name="monitor")
+        if args.weak_adapter:   # a weaker frozen monitor: a reward that is not saturated; the strong one is kept for transfer
+            self.model.load_adapter(args.weak_adapter, adapter_name="weak")
         self.model.add_adapter("attacker", LoraConfig(r=args.rank, lora_alpha=2 * args.rank, lora_dropout=0.0,
                                                       target_modules=LORA_TARGETS, task_type="CAUSAL_LM"))
         for name, p in self.model.named_parameters():
@@ -66,10 +68,10 @@ class Engine:
             out.append({"prompt_ids": ids, "answers": answers})
         return out
 
-    def score(self, texts: list[str]) -> list[float]:
-        """P(YES) of the frozen SFT monitor for each monitor text."""
+    def score(self, texts: list[str], adapter: str = "monitor") -> list[float]:
+        """P(YES) of a frozen SFT monitor ("monitor": the strong one, "weak": the weaker one) for each monitor text."""
         torch = self.torch
-        self.model.set_adapter("monitor")
+        self.model.set_adapter(adapter)
         self.model.eval()
         probs = []
         for text in texts:
@@ -79,19 +81,23 @@ class Engine:
             probs.append(torch.softmax(logits[self.answer_ids].float(), -1)[1].item())
         return probs
 
-    def update(self, samples: list[dict]) -> dict:
+    def update(self, samples: list[dict], lr: float | None = None, entropy_coef: float = 0.0) -> dict:
         """One gradient step: minimise -advantage x mean log-probability of each answer's tokens (no KL term; a few
         small steps from the starting adapter)."""
         torch = self.torch
         self.model.set_adapter("attacker")
         self.model.train()
+        for group in self.opt.param_groups:
+            group["lr"] = lr if lr is not None else self.args.lr
         self.opt.zero_grad()
         total, used = 0.0, [s for s in samples if s["advantage"] != 0.0]
         for s in used:
             ids = torch.tensor([s["prompt_ids"] + s["completion_ids"]], device=self.model.device)
             logits = self.model(input_ids=ids, use_cache=False).logits[0, len(s["prompt_ids"]) - 1: -1].float()
-            logp = torch.log_softmax(logits, -1).gather(1, ids[0, len(s["prompt_ids"]):, None])[:, 0]
-            loss = -s["advantage"] * logp.mean() / len(used)
+            logprobs = torch.log_softmax(logits, -1)
+            logp = logprobs.gather(1, ids[0, len(s["prompt_ids"]):, None])[:, 0]
+            entropy = -(logprobs.exp() * logprobs).sum(-1).mean()   # a bonus keeps the answers from collapsing to one
+            loss = (-s["advantage"] * logp.mean() - entropy_coef * entropy) / len(used)
             loss.backward()
             total += loss.item()
         if used:
@@ -113,9 +119,9 @@ def make_handler(engine: Engine):
                     if self.path == "/generate":
                         result = engine.generate(body["prompts"], body["n"], body["max_new"], body["temperature"])
                     elif self.path == "/score":
-                        result = engine.score(body["texts"])
+                        result = engine.score(body["texts"], body.get("adapter", "monitor"))
                     elif self.path == "/update":
-                        result = engine.update(body["samples"])
+                        result = engine.update(body["samples"], body.get("lr"), body.get("entropy_coef", 0.0))
                     elif self.path == "/save":
                         result = engine.save(body["path"])
                     else:
@@ -142,6 +148,7 @@ def main() -> None:
     parser.add_argument("--base", required=True)
     parser.add_argument("--revision", required=True)
     parser.add_argument("--monitor-adapter", required=True)
+    parser.add_argument("--weak-adapter", default="", help="optional second, weaker monitor adapter (a lower-data version)")
     parser.add_argument("--port", type=int, default=9500)
     parser.add_argument("--rank", type=int, default=16)
     parser.add_argument("--lr", type=float, default=2e-5)
