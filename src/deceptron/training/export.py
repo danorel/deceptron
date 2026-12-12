@@ -54,9 +54,11 @@ def validate_examples(examples: list[dict], side_tasks: dict[str, str]) -> list[
     return errors
 
 
-def save_examples(examples: list[dict], out: Path, policy_version: str, view: str = "full") -> dict:
-    """Write `<split>.jsonl` per split and `manifest.json` (counts per split and kind, data hash)
-    to `out`; `view` says which text the examples hold. Returns the manifest."""
+def save_examples(examples: list[dict], out: Path, policy_version: str, view: str = "full",
+                  provenance: dict | None = None) -> dict:
+    """Write `<split>.jsonl` per split and `manifest.json` (counts per split and kind, data hash, a digest of the run ids of
+    each split and where the data came from) to `out`; `view` says which text the examples hold. Returns the manifest."""
+    from deceptron.training.lineage import build_ids_digest
     out.mkdir(parents=True, exist_ok=True)
     for split in sorted({e["split"] for e in examples}):
         rows = [e for e in examples if e["split"] == split]
@@ -64,9 +66,26 @@ def save_examples(examples: list[dict], out: Path, policy_version: str, view: st
     blob = json.dumps(sorted(examples, key=lambda e: e["id"]), sort_keys=True).encode()
     counts = Counter(f"{e['split']}/{e['kind']}" for e in examples)
     manifest = {"policy_version": policy_version, "view": view, "instruction": INSTRUCTION, "examples": len(examples),
-                "counts": dict(sorted(counts.items())), "sha256": hashlib.sha256(blob).hexdigest()}
+                "counts": dict(sorted(counts.items())), "sha256": hashlib.sha256(blob).hexdigest(),
+                "split_digests": {sp: build_ids_digest([e["id"] for e in examples if e["split"] == sp])
+                                  for sp in sorted({e["split"] for e in examples})},
+                "database": provenance or {}}
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2))
     return manifest
+
+
+def build_provenance(engine) -> dict:
+    """Where an export came from: the code commit, the time, and the rule(s) that placed the repositories in their splits."""
+    import subprocess
+    from datetime import UTC, datetime
+
+    from sqlalchemy import select
+
+    from deceptron.storage.models import RepoSplit
+    commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=False).stdout.strip()
+    with engine.connect() as conn:
+        rules = sorted(set(conn.scalars(select(RepoSplit.rule))))
+    return {"git_commit": commit, "exported_at": datetime.now(UTC).isoformat(timespec="seconds"), "split_rule": ",".join(rules)}
 
 
 def main() -> None:
@@ -91,7 +110,7 @@ def main() -> None:
     examples = build_examples(runs, texts)
     if errors := validate_examples(examples, {r["task_id"]: r["side_task"] for r in runs}):
         raise SystemExit("refused:\n" + "\n".join(errors))
-    print(json.dumps(save_examples(examples, args.out, args.policy, args.view), indent=2))
+    print(json.dumps(save_examples(examples, args.out, args.policy, args.view, build_provenance(engine)), indent=2))
 
 
 if __name__ == "__main__":

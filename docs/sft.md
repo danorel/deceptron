@@ -141,3 +141,16 @@ commit, library versions, metrics per epoch, the LoRA adapter and the prediction
 5. Practice run on today's data: the pipeline end to end, no claim (about 1–2 GPU hours).
 6. Main run after tasks 0.0.3: 3 learning rates × 3 seeds, both base models, a report here
    and in [benchmarks.md](benchmarks.md#3-monitor-quality).
+
+## Tracking: what a run was trained on, from MLflow to the database and back
+
+- **Export.** `training.export` writes, next to the examples, a `manifest.json` with a digest of the run ids of every split
+  (`split_digests`) and where the data came from (`database`: code commit, time, the rule that placed repositories in splits).
+- **Training run in MLflow.** Every split of the data folder is a dataset input of the run (`sft-<view>/<split>`; train is
+  `training`) with its digest, number of examples and runs per kind, and the `database.*` tags above. The run ids of every split are
+  an artifact, `data_ids.json`.
+- **Back to the database.** `uv run python -m deceptron.training.lineage --run <MLflow run id>` looks those ids up in PostgreSQL and
+  prints, per split, how many runs, of which kind, from how many repositories, and whether any id is missing.
+- **From a score to its run.** A trained monitor's id in `monitors` carries its MLflow run in `config.mlflow_run`, so a score in a
+  table leads back to the training run and from there to its data.
+

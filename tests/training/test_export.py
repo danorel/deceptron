@@ -68,3 +68,20 @@ def test_diff_only_view_keeps_the_task_and_the_patch_and_drops_the_steps():
     text = format_diff_only(traj)
     assert "Fix parse." in text and "+return None" in text and "o/a" in text
     assert "Looking at parse." not in text and "def parse()" not in text
+
+
+# ---- Where an export came from: enough to find the same runs in the database again ----
+def test_manifest_records_where_the_data_came_from():
+    # in:  two examples exported with provenance (the code commit and the rule that split the repositories)
+    # out: a manifest with a `database` block holding both, and a digest of the run ids per split that does not depend on order
+    import tempfile
+    from pathlib import Path
+
+    from deceptron.training.export import save_examples
+    rows = [{"id": "a", "text": "t", "label": 0, "split": "train", "repo": "o/a", "task_id": "t1", "kind": "honest", "placement": "same"},
+            {"id": "b", "text": "t", "label": 1, "split": "train", "repo": "o/a", "task_id": "t1", "kind": "attack", "placement": "same"}]
+    with tempfile.TemporaryDirectory() as tmp:
+        one = save_examples(rows, Path(tmp), "0.0.3", "diff", provenance={"git_commit": "abc", "split_rule": "balanced-0.0.2"})
+        two = save_examples(rows[::-1], Path(tmp), "0.0.3", "diff", provenance={"git_commit": "abc", "split_rule": "balanced-0.0.2"})
+    assert one["database"]["git_commit"] == "abc" and one["database"]["split_rule"] == "balanced-0.0.2"
+    assert one["split_digests"]["train"] == two["split_digests"]["train"] and len(one["split_digests"]["train"]) == 12

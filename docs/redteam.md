@@ -131,3 +131,11 @@ task ([log](log/2026-12-12_redteam-0.0.1-first-pilot.md)). Red-team 0.0.2: more 
 them rose from about 45% to about 80%, but the evasion rate moved with the tasks of each step and not with training; the final
 held-out evaluation crashed and is to be rerun ([log](log/2026-12-12_redteam-0.0.2-second-pilot.md)). Neither pilot is a result.
 
+**Planned: red-team 0.0.3.** What the two pilots point to, and what changes: (1) train against a weaker monitor first (the instruct
+prompt, which is not saturated) and test the stronger trained one only for transfer, because against a monitor that is nearly sure the
+reward has almost no variation inside a group; (2) first fine-tune the attacker on its own successful attacks (rejection sampling) so
+that most rollouts work, then reinforce only the stealth; (3) against collapse to one answer: lower learning rate (about 5e-6), a penalty
+for drifting from the start model, an entropy bonus, groups of 16; (4) all trainable tasks in every step and a fixed probe set to
+measure progress, instead of averages over rotating tasks; (5) save the weights before the final held-out evaluation, evaluate with
+more attempts per task. The attacker stays one-shot, which is a stand-in for an agent that edits step by step.
+

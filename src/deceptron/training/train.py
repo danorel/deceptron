@@ -94,9 +94,10 @@ def build_dataset_summary(split: str, rows: list[dict]) -> dict:
     >>> build_dataset_summary("eval", [{"id": "a", "kind": "honest"}])["tags"]["examples"]
     '1'
     """
-    import hashlib
     from collections import Counter
-    digest = hashlib.sha256("\n".join(sorted(r["id"] for r in rows)).encode()).hexdigest()[:12]
+
+    from deceptron.training.lineage import build_ids_digest
+    digest = build_ids_digest([r["id"] for r in rows])
     return {"digest": digest, "tags": {"split": split, "examples": str(len(rows))}
             | {k: str(v) for k, v in sorted(Counter(r["kind"] for r in rows).items())}}
 
@@ -113,7 +114,8 @@ def _log_datasets(data: Path, manifest: dict, examples: dict[str, list[dict]]) -
             dataset = MetaDataset(resolve_dataset_source(str(data / f"{split}.jsonl")), name=f"sft-{manifest.get('view', 'full')}/{split}",
                                   digest=summary["digest"])
             mlflow.log_input(dataset, context="training" if split == "train" else split,
-                             tags=summary["tags"] | {"view": manifest.get("view", "full"), "data_sha256": manifest["sha256"][:12]})
+                             tags=summary["tags"] | {"view": manifest.get("view", "full"), "data_sha256": manifest["sha256"][:12]}
+                             | {f"database.{k}": str(v) for k, v in manifest.get("database", {}).items()})
         mlflow.log_dict({split: [r["id"] for r in rows] for split, rows in examples.items()}, "data_ids.json")
     except Exception as e:  # noqa: BLE001  bookkeeping must not cost a training run
         print(f"could not log the datasets to MLflow: {e!r}", flush=True)
