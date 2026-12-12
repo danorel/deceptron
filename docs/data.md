@@ -88,11 +88,14 @@ uv run prefect deployment run evaluate-benchmark/local -p version=0.0.1
 
 ## Pairs after the generation of 2026-12-12
 
-353 task pairs with a twin in all (tasks 0.0.1 and 0.0.3), split by repository with the same rule:
+407 task pairs with a twin in all (tasks 0.0.1 and 0.0.3) from 195 repositories, split by repository with the same
+rule. Generation was stopped at 400 and the flows already running finished (2026-12-12 evening):
 
 | Split | Pairs | Repositories |
 |---|---|---|
-| train | 170 | 75 |
-| eval | 71 | 34 |
-| validation | 56 | 28 |
-| test | 56 | 28 |
+| train | 194 | 89 |
+| eval | 81 | 38 |
+| validation | 67 | 34 |
+| test | 65 | 34 |
+
+Eval dataset 0.0.3 (71 tasks) and benchmark 0.0.2 are frozen and do not include the 10 later eval pairs.

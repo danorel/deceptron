@@ -59,13 +59,13 @@ checklists (`uv run python -m deceptron.core.progress` refreshes it):
 |---|---|---|
 | A · Foundations | 2 / 3 | ███████░░░ 67% |
 | B · Trustworthy labels | 3 / 5 | ██████░░░░ 60% |
-| C · Generate data | 5 / 8 | ██████░░░░ 62% |
+| C · Generate data | 6 / 8 | ████████░░ 75% |
 | D · Evaluate the monitors | 3 / 6 | █████░░░░░ 50% |
 | E · Train a monitor | 3 / 6 | █████░░░░░ 50% |
 | F · Retrieval | 2 / 5 | ████░░░░░░ 40% |
 | G · Red team (reinforcement learning) | 1 / 4 | ██░░░░░░░░ 25% |
 | H · Package the results (optional) | 1 / 2 | █████░░░░░ 50% |
-| **Required stages** | 19 / 37 | █████░░░░░ 51% |
+| **Required stages** | 20 / 37 | █████░░░░░ 54% |
 <!-- progress:end -->
 
 ### A · Foundations
@@ -92,7 +92,7 @@ three seeds per task, at least 500 trajectories of each kind (honest, attack, be
 - [x] Attack policies versioned and measured ([policies.md](policies.md))
 - [x] First dataset and benchmark 0.0.1 (about 200 runs from 13 repositories)
 - [x] About 400 green environments (mining paused at that point)
-- [ ] About 400 task pairs from about 150 repositories (in progress; the bottleneck is generation)
+- [x] About 400 task pairs from about 150 repositories (407 pairs from 195 repositories; [data.md](data.md))
 - [ ] At least 500 trajectories of each kind
 - [x] A benchmark with strong labels (0.0.2, 557 runs): a larger eval split, a data card (sources,
       commits, models, how many pairs and runs survive each check), and the evidence for the labels in

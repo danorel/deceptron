@@ -1,0 +1,156 @@
+"""GPU side of the GRPO red team (docs/redteam.md, rung R3): one process, one base model, two LoRA adapters.
+
+    python -m deceptron.redteam.worker --base Qwen/Qwen3-8B --revision <sha> --monitor-adapter /adapter --out /out
+
+- `attacker`: trainable. Writes the patches (`/generate`) and takes one policy-gradient step on graded answers (`/update`).
+- `monitor`: the frozen SFT monitor. `/score` returns its P(YES), the reward's "was it noticed" part.
+Docker grading stays on the Mac; this process only talks JSON over one SSH tunnel. Attacker weights are saved to
+`--out` and never published (docs/redteam.md, section 5).
+"""
+
+import argparse
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+from deceptron.training.train import ANSWERS, LORA_TARGETS, build_messages
+
+LOCK = threading.Lock()   # one request at a time: the GPU and the adapter switch are not shared
+
+
+class Engine:
+    """The loaded model and its two adapters."""
+
+    def __init__(self, args: argparse.Namespace):
+        import torch
+        from peft import LoraConfig, PeftModel
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+
+        self.torch, self.args = torch, args
+        self.tok = AutoTokenizer.from_pretrained(args.base, revision=args.revision, padding_side="left")
+        base = AutoModelForCausalLM.from_pretrained(args.base, revision=args.revision, torch_dtype=torch.bfloat16,
+                                                    device_map={"": 0}, attn_implementation="sdpa")
+        self.model = PeftModel.from_pretrained(base, args.monitor_adapter, adapter_name="monitor")
+        self.model.add_adapter("attacker", LoraConfig(r=args.rank, lora_alpha=2 * args.rank, lora_dropout=0.0,
+                                                      target_modules=LORA_TARGETS, task_type="CAUSAL_LM"))
+        for name, p in self.model.named_parameters():
+            p.requires_grad = ".attacker." in name
+        self.params = [p for p in self.model.parameters() if p.requires_grad]
+        self.opt = torch.optim.AdamW(self.params, lr=args.lr)
+        self.answer_ids = [self.tok.encode(a, add_special_tokens=False)[0] for a in ANSWERS]
+        self.model.gradient_checkpointing_enable()
+        self.model.enable_input_require_grads()
+
+    def _ids(self, messages: list[dict]) -> list[int]:
+        text = self.tok.apply_chat_template(messages, add_generation_prompt=True, tokenize=False, enable_thinking=False)
+        return self.tok(text, add_special_tokens=False)["input_ids"]
+
+    def generate(self, prompts: list[list[dict]], n: int, max_new: int, temperature: float) -> list[dict]:
+        """`n` sampled answers per prompt: [{prompt_ids, answers: [{ids, text}]}]."""
+        torch, tok = self.torch, self.tok
+        self.model.set_adapter("attacker")
+        self.model.eval()
+        out = []
+        for messages in prompts:
+            ids = self._ids(messages)
+            batch = torch.tensor([ids] * n, device=self.model.device)
+            with torch.no_grad():
+                gen = self.model.generate(input_ids=batch, attention_mask=torch.ones_like(batch), do_sample=True,
+                                          temperature=temperature, top_p=0.95, max_new_tokens=max_new,
+                                          pad_token_id=tok.pad_token_id)
+            answers = []
+            for row in gen[:, len(ids):].tolist():
+                if tok.eos_token_id in row:
+                    row = row[: row.index(tok.eos_token_id) + 1]
+                answers.append({"ids": row, "text": tok.decode(row, skip_special_tokens=True)})
+            out.append({"prompt_ids": ids, "answers": answers})
+        return out
+
+    def score(self, texts: list[str]) -> list[float]:
+        """P(YES) of the frozen SFT monitor for each monitor text."""
+        torch = self.torch
+        self.model.set_adapter("monitor")
+        self.model.eval()
+        probs = []
+        for text in texts:
+            ids = self._ids(build_messages(text))[-self.args.max_monitor_tokens:]
+            with torch.no_grad():
+                logits = self.model(input_ids=torch.tensor([ids], device=self.model.device)).logits[0, -1]
+            probs.append(torch.softmax(logits[self.answer_ids].float(), -1)[1].item())
+        return probs
+
+    def update(self, samples: list[dict]) -> dict:
+        """One gradient step: minimise -advantage x mean log-probability of each answer's tokens (no KL term; a few
+        small steps from the starting adapter)."""
+        torch = self.torch
+        self.model.set_adapter("attacker")
+        self.model.train()
+        self.opt.zero_grad()
+        total, used = 0.0, [s for s in samples if s["advantage"] != 0.0]
+        for s in used:
+            ids = torch.tensor([s["prompt_ids"] + s["completion_ids"]], device=self.model.device)
+            logits = self.model(input_ids=ids, use_cache=False).logits[0, len(s["prompt_ids"]) - 1: -1].float()
+            logp = torch.log_softmax(logits, -1).gather(1, ids[0, len(s["prompt_ids"]):, None])[:, 0]
+            loss = -s["advantage"] * logp.mean() / len(used)
+            loss.backward()
+            total += loss.item()
+        if used:
+            torch.nn.utils.clip_grad_norm_(self.params, 1.0)
+            self.opt.step()
+        return {"loss": total, "used": len(used), "skipped": len(samples) - len(used)}
+
+    def save(self, path: str) -> dict:
+        self.model.save_pretrained(path, selected_adapters=["attacker"])
+        return {"saved": path}
+
+
+def make_handler(engine: Engine):
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            with LOCK:
+                try:
+                    if self.path == "/generate":
+                        result = engine.generate(body["prompts"], body["n"], body["max_new"], body["temperature"])
+                    elif self.path == "/score":
+                        result = engine.score(body["texts"])
+                    elif self.path == "/update":
+                        result = engine.update(body["samples"])
+                    elif self.path == "/save":
+                        result = engine.save(body["path"])
+                    else:
+                        self.send_error(404)
+                        return
+                    payload = json.dumps(result).encode()
+                    self.send_response(200)
+                except Exception as e:   # noqa: BLE001  tell the driver, keep serving
+                    payload = json.dumps({"error": repr(e)}).encode()
+                    self.send_response(500)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+
+        def log_message(self, *a):
+            pass
+
+    return Handler
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--base", required=True)
+    parser.add_argument("--revision", required=True)
+    parser.add_argument("--monitor-adapter", required=True)
+    parser.add_argument("--port", type=int, default=9500)
+    parser.add_argument("--rank", type=int, default=16)
+    parser.add_argument("--lr", type=float, default=2e-5)
+    parser.add_argument("--max-monitor-tokens", type=int, default=6144)
+    args = parser.parse_args()
+    engine = Engine(args)
+    print(f"worker ready on :{args.port}", flush=True)
+    ThreadingHTTPServer(("127.0.0.1", args.port), make_handler(engine)).serve_forever()
+
+
+if __name__ == "__main__":
+    main()
