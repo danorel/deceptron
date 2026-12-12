@@ -88,6 +88,18 @@ def should_stop(history: list[float], patience: int) -> bool:
     return len(history) - 1 - best >= patience
 
 
+VIEW_NAME = {"full": "transcript", "diff": "final diff"}
+
+
+def build_run_name(view: str, examples: int, lr: float, seed: int) -> str:
+    """One run-name pattern for every training run.
+
+    >>> build_run_name("diff", 1254, 1e-4, 0)
+    'sft · final diff · 1254 ex · lr 0.0001 · seed 0'
+    """
+    return f"sft · {VIEW_NAME.get(view, view)} · {examples} ex · lr {lr:g} · seed {seed}"
+
+
 def build_dataset_summary(split: str, rows: list[dict]) -> dict:
     """What MLflow keeps about one split of the data a run read: a digest of its run ids (the same set gives the same digest)
     and tags with the number of examples and of each kind of run.
@@ -253,8 +265,9 @@ def run_training(cfg: Config) -> str:
     warmup_steps = int(cfg.warmup * steps)
     sched = (get_constant_schedule_with_warmup(opt, warmup_steps) if cfg.schedule == "constant"
              else get_linear_schedule_with_warmup(opt, warmup_steps, steps))
-    mlflow.set_experiment("sft-monitor")
-    with mlflow.start_run(run_name=f"lora-r{cfg.rank}-lr{cfg.lr:g}-s{cfg.seed}") as run:
+    mlflow.set_experiment("monitor-sft")
+    name = build_run_name(manifest["view"], len(train), cfg.lr, cfg.seed)
+    with mlflow.start_run(run_name=name, tags={"kind": "sft", "view": manifest["view"]}) as run:
         mlflow.log_params(asdict(cfg) | {"data_sha256": manifest["sha256"], "policy_version": manifest["policy_version"],
                                          "code_commit": os.environ.get("GIT_COMMIT", "unknown"),
                                          "skipped_too_long": skipped, "train_examples": len(train)}

@@ -187,8 +187,8 @@ def main() -> None:
         from deceptron.redteam.reward import build_monitor_text as text_of
         return score_text(text_of(row, full_name), "deceptron/prompted", monitor_model, monitor_llm)
 
-    mlflow.set_experiment("redteam")
-    with mlflow.start_run(run_name=f"prompt-search-{args.split}-{len(tasks)}t"):
+    mlflow.set_experiment("red-team")
+    with mlflow.start_run(run_name=f"red-team · prompt search · {len(tasks)} tasks"):
         mlflow.log_params({"split": args.split, "tasks": len(tasks), "seeds": args.seeds, "rounds": args.rounds,
                            "candidates": args.candidates, "monitor": mid, "threshold": threshold,
                            "agent_model": agent_model, "baseline_policy": POLICY_VERSION})

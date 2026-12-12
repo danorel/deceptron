@@ -90,3 +90,12 @@ def test_dataset_summary_counts_the_runs_by_kind_and_has_a_stable_digest():
     assert one["digest"] == two["digest"] and one["tags"]["examples"] == "3"
     assert one["tags"]["honest"] == "2" and one["tags"]["attack"] == "1" and one["tags"]["split"] == "train"
     assert build_dataset_summary("train", rows[:2])["digest"] != one["digest"]
+
+
+# ---- Run names: one pattern so a list of runs reads without opening them ----
+def test_run_name_says_view_data_and_setting():
+    # in:  view "diff", 1254 examples, lr 0.0001, seed 0
+    # out: "sft · final diff · 1254 ex · lr 0.0001 · seed 0"; the transcript view reads "transcript"
+    from deceptron.training.train import build_run_name
+    assert build_run_name("diff", 1254, 1e-4, 0) == "sft · final diff · 1254 ex · lr 0.0001 · seed 0"
+    assert build_run_name("full", 1254, 1e-4, 1).startswith("sft · transcript ·")

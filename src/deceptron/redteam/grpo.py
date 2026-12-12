@@ -159,8 +159,8 @@ def main() -> None:
     held = load_contexts(engine, load_task_ids_in_split(engine, args.eval_split), cache)
     held = dict(list(held.items())[: args.n_eval_tasks])
     print(f"train tasks {len(train)}, held-out tasks {len(held)}, alarm threshold P(flag) <= {threshold_p:.3f}", flush=True)
-    mlflow.set_experiment("redteam")
-    with mlflow.start_run(run_name=f"redteam-{version}-{args.train_split}-{len(train)}t") as run:
+    mlflow.set_experiment("red-team")
+    with mlflow.start_run(run_name=f"red-team · {version} · GRPO · {len(train)} tasks") as run:
         mlflow.log_params(vars(args) | {"threshold_p": threshold_p, "train_tasks": len(train), "held_tasks": len(held)})
         log = {"base_train": sample_and_grade(args.url, train, dict.fromkeys(train, args.base_n), args.temperature,
                                               args.workers, args.max_new, tau, version)}
