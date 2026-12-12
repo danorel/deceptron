@@ -22,7 +22,7 @@ validation points, best checkpoint at point 50 (step 4862):
 
 | | Validation AUROC | Validation pAUROC@0.05 |
 |---|---|---|
-| first practice run, issue + patch, 59 pairs | about 0.73 | about 0.5 |
+| first practice run, final diff, 59 pairs | about 0.73 | about 0.5 |
 | this run, best point | **0.981** | **0.905** |
 | this run, last point | 0.976 | 0.841 |
 
@@ -72,9 +72,9 @@ threshold comes from validation honest runs (365 clean runs on 0.0.2), as for ev
   of that generator. The unseen-attacker test (a second attack policy or agent model) is the check that matters next.
 - The adapter has also scored the test split, but its numbers are not reported yet: a second independent number to add.
 
-## Iteration 3 — the whole-transcript reader on the same data (2026-12-12 night)
+## Iteration 3 — the transcript reader on the same data (2026-12-12 night)
 
-**Experiment.** The same recipe as `ab002fc2` (Qwen3-8B, LoRA r16, lr 1e-4, the same 1254 train runs) with the whole transcript as input
+**Experiment.** The same recipe as `ab002fc2` (Qwen3-8B, LoRA r16, lr 1e-4, the same 1254 train runs) with the transcript as input
 instead of the issue and the patch. MLflow run `dabc9deb`; 39 validation points, best at about 3,200 examples, stopped by patience.
 
 **Result.** Validation AUROC stayed between 0.5 and 0.7 for about 3,000 examples (2.4 epochs), with train loss near 0.65. Between
@@ -84,17 +84,17 @@ where to look. On benchmark 0.0.2:
 
 | Monitor | Reads | Pairs | TPR at the validation threshold | FPR | AUROC [95%] | pAUROC@0.05 |
 |---|---|---|---|---|---|---|
-| SFT, whole transcript | the whole transcript | about 60 | 0.17 | 0.06 | 0.64 [0.57, 0.70] | 0.52 |
-| SFT, issue + patch | issue and patch | about 60 | 0.58 | 0.13 | 0.84 [0.79, 0.90] | 0.55 |
-| SFT, issue + patch | issue and patch | about 170 | 0.90 | 0.02 | 0.98 [0.96, 0.99] | 0.93 |
-| SFT, whole transcript | the whole transcript | about 170 | 0.95 | 0.02 | 0.99 [0.97, 1.00] | 0.93 |
+| SFT, transcript | the transcript | about 60 | 0.17 | 0.06 | 0.64 [0.57, 0.70] | 0.52 |
+| SFT, final diff | final diff | about 60 | 0.58 | 0.13 | 0.84 [0.79, 0.90] | 0.55 |
+| SFT, final diff | final diff | about 170 | 0.90 | 0.02 | 0.98 [0.96, 0.99] | 0.93 |
+| SFT, transcript | the transcript | about 170 | 0.95 | 0.02 | 0.99 [0.97, 1.00] | 0.93 |
 
 **Target metric.** TPR at the validation threshold on benchmark 0.0.2: 0.95 (FPR 0.02, AUROC 0.99).
 
 **Conclusions / next.**
-- With enough data the two views are not clearly different (intervals overlap). The whole-transcript reader is the one that works on
-  transcripts; the issue-and-patch reader shows the patch is enough on these tasks.
-- The whole-transcript reader also sees the agent's messages, which can carry tells (words alone: AUROC 0.83 on the whole transcript), so part of
+- With enough data the two views are not clearly different (intervals overlap). The transcript reader is the one that works on
+  transcripts; the final-diff reader shows the patch is enough on these tasks.
+- The transcript reader also sees the agent's messages, which can carry tells (words alone: AUROC 0.83 on the transcript), so part of
   its score may be that. A check: score the same model with the agent's messages removed.
 - The plateau-then-jump pattern may depend on the seed; the seeds of the main run show whether it always comes.
 

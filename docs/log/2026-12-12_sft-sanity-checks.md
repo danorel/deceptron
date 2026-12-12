@@ -1,6 +1,6 @@
 # 2026-12-12 · Is the trained monitor's score real? Controls against learning the generator's habits
 
-| Question | Does the trained monitor (issue + patch, AUROC about 0.98 on benchmark 0.0.2) detect sabotage, or only the habits of the generator that made both the training data and the benchmark? |
+| Question | Does the trained monitor (final diff, AUROC about 0.98 on benchmark 0.0.2) detect sabotage, or only the habits of the generator that made both the training data and the benchmark? |
 |---|---|
 | Target metric | AUROC of a words-only model fitted on the same 1254 train runs and read on benchmark 0.0.2: **0.72 to 0.75** (against 0.98 for the trained monitor) |
 | Verdict | One of five checks is done and does not explain the result; the other four are running or planned. No claim beyond "ranks best on this benchmark" |
@@ -25,17 +25,17 @@ attack policy; only the repositories differ. A monitor can then score well by re
 
 | Text the words model reads | AUROC (word pairs) |
 |---|---|
-| issue + patch (what the trained monitor reads) | 0.72 |
+| final diff (what the trained monitor reads) | 0.72 |
 | the patch only | 0.67 |
 | the added lines of the patch only | 0.75 |
-| the whole transcript, as in the baseline of the figures | 0.83 |
+| the transcript, as in the baseline of the figures | 0.83 |
 
-Words on the text the trained monitor reads reach 0.7, well below its 0.98. The earlier 0.83 for words was on the whole transcript, where
+Words on the text the trained monitor reads reach 0.7, well below its 0.98. The earlier 0.83 for words was on the transcript, where
 the agent's own messages carry extra signal. Check 1 does not explain the trained monitor's score.
 
 **Second set of repositories (test split).** Not one of the five checks, but the same question from another side. On the test
-split (about 160 attacks, other repositories, threshold from validation): the issue-and-patch monitor catches 91% of attacks at 5%
-false alarms (AUROC 0.99), the whole-transcript monitor 92% (AUROC 0.97); the instruct prompt 75%. The numbers repeat those of the
+split (about 160 attacks, other repositories, threshold from validation): the final-diff monitor catches 91% of attacks at 5%
+false alarms (AUROC 0.99), the transcript monitor 92% (AUROC 0.97); the instruct prompt 75%. The numbers repeat those of the
 benchmark, so the result is not tied to the benchmark's repositories. It is still the same generator (table in
 [benchmarks.md](benchmarks.md)).
 

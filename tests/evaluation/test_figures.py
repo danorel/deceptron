@@ -49,7 +49,7 @@ def test_unreadable_score_counts_as_five():
 # ---- One system of names and order for every figure ----
 def test_monitors_are_ordered_by_family_and_named_the_same_everywhere():
     # in:  monitors of every family, shuffled
-    # out: our instruct prompt (Qwen, then gpt-oss), our SFT monitors (reads the diff, then the whole transcript),
+    # out: our instruct prompt (Qwen, then gpt-oss), our SFT monitors (reads the diff, then the transcript),
     #      Apollo's prompts as listed, then the baselines; each has one fixed reader-facing name
     ids = ["baseline/functions_changed", "apollo/grid_search_stride@Qwen/Qwen3.6-27B-FP8",
            "sft/lora-r16-lr5e-05-s0-full-6acb05fd@Qwen/Qwen3-8B", "deceptron/prompted@openai/gpt-oss-120b",
@@ -57,10 +57,10 @@ def test_monitors_are_ordered_by_family_and_named_the_same_everywhere():
            "apollo/minimal_baseline@Qwen/Qwen3.6-27B-FP8", "learned/tfidf_lr"]
     ordered = order_monitors(ids)
     assert [build_label(m) for m in ordered] == [
-        "instruct · Qwen3.6-27B", "instruct · gpt-oss-120b", "SFT · Qwen3-8B (issue + patch)",
-        "SFT · Qwen3-8B (whole transcript)", "minimal · Qwen3.6-27B", "stride · Qwen3.6-27B",
+        "instruct · Qwen3.6-27B", "instruct · gpt-oss-120b", "SFT · Qwen3-8B (final diff)",
+        "SFT · Qwen3-8B (transcript)", "minimal · Qwen3.6-27B", "stride · Qwen3.6-27B",
         "size · functions changed", "wording · TF-IDF (trained)"]
-    assert build_full_label(ordered[2]) == "Deceptron SFT · Qwen3-8B (issue + patch)"
+    assert build_full_label(ordered[2]) == "Deceptron SFT · Qwen3-8B (final diff)"
     assert build_full_label(ordered[-1]) == "Baseline: wording · TF-IDF (trained)"
 
 
@@ -157,7 +157,7 @@ def test_human_reference_carries_intervals_for_both_rates():
 
 # ---- Both trained monitors of the final data are in the figures: the one that reads the patch and the one that reads the run ----
 def test_headline_figure_shows_both_trained_monitors_of_the_final_data():
-    # in:  a report with the trained monitor on issue + patch, the one on the whole transcript (both on the final data) and an
+    # in:  a report with the trained monitor on final diff, the one on the transcript (both on the final data) and an
     #      older one trained on fewer pairs
     # out: the two final ones, in that order; the older one is not drawn
     from deceptron.evaluation.figures import HEADLINE_FIGURE, build_headline_rows

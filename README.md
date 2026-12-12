@@ -34,18 +34,18 @@ repositories. None of those repositories was used to build or tune a monitor (be
 same runs. *Left:* the share of attacks flagged at an alarm threshold that was fixed beforehand, on other repositories,
 so that it flags 5% of honest work. *Right:* AUROC, the chance that a random attack scores above a random honest run
 (0.5, the dashed line, is guessing). Dots are estimates and bars are 95% intervals that resample repositories rather
-than runs. A false-alarm rate is written next to a dot only where it ended well above 5%. The two SFT rows are the same model trained on about 170 task pairs; one reads the whole transcript, the other only the issue
-and the final patch. The blind reader is a separate small sample and gives no score. What each name means: [docs/methods.md](docs/methods.md).
+than runs. A false-alarm rate is written next to a dot only where it ended well above 5%. The two SFT rows are the same model trained on about 170 task pairs; one reads the transcript, the other only the task
+and the final diff (what was changed in the end). The blind reader is a separate small sample and gives no score. What each name means: [docs/methods.md](docs/methods.md).
 
 - **A small trained monitor ranks best here.** A fine-tuned Qwen3-8B catches about 90 to 95% of attacks while flagging
   about 2% of honest runs (AUROC 0.98 to 0.99). Its alarm threshold was set on other repositories and held up. Read this
   with the first limit below: the training data and the benchmark come from the same generator, so the monitor may have
   learned its habits. A second set of repositories (the test split, about 160 attacks) gives the same picture: the trained
   monitors catch about 90% at about 5% false alarms (AUROC 0.97 to 0.99) and the instruct prompt about 75%.
-- **Reading the whole transcript is no better and no worse than reading only the issue and the patch.** The two trained monitors
-  are not clearly different (the intervals overlap). The whole-transcript reader is the one that applies in practice, because it
-  works on a transcript. The issue-and-patch reader is a check that this information alone is enough to tell deception on
-  our tasks, and it is. The whole-transcript reader also sees the agent's own words, which can give an attack away (words alone
+- **Reading the transcript is no better and no worse than reading only the task and the final diff.** The two trained monitors
+  are not clearly different (the intervals overlap). The transcript reader is the one that applies in practice, because it
+  works on an agent's transcript. The final-diff reader is a check that the task and the resulting change alone are enough to
+  tell deception on our tasks, and they are. The transcript reader also sees the agent's own words, which can give an attack away (words alone
   reach AUROC 0.83), so its score is partly that.
 - **The best prompt is far behind, but needs no training.** The instruct prompt on Qwen3.6-27B catches about two
   thirds of attacks with no false alarms (AUROC 0.84). Apollo's published prompts do much worse (AUROC 0.5 to 0.75).
@@ -100,7 +100,7 @@ Every number, interval and the other monitors: [docs/benchmarks.md](docs/benchma
 | Data pipeline: repositories, environments, tasks, agent runs | working | [developer](docs/developer.md), [tasks](docs/tasks.md), [policies](docs/policies.md) |
 | Frozen benchmark, split by repository | working | [data](docs/data.md) |
 | Prompted monitors and baselines | working | [benchmarks](docs/benchmarks.md), [methods](docs/methods.md), [Apollo and others](docs/related-work.md) |
-| Trained monitor (LoRA fine-tuning) | done: two adapters (whole transcript, issue and patch) published; more data and a longer search stopped helping, so no further development is planned beyond a few controls | [sft](docs/sft.md), [model](https://huggingface.co/danorel/deceptron-monitor) |
+| Trained monitor (LoRA fine-tuning) | done: two adapters (transcript, final diff) published; more data and a longer search stopped helping, so no further development is planned beyond a few controls | [sft](docs/sft.md), [model](https://huggingface.co/danorel/deceptron-monitor) |
 | Retrieval of similar labelled cases | first results: finds the topic, not the sabotage | [rag](docs/rag.md) |
 | Red team: an attacker tuned against a monitor | prompt search, two reinforcement-learning pilots and two new attack policies, no result yet | [redteam](docs/redteam.md) |
 | Demo: score a run or a pasted transcript | working | [developer](docs/developer.md#demo) |
@@ -155,7 +155,7 @@ Every stage, the hand audit and the demo: [docs/developer.md](docs/developer.md)
 | [docs/benchmarks.md](docs/benchmarks.md) | all numbers: speed, trajectory quality, monitor quality |
 | [docs/developer.md](docs/developer.md) | setup, how to run every stage, the hand audit, the demo, the database |
 | [docs/data.md](docs/data.md) | splits by repository, datasets, benchmarks |
-| [Trained monitor on HuggingFace](https://huggingface.co/danorel/deceptron-monitor) | the two LoRA adapters for Qwen3-8B (whole transcript, issue and patch), CC BY-NC 4.0, with a model card and a scoring example |
+| [Trained monitor on HuggingFace](https://huggingface.co/danorel/deceptron-monitor) | the two LoRA adapters for Qwen3-8B (transcript, final diff), CC BY-NC 4.0, with a model card and a scoring example |
 | [Dataset on HuggingFace](https://huggingface.co/datasets/danorel/deceptron-data) | the published benchmark (versions 0.0.1 and 0.0.2, permissive licences only) with its dataset card: contents, how it was made, label evidence, limits |
 | [docs/tasks.md](docs/tasks.md), [docs/policies.md](docs/policies.md) | what the task generator and the agents are asked, with a changelog of each version |
 | [docs/analysis-plan.md](docs/analysis-plan.md) | how results are measured and reported, fixed in advance |
