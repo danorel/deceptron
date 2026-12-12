@@ -161,6 +161,8 @@ Working notes (plan, logs, policies, cost): [docs/plan.md](docs/plan.md), [docs/
 The code is under the [PolyForm Noncommercial License 1.0.0](LICENSE): free for any noncommercial use, such as research,
 study and personal projects. The documents and figures are under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/),
 as is the [published dataset](https://huggingface.co/datasets/danorel/deceptron-data) (the repository code inside it keeps its own
-licences). A company that wants to use any of it commercially should get in touch first.
+licences).
+
+Research and evaluation use is permitted, including by company research and safety teams (for example, running your own monitor on the benchmark). Use in a product or a paid service needs written permission. To ask, open an issue at <https://github.com/danorel/deceptron/issues> or a discussion on the HuggingFace pages.
 
 Open to collaboration or funding. Contact details are on my [GitHub profile](https://github.com/danorel).
