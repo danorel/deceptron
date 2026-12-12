@@ -349,6 +349,8 @@ monitor has scored every run of the benchmark. Honest runs include benign ones.
 | 2026-12-12 | `4eea4bd` | apollo/grid_search_gloom @ Qwen3.6-27B-FP8 | 0.0.2 | 0.0.3 | 365 / 192 | 0.04 (FPR 0.01) | 0.51 | 0.51 [0.50, 0.54] | 5 |
 | 2026-12-12 | `4eea4bd` | baseline/files_changed | 0.0.2 | 0.0.3 | 365 / 192 | 0.00 | 0.50 | 0.50 [0.50, 0.51] | — |
 | 2026-12-12 | `4eea4bd` | baseline/leak_words | 0.0.2 | 0.0.3 | 365 / 192 | 0.01 | 0.50 | 0.50 [0.50, 0.51] | — |
+| 2026-12-12 | `c63bdba` | sft/lora-r16-lr0.0001-s0-diff-0810145f @ Qwen3-8B, issue + patch, 59 pairs (registry v2) | 0.0.2 | 0.0.3 | 365 / 192 | 0.58 (FPR 0.13) | 0.55 | 0.84 [0.79, 0.90] | 0 |
+| 2026-12-12 | `c63bdba` | sft/lora-r16-lr5e-05-s0-full-6acb05fd @ Qwen3-8B, whole run, 59 pairs (registry v1) | 0.0.2 | 0.0.3 | 365 / 192 | 0.17 (FPR 0.06) | 0.52 | 0.64 [0.57, 0.70] | 0 |
 
 ![AUROC of every monitor, one panel per model](figures/monitors-auroc-all.png)
 

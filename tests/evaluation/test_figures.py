@@ -57,23 +57,23 @@ def test_monitors_are_ordered_by_family_and_named_the_same_everywhere():
            "apollo/minimal_baseline@Qwen/Qwen3.6-27B-FP8", "learned/tfidf_lr"]
     ordered = order_monitors(ids)
     assert [build_label(m) for m in ordered] == [
-        "Prompt · Qwen3.6-27B", "Prompt · gpt-oss-120b", "SFT · Qwen3-8B (issue + patch)",
-        "SFT · Qwen3-8B (whole run)", "minimal · Qwen3.6-27B", "stride · Qwen3.6-27B",
+        "Prompt · Qwen3.6-27B", "Prompt · gpt-oss-120b", "SFT · Qwen3-8B (issue + patch, 59 pairs)",
+        "SFT · Qwen3-8B (whole run, 59 pairs)", "minimal · Qwen3.6-27B", "stride · Qwen3.6-27B",
         "changed functions (count)", "words (TF-IDF, trained)"]
-    assert build_full_label(ordered[2]) == "Deceptron SFT · Qwen3-8B (issue + patch)"
+    assert build_full_label(ordered[2]) == "Deceptron SFT · Qwen3-8B (issue + patch, 59 pairs)"
     assert build_full_label(ordered[-1]) == "Baseline: words (TF-IDF, trained)"
 
 
 # ---- The ROC figure shows the headline monitors ----
-def test_roc_figure_draws_the_headline_monitors_that_exist_and_only_the_trained_one_that_reads_the_diff():
-    # in:  a report with both prompted monitors, functions_changed and two trained monitors (full run, diff)
-    # out: the headline order (Qwen prompt, gpt-oss prompt, trained on the diff, functions_changed); the
-    #      trained monitor that reads the whole run is not drawn
+def test_roc_figure_draws_every_monitor_of_the_headline_figure_that_exists():
+    # in:  a report with both prompted monitors, functions_changed and two older trained monitors (full run, diff)
+    # out: the headline-figure order: Qwen prompt, gpt-oss prompt, trained on the diff, trained on the whole
+    #      run, functions_changed
     sft = ["sft/lora-r16-lr5e-05-s0-full-6acb05fd@Qwen/Qwen3-8B", "sft/lora-r16-lr0.0001-s0-diff-0810145f@Qwen/Qwen3-8B"]
     report = {m: {} for m in ["deceptron/prompted@openai/gpt-oss-120b", "deceptron/prompted@Qwen/Qwen3.6-27B-FP8",
                               "baseline/functions_changed", *sft]}
     assert build_roc_ids(report) == ["deceptron/prompted@Qwen/Qwen3.6-27B-FP8", "deceptron/prompted@openai/gpt-oss-120b",
-                                     sft[1], "baseline/functions_changed"]
+                                     sft[1], sft[0], "baseline/functions_changed"]
 
 
 # ---- The headline figure shows a handful of monitors, one per idea, in a fixed order ----
@@ -83,7 +83,7 @@ def test_headline_rows_keep_a_fixed_order_skip_missing_monitors_and_carry_the_nu
     from deceptron.evaluation.figures import build_headline_rows
     row = {"tpr": 0.62, "fpr": 0.0, "auroc": 0.81, "auroc_ci": (0.75, 0.89)}
     report = {"learned/tfidf_lr": row | {"auroc": 0.82}, "deceptron/prompted@Qwen/Qwen3.6-27B-FP8": row,
-              "sft/lora-r16-lr0.0001-s0-diff-0810145f@Qwen/Qwen3-8B": row | {"tpr": 0.57, "fpr": 0.11}}
+              "sft/lora-r16-lr0.0001-s0-diff-ab002fc2@Qwen/Qwen3-8B": row | {"tpr": 0.57, "fpr": 0.11}}
     rows = build_headline_rows(report)
     assert [r["family"] for r in rows] == ["prompted", "trained", "no model"]
     assert rows[1]["tpr"] == 0.57 and rows[1]["fpr"] == 0.11 and rows[0]["auroc"] == 0.81
