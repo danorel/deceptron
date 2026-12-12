@@ -59,14 +59,14 @@ def family_of(monitor_id: str) -> str:
 def build_label(monitor_id: str) -> str:
     """Name of a monitor inside its section (the section heading carries the family), used on every figure.
     >>> build_label("deceptron/prompted@openai/gpt-oss-120b")
-    'checklist · gpt-oss-120b'
+    'instruct · gpt-oss-120b'
     >>> build_label("learned/tfidf_lr")
     'wording · TF-IDF (trained)'
     """
     name, _, model = monitor_id.partition("@")
     family = family_of(monitor_id)
     if family == "prompted":
-        return f"checklist · {MODELS.get(model, model)}"
+        return f"instruct · {MODELS.get(model, model)}"
     if family == "trained":
         reads = "issue + patch" if "-diff-" in name else "whole run"
         return f"SFT · {model.rsplit('/', 1)[-1]} ({reads})"

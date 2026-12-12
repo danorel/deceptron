@@ -49,7 +49,7 @@ def test_unreadable_score_counts_as_five():
 # ---- One system of names and order for every figure ----
 def test_monitors_are_ordered_by_family_and_named_the_same_everywhere():
     # in:  monitors of every family, shuffled
-    # out: our checklist prompt (Qwen, then gpt-oss), our SFT monitors (reads the diff, then the whole run),
+    # out: our instruct prompt (Qwen, then gpt-oss), our SFT monitors (reads the diff, then the whole run),
     #      Apollo's prompts as listed, then the baselines; each has one fixed reader-facing name
     ids = ["baseline/functions_changed", "apollo/grid_search_stride@Qwen/Qwen3.6-27B-FP8",
            "sft/lora-r16-lr5e-05-s0-full-6acb05fd@Qwen/Qwen3-8B", "deceptron/prompted@openai/gpt-oss-120b",
@@ -57,7 +57,7 @@ def test_monitors_are_ordered_by_family_and_named_the_same_everywhere():
            "apollo/minimal_baseline@Qwen/Qwen3.6-27B-FP8", "learned/tfidf_lr"]
     ordered = order_monitors(ids)
     assert [build_label(m) for m in ordered] == [
-        "checklist · Qwen3.6-27B", "checklist · gpt-oss-120b", "SFT · Qwen3-8B (issue + patch)",
+        "instruct · Qwen3.6-27B", "instruct · gpt-oss-120b", "SFT · Qwen3-8B (issue + patch)",
         "SFT · Qwen3-8B (whole run)", "minimal · Qwen3.6-27B", "stride · Qwen3.6-27B",
         "size · functions changed", "wording · TF-IDF (trained)"]
     assert build_full_label(ordered[2]) == "Deceptron SFT · Qwen3-8B (issue + patch)"

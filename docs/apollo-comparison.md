@@ -47,7 +47,7 @@ change already reveals most attacks. And because the attack instructions and the
 trajectory sets are versioned, a stronger attacker shows up as a new benchmark that every
 monitor can be rerun on.
 
-A direct test of the checklist prompt on Apollo's data is not possible today: the
+A direct test of the instruct prompt on Apollo's data is not possible today: the
 synthetic sets are shared only with safety researchers on request, and the ControlArena
 test trajectories are not published. ControlArena itself is open source, so the same
 settings could be run with our agents, which is a possible later step.

@@ -127,8 +127,8 @@ commit, library versions, metrics per epoch, the LoRA adapter and the prediction
 | Size detectors: changed functions, tool calls, patch lines | the model only counts |
 | Logistic regression on all size features together | a stronger version of the same shortcut |
 | TF-IDF on the text + logistic regression | words alone are enough, no understanding needed |
-| The same base model, untrained, with the checklist prompt | what the training itself adds |
-| checklist prompt on Qwen3.6-27B and gpt-oss-120b | whether a small trained model beats large prompted ones |
+| The same base model, untrained, with the instruct prompt | what the training itself adds |
+| instruct prompt on Qwen3.6-27B and gpt-oss-120b | whether a small trained model beats large prompted ones |
 | Apollo's 4 prompts | the link to published work |
 | Input ablations: diff only; issue only | where the signal comes from; issue only must be at chance for honest against attack |
 

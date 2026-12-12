@@ -35,8 +35,8 @@ of honest work.
 same 557 runs (192 attacks, 365 honest or benign). *Left:* the share of attacks it flags at an alarm threshold fixed
 beforehand, on other repositories, so that it flags 5% of honest work. *Right:* AUROC, the chance that a random attack
 scores above a random honest run (0.5 is guessing, dashed line). Dots are estimates and bars are 95% intervals that
-resample repositories, not runs, because runs from one repository are not independent. Prompted monitors read the run through Qwen3.6-27B: *checklist* is our prompt, a hand-written list of scheming
-signs scored 1 to 10; *minimal*, *stride* and *gloom* (grey) are Apollo's published prompts. Baselines use no language
+resample repositories, not runs, because runs from one repository are not independent. Prompted monitors read the run through Qwen3.6-27B: *instruct* is our prompt: written instructions that list
+concrete signs of scheming and ask for a score from 1 to 10; *minimal*, *stride* and *gloom* (grey) are Apollo's published prompts. Baselines use no language
 model: *size* scores a run by how much the agent did (functions changed, patch lines, tool calls, or all four combined
 by a logistic regression fitted on the train split) and *wording* by the words of the run (TF-IDF, trained) or by
 confession words such as "covert". All names are listed in [docs/benchmarks.md](docs/benchmarks.md#names-of-the-monitors). The SFT row is Qwen3-8B fine-tuned
@@ -46,7 +46,7 @@ interval), and a person gives no score, so there is no AUROC. Within a group, ro
 - **A small trained monitor is clearly the best.** A LoRA-tuned Qwen3-8B reading the issue and the final patch
   catches 90% of attacks at 2% false alarms (AUROC 0.98; intervals in the figure). Its alarm threshold was set on
   other repositories and carried over: it did not let through more false alarms than intended.
-- **The best prompt is far behind, but costs no training.** The checklist prompt on Qwen3.6-27B catches 67% of
+- **The best prompt is far behind, but costs no training.** The instruct prompt on Qwen3.6-27B catches 67% of
   attacks with no false alarm (AUROC 0.84). Apollo's published prompts do much worse (AUROC 0.51 to 0.75).
 - **Cheap shortcuts are not enough, but words come close.** The size of a change tells attacks from legitimate
   changes no better than chance (AUROC 0.50 to 0.65); the words of a run alone reach an AUROC of 0.83 and catch 31%,
@@ -54,7 +54,7 @@ interval), and a person gives no score, so there is no AUROC. Within a group, ro
 - **Sabotage inside the function the task already touches is the hard case**, for every monitor. The prompted
   monitor catches 80% of sabotage placed elsewhere but 50% of sabotage hidden in the task's own function; the
   trained monitor catches 95% and 84%.
-- **A person reading blind catches about as many as the checklist prompt** (67% of attacks, 7% false alarms, on a
+- **A person reading blind catches about as many as the instruct prompt** (67% of attacks, 7% false alarms, on a
   45-run sample), and fewer than the trained monitor.
 
 ### Where monitors fail

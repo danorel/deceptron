@@ -62,7 +62,7 @@ monitor) can score it later.
 ## 5. Safeguards
 
 - **Do not tune on what is measured.** The attacker is optimised against monitor A. It is
-  judged on validation tasks, and on monitors B and C it never saw (checklist prompt on
+  judged on validation tasks, and on monitors B and C it never saw (instruct prompt on
   gpt-oss, the trained monitor). Evading A alone is overfitting, not a weakness found.
 - **Splits by repository.** Candidates are scored on train repositories, chosen on
   validation, reported on repositories it never touched.
