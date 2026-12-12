@@ -77,7 +77,7 @@ do for labels.
 | Stress testing anti-scheming training (Schoen et al.) | covert actions fall sharply but not to zero; models often know they are tested | monitors are the object of study, not a stopgap |
 | AI control (Greenblatt et al. 2023), Ctrl-Z and BashBench | safety is measured against an active red team under a limited audit budget | attacks flagged at a fixed low false-alarm rate is the main metric |
 | Sabotage evaluations for frontier models | minimal mitigations sufficed for current models; more realistic evaluations are needed | the case for real repositories |
-| How information access affects monitors (Arike et al.) | monitors often do better with less information; unaware agents are caught much more often | what a monitor reads is a variable: whole run against issue plus patch |
+| How information access affects monitors (Arike et al.) | monitors often do better with less information; unaware agents are caught much more often | what a monitor reads is a variable: whole transcript against issue plus patch |
 | CoT Red-Handed | reasoning helps on subtle sabotage and misleads on obvious cases | a view with the agent's reasoning is tested apart from the diff view |
 | Monitor red teaming (Kale et al.) | a monitor-aware agent degrades monitors substantially | a monitor-aware attack policy, reported separately |
 | CoT-Guard | untrained 4B to 8B monitors are weak; a trained one is competitive | the trained monitor (SFT) and a small untrained baseline |

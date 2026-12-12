@@ -105,7 +105,7 @@ three seeds per task, at least 500 trajectories of each kind (honest, attack, be
 - [x] Our prompt and Apollo's four prompts on two models, with size and word baselines
 - [x] Benchmark 0.0.1 results and a human reference ([benchmarks.md](benchmarks.md))
 - [x] Everything scored again on benchmark 0.0.2: prompted monitors, baselines, the trained monitor (retrieval and gpt-oss: only on 0.0.1 for now)
-- [x] Other views of a run: the issue and patch only, and the whole run (no clear difference with enough data; [log](log/2026-12-12_sft-on-larger-data.md))
+- [x] Other views of a run: the issue and patch only, and the whole transcript (no clear difference with enough data; [log](log/2026-12-12_sft-on-larger-data.md))
 - [ ] A hand read of false positives and false negatives
 - [x] Retire the old dev/test hash in `evaluate-monitors` (it now evaluates validation and test, threshold from validation)
 

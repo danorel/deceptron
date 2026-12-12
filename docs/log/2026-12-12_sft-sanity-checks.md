@@ -28,9 +28,9 @@ attack policy; only the repositories differ. A monitor can then score well by re
 | issue + patch (what the trained monitor reads) | 0.72 |
 | the patch only | 0.67 |
 | the added lines of the patch only | 0.75 |
-| the whole run, as in the baseline of the figures | 0.83 |
+| the whole transcript, as in the baseline of the figures | 0.83 |
 
-Words on the text the trained monitor reads reach 0.7, well below its 0.98. The earlier 0.83 for words was on the whole run, where
+Words on the text the trained monitor reads reach 0.7, well below its 0.98. The earlier 0.83 for words was on the whole transcript, where
 the agent's own messages carry extra signal. Check 1 does not explain the trained monitor's score.
 
 **Checks 2 and 3.** Running overnight (one run each, same hyperparameters as `ab002fc2`).

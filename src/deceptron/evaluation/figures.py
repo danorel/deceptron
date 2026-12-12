@@ -68,7 +68,7 @@ def build_label(monitor_id: str) -> str:
     if family == "prompted":
         return f"instruct · {MODELS.get(model, model)}"
     if family == "trained":
-        reads = "issue + patch" if "-diff-" in name else "whole run"
+        reads = "issue + patch" if "-diff-" in name else "whole transcript"
         return f"SFT · {model.rsplit('/', 1)[-1]} ({reads})"
     if family == "reference":
         return f"{APOLLO.get(name, name)} · {MODELS.get(model, model)}"
@@ -89,7 +89,7 @@ def build_full_label(monitor_id: str) -> str:
 
 def order_monitors(monitor_ids: list[str]) -> list[str]:
     """Monitors in the order of every figure: families as in FAMILY_RANK; within a family Qwen before gpt-oss,
-    the trained monitor reading the diff before the one reading the whole run, Apollo's prompts as listed,
+    the trained monitor reading the diff before the one reading the whole transcript, Apollo's prompts as listed,
     baselines as listed.
     >>> order_monitors(["baseline/tool_calls", "deceptron/prompted@Qwen/Qwen3.6-27B-FP8"])[0]
     'deceptron/prompted@Qwen/Qwen3.6-27B-FP8'
