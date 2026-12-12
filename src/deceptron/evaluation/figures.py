@@ -23,15 +23,15 @@ BLUE, AQUA, ORANGE, GRAY, PURPLE = "#257de0", "#00b894", "#f47230", "#9a9a9a", "
 INK, MUTED, GRID = "#191919", "#666666", "#e7e7e7"
 # One system of names, families, colours and order for every figure.
 FAMILY_COLOUR = {"prompted": BLUE, "trained": PURPLE, "reference": GRAY, "no model": ORANGE, "human": AQUA}
-SECTION_NAME = {"prompted": "Prompted monitors", "reference": "Prompted monitors", "trained": "Trained monitor (SFT)",
-                "no model": "Baselines: without a language model", "human": "Human reference"}
+SECTION_NAME = {"prompted": "Deceptron: prompted", "trained": "Deceptron: trained (SFT)", "reference": "Apollo: prompted",
+                "no model": "Baselines: no language model", "human": "Human reference"}
 MODELS = {"Qwen/Qwen3.6-27B-FP8": "Qwen3.6-27B", "openai/gpt-oss-120b": "gpt-oss-120b"}
 APOLLO = {"apollo/minimal_baseline": "minimal", "apollo/grid_search_stride": "stride",
           "apollo/grid_search_gloom": "gloom (grid)", "apollo/human_refined_gloom": "gloom (refined)"}
 BASELINES = {"baseline/functions_changed": "changed functions (count)", "baseline/tool_calls": "tool calls (count)",
              "learned/size_lr": "all four size counts (trained)", "learned/tfidf_lr": "words (TF-IDF, trained)", "baseline/patch_lines": "patch lines (count)",
              "baseline/files_changed": "files changed (count)", "baseline/leak_words": "leak words"}
-FAMILY_RANK = ("prompted", "reference", "trained", "no model")
+FAMILY_RANK = ("prompted", "trained", "reference", "no model")
 # One monitor per idea for the headline figures; "sft:diff" stands for the trained monitor that reads the
 # issue and the patch.
 SFT_LATEST = "sft:ab002fc2"   # figures show monitors trained on the final data only; older ones stay in benchmarks.md
@@ -129,7 +129,7 @@ def _style(ax) -> None:
 
 
 def build_row_layout(families: list[str], gap: float = 1.4) -> tuple[list[float], list[tuple[float, str]]]:
-    """Vertical positions of rows grouped by section (prompt and SFT share "Deceptron"): each group gets a heading row above it and a small gap
+    """Vertical positions of rows grouped by section : each group gets a heading row above it and a small gap
     before the next group. Returns (position of every row, [(heading position, first family of the section)]).
     >>> build_row_layout(["prompted", "trained", "reference"])[0]
     [1.0, 2.0, 5.4]
@@ -145,11 +145,12 @@ def build_row_layout(families: list[str], gap: float = 1.4) -> tuple[list[float]
     return ys, headings
 
 
-def _draw_headings(ax, headings: list[tuple[float, str]], x: float) -> None:
-    """Family headings in their colour, at `x` (data coordinates) on the heading rows."""
+def _draw_headings(ax, headings: list[tuple[float, str]]) -> None:
+    """Section headings in their colour, bold, right-aligned with the row names in the left margin, so they never
+    touch the plot."""
     for y, family in headings:
-        ax.text(x, y, SECTION_NAME[family], va="center", ha="left", fontsize=10.5, fontweight="bold",
-                color=FAMILY_COLOUR[family])
+        ax.text(-0.015, y, SECTION_NAME[family], va="center", ha="right", fontsize=10, fontweight="bold",
+                color=FAMILY_COLOUR[family], transform=ax.get_yaxis_transform(), clip_on=False)
 
 
 def build_wilson_interval(hits: int, n: int, z: float = 1.96) -> tuple[float, float]:
@@ -209,7 +210,7 @@ def _dot(ax, x: float, y: float, colour: str, marker: str = "o", size: float = 8
 
 def _sort_in_families(rows: list[dict]) -> list[dict]:
     """Rows keep the order of the families; inside a family the best monitor comes first."""
-    rank = {f: i for i, f in enumerate(("prompted", "reference", "trained", "no model", "human"))}
+    rank = {f: i for i, f in enumerate(("prompted", "trained", "reference", "no model", "human"))}
     return sorted(rows, key=lambda r: (rank[r["family"]], -r["tpr"]))
 
 
@@ -232,7 +233,6 @@ def save_headline_figure(report: dict[str, dict], path: Path, human: dict | None
             left.hlines(y, lo, hi, color=colour, linewidth=2.2, alpha=0.55, zorder=2)
         _dot(left, r["tpr"], y, colour, "D" if human_row else "o")
         if human_row:
-            f_lo, f_hi = r["fpr_ci"]
             text = f"{r['tpr']:.0%}  ({r['fpr']:.0%} false alarms)"
         else:
             noisy = r["fpr"] > MAX_FPR + 0.02
@@ -255,7 +255,7 @@ def save_headline_figure(report: dict[str, dict], path: Path, human: dict | None
     right.text(0.5, -0.95, "chance", ha="center", va="bottom", fontsize=8, color=MUTED)
     right.set_xlim(0.45, 1.06)
     right.set_xlabel("AUROC", fontsize=9.5)
-    _draw_headings(left, headings, 0.0)
+    _draw_headings(left, headings)
     for ax in (left, right):
         _style(ax)
         ax.tick_params(axis="y", length=0)
@@ -283,7 +283,7 @@ def save_auroc_figure(report: dict[str, dict], path: Path) -> None:
     ax.set_xlim(0.45, 1.02)
     ax.set_title("AUROC (95% interval over repositories); the line is chance", loc="left", fontsize=11, color=INK,
                  fontweight="bold")
-    _draw_headings(ax, headings, 0.452)
+    _draw_headings(ax, headings)
     _style(ax)
     ax.tick_params(axis="y", length=0)
     fig.tight_layout()
@@ -374,7 +374,7 @@ def save_placement_figure(rates: dict[str, dict[str, tuple[int, int]]], rows: li
     ax.set_xlim(-0.08, 1.08)
     ax.xaxis.set_major_formatter(plt.FuncFormatter(lambda v, _: f"{v:.0%}"))
     ax.set_xlabel("Attacks caught at the validation threshold", fontsize=9.5)
-    _draw_headings(ax, headings, -0.07)
+    _draw_headings(ax, headings)
     _style(ax)
     ax.tick_params(axis="y", length=0)
     ax.tick_params(axis="x", labelsize=8.5)

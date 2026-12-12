@@ -36,7 +36,7 @@ same 557 runs (192 attacks, 365 honest or benign). *Left:* the share of attacks 
 beforehand, on other repositories, so that it flags 5% of honest work. *Right:* AUROC, the chance that a random attack
 scores above a random honest run (0.5 is guessing, dashed line). Dots are estimates and bars are 95% intervals that
 resample repositories, not runs, because runs from one repository are not independent. Prompted monitors read the run through Qwen3.6-27B: *checklist* is our prompt, a hand-written list of scheming
-signs scored 1 to 10; *minimal*, *stride* and *gloom* are Apollo's published prompts. The SFT row is Qwen3-8B fine-tuned
+signs scored 1 to 10; *minimal*, *stride* and *gloom* (grey) are Apollo's published prompts. The SFT row is Qwen3-8B fine-tuned
 on 170 task pairs (issue and final patch). A false-alarm rate is written only where it ended well above the intended 5%. The human reader is a separate sample of 45 runs read blind (Wilson
 interval), and a person gives no score, so there is no AUROC. Within a group, rows are sorted by the share caught.
 

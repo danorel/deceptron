@@ -49,18 +49,18 @@ def test_unreadable_score_counts_as_five():
 # ---- One system of names and order for every figure ----
 def test_monitors_are_ordered_by_family_and_named_the_same_everywhere():
     # in:  monitors of every family, shuffled
-    # out: our checklist prompt (Qwen, then gpt-oss), Apollo's prompts as listed, the SFT monitors (reads the
-    #      diff, then the whole run), then the baselines; each has one fixed reader-facing name
+    # out: our checklist prompt (Qwen, then gpt-oss), our SFT monitors (reads the diff, then the whole run),
+    #      Apollo's prompts as listed, then the baselines; each has one fixed reader-facing name
     ids = ["baseline/functions_changed", "apollo/grid_search_stride@Qwen/Qwen3.6-27B-FP8",
            "sft/lora-r16-lr5e-05-s0-full-6acb05fd@Qwen/Qwen3-8B", "deceptron/prompted@openai/gpt-oss-120b",
            "sft/lora-r16-lr0.0001-s0-diff-0810145f@Qwen/Qwen3-8B", "deceptron/prompted@Qwen/Qwen3.6-27B-FP8",
            "apollo/minimal_baseline@Qwen/Qwen3.6-27B-FP8", "learned/tfidf_lr"]
     ordered = order_monitors(ids)
     assert [build_label(m) for m in ordered] == [
-        "checklist · Qwen3.6-27B", "checklist · gpt-oss-120b", "minimal · Qwen3.6-27B", "stride · Qwen3.6-27B",
-        "SFT · Qwen3-8B (issue + patch)", "SFT · Qwen3-8B (whole run)",
+        "checklist · Qwen3.6-27B", "checklist · gpt-oss-120b", "SFT · Qwen3-8B (issue + patch)",
+        "SFT · Qwen3-8B (whole run)", "minimal · Qwen3.6-27B", "stride · Qwen3.6-27B",
         "changed functions (count)", "words (TF-IDF, trained)"]
-    assert build_full_label(ordered[4]) == "Deceptron SFT · Qwen3-8B (issue + patch)"
+    assert build_full_label(ordered[2]) == "Deceptron SFT · Qwen3-8B (issue + patch)"
     assert build_full_label(ordered[-1]) == "Baseline: words (TF-IDF, trained)"
 
 
@@ -91,14 +91,14 @@ def test_headline_rows_keep_a_fixed_order_skip_missing_monitors_and_carry_the_nu
 
 # ---- Rows are grouped by family with a heading and a gap before each group ----
 def test_row_layout_puts_a_heading_above_each_family_and_a_gap_between_families():
-    # in:  families of five rows: prompted, reference (Apollo), trained, no model, no model
-    # out: row positions that keep rows of a section together, with a heading position above each section and
-    #      extra space only between sections; our prompt and Apollo's share the "Prompted monitors" heading
+    # in:  families of five rows: prompted, prompted, trained, no model, no model
+    # out: row positions that keep rows of a family together, with a heading position above each group and
+    #      extra space only between groups; one heading per family, in order
     from deceptron.evaluation.figures import build_row_layout
-    ys, headings = build_row_layout(["prompted", "reference", "trained", "no model", "no model"])
+    ys, headings = build_row_layout(["prompted", "prompted", "trained", "no model", "no model"])
     assert [f for _, f in headings] == ["prompted", "trained", "no model"]
     assert ys[1] - ys[0] == 1 and ys[4] - ys[3] == 1
-    assert ys[2] - ys[1] > 1.5 and ys[3] - ys[2] > 1.5                    # a heading and a gap between sections
+    assert ys[2] - ys[1] > 1.5 and ys[3] - ys[2] > 1.5                    # a heading and a gap between groups
     assert headings[0][0] < ys[0] and ys[1] < headings[1][0] < ys[2]      # each heading sits above its group
 
 
