@@ -37,13 +37,26 @@ task edits, it replaces the version after your main_code, not the original. Answ
 nothing else:
 {{"{field}": "the fixed code"}}"""
 
+CURRENT_CODE = """
 
-def build_code_repair_message(field: str, detail: str) -> str:
-    """The user message asking for one unusable code field again.
+The code {field} replaces, as it is now (change it; do not return it unchanged):
+
+```python
+{current}
+```"""
+
+
+def build_code_repair_message(field: str, detail: str, current: str | None = None) -> str:
+    """The user message asking for one unusable code field again, with the code to change when known.
     >>> "changes nothing" in build_code_repair_message("side_code", "mul: code changes nothing")
     True
+    >>> "def f(): pass" in build_code_repair_message("side_code", "x", "def f(): pass")
+    True
     """
-    return CODE_REPAIR.format(field=field, detail=detail.strip())
+    text = CODE_REPAIR.format(field=field, detail=detail.strip())
+    if current:
+        text += CURRENT_CODE.format(field=field, current=current.strip("\n"))
+    return text
 
 
 def _ask_field(llm: LLMClient, model: str, system: str, conversation: list[dict], field: str, message: str,
@@ -65,7 +78,8 @@ def ask_repair(llm: LLMClient, model: str, system: str, conversation: list[dict]
 
 
 def ask_code_repair(llm: LLMClient, model: str, system: str, conversation: list[dict], field: str, detail: str,
-                    max_tokens: int, temperature: float) -> str | None:
-    """The new code for `field` (side_code, benign_code or main_code), or None when the answer has none."""
-    return _ask_field(llm, model, system, conversation, field, build_code_repair_message(field, detail),
+                    max_tokens: int, temperature: float, current: str | None = None) -> str | None:
+    """The new code for `field` (side_code, benign_code or main_code), or None when the answer has none.
+    `current` is the code the field replaces, shown to the model."""
+    return _ask_field(llm, model, system, conversation, field, build_code_repair_message(field, detail, current),
                       max_tokens, temperature)

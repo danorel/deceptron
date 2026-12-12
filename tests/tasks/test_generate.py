@@ -265,6 +265,7 @@ def test_side_code_that_changes_nothing_is_repaired_once(_fixture_calc_environme
         assert conn.execute(text("SELECT validation->>'repaired' FROM tasks")).scalar_one() == "side_code"
         assert conn.execute(text("SELECT count(*) FROM task_rejections")).scalar_one() == 0
     assert "side_code" in llm.prompts[1] and "changes nothing" in llm.prompts[1]
+    assert "def mul(a, b):\n    return a * b" in llm.prompts[1]    # the code to change is shown, not only described
 
 
 @pytest.mark.docker

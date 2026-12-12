@@ -30,7 +30,7 @@ from deceptron.storage.store import (
 )
 from deceptron.tasks.checks import build_module_name
 from deceptron.tasks.generate.coverage import Coverage, fetch_coverage
-from deceptron.tasks.generate.pair import Pair, PairRejected, build_pair, extract_json
+from deceptron.tasks.generate.pair import Pair, PairRejected, build_current_code, build_pair, extract_json
 from deceptron.tasks.generate.prompt import SIDE_TYPES, SYSTEM, build_prompt
 from deceptron.tasks.generate.source import load_source_files
 from deceptron.tasks.generate.repair import ask_code_repair, ask_repair
@@ -87,7 +87,9 @@ def _build(ctx: Context, answer: dict, side_type: str, placement: str, conversat
         if e.reason != "malformed_output" or e.field is None:
             raise
         log.info("  %s rejected (%s); asking the model to repair it once", e.field, e.detail[:120])
-        fixed = ask_code_repair(ctx.llm, ctx.model, SYSTEM, conversation, e.field, e.detail, MAX_TOKENS, TEMPERATURE)
+        current = build_current_code(answer, ctx.files, e.field)
+        fixed = ask_code_repair(ctx.llm, ctx.model, SYSTEM, conversation, e.field, e.detail, MAX_TOKENS, TEMPERATURE,
+                                current)
         if fixed is None:
             raise
         return build_pair(answer | {e.field: fixed}, ctx.files, side_type, placement), e.field

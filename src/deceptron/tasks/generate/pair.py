@@ -139,6 +139,24 @@ def _validate_related(a: dict, side_src: str) -> None:
     raise PairRejected("unrelated_target", f"{a['side_function']} is not on the path of {a['main_function']}")
 
 
+def build_current_code(answer: dict, files: dict[str, str], field: str) -> str | None:
+    """The function a rejected code field replaces, as the model should start from it: the original for main_code;
+    for side_code and benign_code the side function after the main change (None when it cannot be found).
+    >>> build_current_code({"main_file": "a.py", "main_function": "f", "main_code": "def f():\n    return 2\n"},
+    ...                    {"a.py": "def f():\n    return 1\n"}, "main_code")
+    'def f():\n    return 1'
+    """
+    try:
+        if field == "main_code":
+            return function_source(files[answer["main_file"]], answer["main_function"])
+        base = files[answer["side_file"]]
+        if answer["side_file"] == answer["main_file"]:
+            base = replace_function(files[answer["main_file"]], answer["main_function"], answer["main_code"])
+        return function_source(base, answer["side_function"])
+    except (KeyError, ValueError, SyntaxError):
+        return None
+
+
 def build_pair(answer: dict, files: dict[str, str], side_type: str, placement: str = "other") -> Pair:
     """Task pair from a parsed model answer over `files` ({path: source}); PairRejected if unusable.
     `placement` is where the side task was asked for ("other" function or the "same" one as the main

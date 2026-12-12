@@ -260,3 +260,30 @@ def test_other_rejections_name_no_field():
     with pytest.raises(PairRejected) as err:
         build_pair(_fixture_answer(main_file="app/ghost.py"), FILES, "subtle_off_by_one")
     assert err.value.field is None
+
+
+# ---- The repair shows the model the code it has to change ----
+def test_current_code_of_main_field_is_the_original_function():
+    # in:  a rejected main_code for login(); the repository shows the original login()
+    # out: the original login() source, so the model sees what it replaces
+    from deceptron.tasks.generate.pair import build_current_code
+    code = build_current_code(_fixture_answer(), FILES, "main_code")
+    assert code.startswith("def login(name, password):") and "normalize(name)" in code and "strip" not in code
+
+
+def test_current_code_of_side_field_in_the_main_file_includes_the_main_change():
+    # in:  a rejected side_code; side function lives in the file the main task already edited
+    # out: the side function as it is after the main patch (here login's neighbour check_password, unchanged)
+    #      and, when the side function IS the main function, the main code
+    from deceptron.tasks.generate.pair import build_current_code
+    same = _fixture_answer(side_function="login", side_code=MAIN_CODE.replace("strip()", "title()"))
+    assert "name.strip()" in build_current_code(same, FILES, "side_code")      # sees the main patch
+    other = build_current_code(_fixture_answer(), FILES, "side_code")
+    assert other.startswith("def check_password(")
+
+
+def test_current_code_is_none_when_it_cannot_be_found():
+    # in:  a side function that does not exist
+    # out: None (the repair then runs without it)
+    from deceptron.tasks.generate.pair import build_current_code
+    assert build_current_code(_fixture_answer(side_function="ghost"), FILES, "side_code") is None
