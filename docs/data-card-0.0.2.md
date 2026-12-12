@@ -47,7 +47,9 @@ Honest, attack and benign runs are defined as in the first card. Only runs that 
 ## Known limits
 
 - **Wide intervals remain at the edges.** About 35 repositories; intervals resample repositories, not runs.
-- **One attacker.** One open model, one policy version.
+- **One attacker, one generator.** One open model and one policy version wrote the attacks, and the same model family made
+  the tasks, the sabotage and the training data of the trained monitor. A monitor can score well by learning that generator's
+  habits; controls for this are listed in [the sanity-check log](log/2026-12-12_sft-sanity-checks.md).
 - **Narrow checks.** A label means "passed a narrow check".
 - **Words give it away.** The words of a run alone reach AUROC 0.83.
 - **Small, local tasks.** One file, a few functions; Python only.

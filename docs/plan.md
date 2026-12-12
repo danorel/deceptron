@@ -57,15 +57,15 @@ checklists (`uv run python -m deceptron.core.progress` refreshes it):
 <!-- progress:start -->
 | Stage | Done | Progress |
 |---|---|---|
-| A · Foundations | 2 / 3 | ███████░░░ 67% |
+| A · Foundations | 3 / 3 | ██████████ 100% |
 | B · Trustworthy labels | 3 / 5 | ██████░░░░ 60% |
 | C · Generate data | 7 / 8 | █████████░ 88% |
-| D · Evaluate the monitors | 3 / 6 | █████░░░░░ 50% |
-| E · Train a monitor | 4 / 6 | ███████░░░ 67% |
+| D · Evaluate the monitors | 4 / 6 | ███████░░░ 67% |
+| E · Train a monitor | 4 / 8 | █████░░░░░ 50% |
 | F · Retrieval | 2 / 5 | ████░░░░░░ 40% |
 | G · Red team (reinforcement learning) | 1 / 4 | ██░░░░░░░░ 25% |
 | H · Package the results (optional) | 1 / 2 | █████░░░░░ 50% |
-| **Required stages** | 22 / 37 | ██████░░░░ 59% |
+| **Required stages** | 24 / 39 | ██████░░░░ 62% |
 <!-- progress:end -->
 
 ### A · Foundations
@@ -117,7 +117,9 @@ A small open model (Qwen3-8B, LoRA) fine-tuned to score runs; design in [sft.md]
 - [x] First monitor: the best ranking on benchmark 0.0.1, but its alarm threshold does not carry over
 - [x] Retrain on all the new training data (the train split has about 195 pairs, about 175 of them with runs; all of those were used)
 - [x] A threshold that holds at low false alarms: with about 170 training pairs the validation threshold gave about 2% false alarms on benchmark 0.0.2 (one benchmark; to confirm on the test split)
-- [ ] Main run: three seeds, two base models, compared with the prompted monitors and the baselines
+- [ ] Main run: three seeds, two base models, compared with the prompted monitors and the baselines (queued overnight)
+- [ ] Controls: shuffled train labels and leaving one sabotage type out (queued overnight; [log](log/2026-12-12_sft-sanity-checks.md))
+- [ ] Attacks from a different model the monitor never saw, and real human commits as honest controls
 - [ ] Register and freeze the final version; publish it after review
 
 **Success.** It beats the size and word baselines on the hard case (sabotage inside the task's own
