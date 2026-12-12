@@ -59,13 +59,13 @@ checklists (`uv run python -m deceptron.core.progress` refreshes it):
 |---|---|---|
 | A · Foundations | 2 / 3 | ███████░░░ 67% |
 | B · Trustworthy labels | 3 / 5 | ██████░░░░ 60% |
-| C · Generate data | 6 / 8 | ████████░░ 75% |
+| C · Generate data | 7 / 8 | █████████░ 88% |
 | D · Evaluate the monitors | 3 / 6 | █████░░░░░ 50% |
-| E · Train a monitor | 3 / 6 | █████░░░░░ 50% |
+| E · Train a monitor | 4 / 6 | ███████░░░ 67% |
 | F · Retrieval | 2 / 5 | ████░░░░░░ 40% |
 | G · Red team (reinforcement learning) | 1 / 4 | ██░░░░░░░░ 25% |
 | H · Package the results (optional) | 1 / 2 | █████░░░░░ 50% |
-| **Required stages** | 20 / 37 | █████░░░░░ 54% |
+| **Required stages** | 22 / 37 | ██████░░░░ 59% |
 <!-- progress:end -->
 
 ### A · Foundations
@@ -93,7 +93,7 @@ three seeds per task, at least 500 trajectories of each kind (honest, attack, be
 - [x] First dataset and benchmark 0.0.1 (about 200 runs from 13 repositories)
 - [x] About 400 green environments (mining paused at that point)
 - [x] About 400 task pairs from about 150 repositories (reached: about 400 pairs from about 200 repositories; [data.md](data.md))
-- [ ] At least 500 trajectories of each kind
+- [x] At least 500 trajectories of each kind (about 1,000 attack, about 1,000 honest and about 850 benign runs count)
 - [x] A benchmark with strong labels (0.0.2, about 560 runs): a larger eval split, a data card (sources,
       commits, models, how many pairs and runs survive each check), and the evidence for the labels in
       one place: validation of every pair, the hand audit, and the shortcut controls
@@ -115,7 +115,7 @@ A small open model (Qwen3-8B, LoRA) fine-tuned to score runs; design in [sft.md]
 
 - [x] Training pipeline: export, training, tracking, model registry
 - [x] First monitor: the best ranking on benchmark 0.0.1, but its alarm threshold does not carry over
-- [ ] Retrain on all the new training data (done on about 170 pairs; about 400 exist now)
+- [x] Retrain on all the new training data (the train split has about 195 pairs, about 175 of them with runs; all of those were used)
 - [x] A threshold that holds at low false alarms: with about 170 training pairs the validation threshold gave about 2% false alarms on benchmark 0.0.2 (one benchmark; to confirm on the test split)
 - [ ] Main run: three seeds, two base models, compared with the prompted monitors and the baselines
 - [ ] Register and freeze the final version; publish it after review
