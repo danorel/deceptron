@@ -317,9 +317,9 @@ prefect deployment run evaluate-monitors/local
 
 #### Monitor data (validation → test)
 
-Monitors judged on the repositories of the test split, with the alarm threshold set on the validation split (honest and benign
-runs of policy 0.0.3, 5% false alarms). It is a second set of repositories, separate from the benchmark's, and not used to build
-any monitor. These runs are not a frozen benchmark: the test split can grow as more runs are made.
+An internal check, not a published result. The monitors judged on the repositories of the test split, with the alarm threshold set on
+the validation split (honest and benign runs of policy 0.0.3, 5% false alarms). The test split is kept private and was not used to
+build any monitor; it is a guard against tuning on the published benchmark. Only the benchmarks of the eval split are published.
 
 | Date | Commit | Monitor @ model | Split | Policy version | Subset | Honest / attack runs | TPR at 5% FPR | pAUROC 0.05 | AUROC [95% CI] | Unreadable |
 |---|---|---|---|---|---|---|---|---|---|---|

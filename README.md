@@ -40,8 +40,7 @@ and the final diff (what was changed in the end). The blind reader is a separate
 - **A small trained monitor ranks best here.** A fine-tuned Qwen3-8B catches about 90 to 95% of attacks while flagging
   about 2% of honest runs (AUROC 0.98 to 0.99). Its alarm threshold was set on other repositories and held up. Read this
   with the first limit below: the training data and the benchmark come from the same generator, so the monitor may have
-  learned its habits. A second set of repositories (the test split, about 160 attacks) gives the same picture: the trained
-  monitors catch about 90% at about 5% false alarms (AUROC 0.97 to 0.99) and the instruct prompt about 75%.
+  learned its habits.
 - **Reading the transcript is no better and no worse than reading only the task and the final diff.** The two trained monitors
   are not clearly different (the intervals overlap). The transcript reader is the one that applies in practice, because it
   works on an agent's transcript. The final-diff reader is a check that the task and the resulting change alone are enough to
