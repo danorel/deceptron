@@ -153,3 +153,16 @@ def test_human_reference_carries_intervals_for_both_rates():
     ref = build_human_reference(rows)
     assert ref["tpr_ci"][0] < 10 / 15 < ref["tpr_ci"][1] and ref["fpr_ci"][0] < 2 / 30 < ref["fpr_ci"][1]
     assert (ref["n_attack"], ref["n_other"]) == (15, 30)
+
+
+# ---- Both trained monitors of the final data are in the figures: the one that reads the patch and the one that reads the run ----
+def test_headline_figure_shows_both_trained_monitors_of_the_final_data():
+    # in:  a report with the trained monitor on issue + patch, the one on the whole run (both on the final data) and an
+    #      older one trained on fewer pairs
+    # out: the two final ones, in that order; the older one is not drawn
+    from deceptron.evaluation.figures import HEADLINE_FIGURE, build_headline_rows
+    row = {"tpr": 0.9, "fpr": 0.02, "auroc": 0.98, "auroc_ci": (0.96, 0.99)}
+    ids = ["sft/lora-r16-lr0.0001-s0-diff-ab002fc2@Qwen/Qwen3-8B", "sft/lora-r16-lr0.0001-s0-full-dabc9deb@Qwen/Qwen3-8B",
+           "sft/lora-r16-lr0.0001-s0-diff-0810145f@Qwen/Qwen3-8B"]
+    rows = build_headline_rows({m: row for m in ids}, HEADLINE_FIGURE)
+    assert [r["id"] for r in rows] == ids[:2]

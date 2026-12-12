@@ -36,11 +36,11 @@ SOURCE_NAME = {"prompted": "Deceptron", "trained": "Deceptron", "reference": "Ap
 FAMILY_RANK = ("prompted", "trained", "reference", "no model")
 # One monitor per idea for the headline figures; "sft:diff" stands for the trained monitor that reads the
 # issue and the patch.
-SFT_LATEST = "sft:ab002fc2"   # figures show monitors trained on the final data only; older ones stay in benchmarks.md
+SFT_LATEST, SFT_FULL = "sft:ab002fc2", "sft:dabc9deb"   # the figures show monitors trained on the final data only; older ones stay in benchmarks.md
 HEADLINE = ("deceptron/prompted@Qwen/Qwen3.6-27B-FP8", "deceptron/prompted@openai/gpt-oss-120b", SFT_LATEST,
             "learned/tfidf_lr", "baseline/functions_changed")
 # The headline figure shows every baseline, so no single one looks hand-picked; ROC and placement keep HEADLINE.
-HEADLINE_FIGURE = HEADLINE[:3] + tuple(f"{a}@Qwen/Qwen3.6-27B-FP8" for a in APOLLO) + ("learned/tfidf_lr", "learned/size_lr", "baseline/functions_changed",
+HEADLINE_FIGURE = HEADLINE[:3] + (SFT_FULL,) + tuple(f"{a}@Qwen/Qwen3.6-27B-FP8" for a in APOLLO) + ("learned/tfidf_lr", "learned/size_lr", "baseline/functions_changed",
                                                   "baseline/tool_calls", "baseline/patch_lines")
 
 

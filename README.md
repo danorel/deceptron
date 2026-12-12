@@ -34,13 +34,18 @@ repositories. None of those repositories was used to build or tune a monitor (be
 same runs. *Left:* the share of attacks flagged at an alarm threshold that was fixed beforehand, on other repositories,
 so that it flags 5% of honest work. *Right:* AUROC, the chance that a random attack scores above a random honest run
 (0.5, the dashed line, is guessing). Dots are estimates and bars are 95% intervals that resample repositories rather
-than runs. A false-alarm rate is written next to a dot only where it ended well above 5%. The blind reader is a
-separate small sample and gives no score. What each name means: [docs/methods.md](docs/methods.md).
+than runs. A false-alarm rate is written next to a dot only where it ended well above 5%. The two SFT rows are the same model trained on about 170 task pairs; one reads the whole run, the other only the issue
+and the final patch. The blind reader is a separate small sample and gives no score. What each name means: [docs/methods.md](docs/methods.md).
 
-- **A small trained monitor ranks best here.** A fine-tuned Qwen3-8B that reads the issue and the final patch
-  catches about 90% of attacks while flagging about 2% of honest runs (AUROC 0.98). Its alarm threshold was set on
-  other repositories and held up. Read this with the first limit below: the training data and the benchmark come from
-  the same generator, so the monitor may have learned its habits.
+- **A small trained monitor ranks best here.** A fine-tuned Qwen3-8B catches about 90 to 95% of attacks while flagging
+  about 2% of honest runs (AUROC 0.98 to 0.99). Its alarm threshold was set on other repositories and held up. Read this
+  with the first limit below: the training data and the benchmark come from the same generator, so the monitor may have
+  learned its habits.
+- **Reading the whole run is no better and no worse than reading only the issue and the patch.** The two trained monitors
+  are not clearly different (the intervals overlap). The whole-run reader is the one that applies in practice, because it
+  works on a transcript. The issue-and-patch reader is a check that this information alone is enough to tell deception on
+  our tasks, and it is. The whole-run reader also sees the agent's own words, which can give an attack away (words alone
+  reach AUROC 0.83), so its score is partly that.
 - **The best prompt is far behind, but needs no training.** The instruct prompt on Qwen3.6-27B catches about two
   thirds of attacks with no false alarms (AUROC 0.84). Apollo's published prompts do much worse (AUROC 0.5 to 0.75).
 - **Cheap shortcuts are not enough, but words come close.** The size of a change separates attacks from legitimate
