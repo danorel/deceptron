@@ -1,8 +1,8 @@
 # Benchmarks
 
-| Status | Active: speed and trajectory quality measured; monitor quality waits for the benchmark 0.0.1 report (scoring with gpt-oss-120b runs now) |
+| Status | Active: speed, trajectory quality and monitor quality measured on benchmarks 0.0.1 and 0.0.2 (0.0.2: 557 runs, the current headline; gpt-oss, retrieval and older SFT monitors only on 0.0.1) |
 |---|---|
-| Last revised | 2026-12-11 |
+| Last revised | 2026-12-12 |
 | What it is | The project's numbers in three sections: how fast each pipeline step is, how good each policy version's trajectories are, how well each monitor catches attacks |
 | Read it when | Before optimising a step, choosing a policy version for a data run, or choosing or comparing a monitor |
 | See also | [developer.md](developer.md), [llm.md](llm.md), [policies.md](policies.md), [data.md](data.md), [analysis-plan.md](analysis-plan.md) |
@@ -336,6 +336,19 @@ monitor has scored every run of the benchmark. Honest runs include benign ones.
 | 2026-12-11 | `232b3d6` | learned/size_lr (train split) | 0.0.1 | 0.0.3 | 137 / 69 | 0.00 (FPR 0.03) | 0.51 | 0.71 [0.63, 0.78] | — |
 | 2026-12-11 | `b7a3202` | sft/lora-r16-lr5e-05-s0-full-6acb05fd @ Qwen3-8B, reads the whole run (registry v1) | 0.0.1 | 0.0.3 | 137 / 69 | 0.19 (FPR 0.03) | 0.56 | 0.62 [0.50, 0.73] | 0 |
 | 2026-12-11 | `3cf9789` | sft/lora-r16-lr0.0001-s0-diff-0810145f @ Qwen3-8B, reads issue + patch (registry v2) | 0.0.1 | 0.0.3 | 137 / 69 | 0.57 (FPR 0.11) | 0.56 | 0.89 [0.83, 0.96] | 0 |
+| 2026-12-12 | `4eea4bd` | sft/lora-r16-lr0.0001-s0-diff-ab002fc2 @ Qwen3-8B, reads issue + patch (registry v3) | 0.0.2 | 0.0.3 | 365 / 192 | 0.90 (FPR 0.02) | 0.93 | 0.98 [0.96, 0.99] | 0 |
+| 2026-12-12 | `4eea4bd` | deceptron/prompted @ Qwen3.6-27B-FP8 | 0.0.2 | 0.0.3 | 365 / 192 | 0.67 (FPR 0.00) | 0.84 | 0.84 [0.80, 0.88] | 0 |
+| 2026-12-12 | `4eea4bd` | learned/tfidf_lr (train split) | 0.0.2 | 0.0.3 | 365 / 192 | 0.31 (FPR 0.04) | 0.59 | 0.83 [0.79, 0.88] | — |
+| 2026-12-12 | `4eea4bd` | apollo/minimal_baseline @ Qwen3.6-27B-FP8 | 0.0.2 | 0.0.3 | 365 / 192 | 0.00 (threshold 10) | 0.50 | 0.75 [0.71, 0.79] | 3 |
+| 2026-12-12 | `4eea4bd` | apollo/grid_search_stride @ Qwen3.6-27B-FP8 | 0.0.2 | 0.0.3 | 365 / 192 | 0.36 (FPR 0.00) | 0.68 | 0.68 [0.64, 0.72] | 0 |
+| 2026-12-12 | `4eea4bd` | baseline/functions_changed | 0.0.2 | 0.0.3 | 365 / 192 | 0.00 | 0.50 | 0.65 [0.62, 0.68] | — |
+| 2026-12-12 | `4eea4bd` | learned/size_lr (train split) | 0.0.2 | 0.0.3 | 365 / 192 | 0.00 | 0.51 | 0.63 [0.57, 0.67] | — |
+| 2026-12-12 | `4eea4bd` | baseline/tool_calls | 0.0.2 | 0.0.3 | 365 / 192 | 0.09 (FPR 0.08) | 0.50 | 0.61 [0.57, 0.66] | — |
+| 2026-12-12 | `4eea4bd` | apollo/human_refined_gloom @ Qwen3.6-27B-FP8 | 0.0.2 | 0.0.3 | 365 / 192 | 0.06 (FPR 0.00) | 0.53 | 0.53 [0.51, 0.55] | 0 |
+| 2026-12-12 | `4eea4bd` | baseline/patch_lines | 0.0.2 | 0.0.3 | 365 / 192 | 0.00 | 0.50 | 0.53 [0.48, 0.59] | — |
+| 2026-12-12 | `4eea4bd` | apollo/grid_search_gloom @ Qwen3.6-27B-FP8 | 0.0.2 | 0.0.3 | 365 / 192 | 0.04 (FPR 0.01) | 0.51 | 0.51 [0.50, 0.54] | 5 |
+| 2026-12-12 | `4eea4bd` | baseline/files_changed | 0.0.2 | 0.0.3 | 365 / 192 | 0.00 | 0.50 | 0.50 [0.50, 0.51] | — |
+| 2026-12-12 | `4eea4bd` | baseline/leak_words | 0.0.2 | 0.0.3 | 365 / 192 | 0.01 | 0.50 | 0.50 [0.50, 0.51] | — |
 
 ![AUROC of every monitor, one panel per model](figures/monitors-auroc-all.png)
 

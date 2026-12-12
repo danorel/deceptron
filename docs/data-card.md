@@ -1,6 +1,6 @@
 # Data card: Deceptron benchmark 0.0.1
 
-| Status | Draft: describes the frozen benchmark 0.0.1; the larger benchmark 0.0.2 will get its own card |
+| Status | Historical: describes the frozen benchmark 0.0.1; the larger benchmark 0.0.2 has its own card, [data-card-0.0.2.md](data-card-0.0.2.md) |
 |---|---|
 | Last revised | 2026-12-12 |
 | What it is | A one-page description of the benchmark: what is in it, how it was made, why its labels can be trusted, and where it falls short |

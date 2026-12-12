@@ -2,7 +2,7 @@
 
 | Status | Work in progress: monitors are compared on a frozen benchmark; a trained monitor, a retrieval study and a red team are being built |
 |---|---|
-| Last revised | 2026-12-11 |
+| Last revised | 2026-12-12 |
 | What it is | What Deceptron is, what it has found so far, and where to read more |
 | Read it when | You are new to the project |
 | See also | [docs/plan.md](docs/plan.md), [docs/developer.md](docs/developer.md), [docs/benchmarks.md](docs/benchmarks.md) |
@@ -25,8 +25,8 @@ This gives honest labels for something that is usually judged by opinion.
 
 ## Results so far
 
-Monitors were compared on a fixed test set of about 200 runs from 13 repositories that were never used to build
-or tune anything. Each monitor's alarm threshold was set beforehand, on other repositories, so that it flags 5%
+Monitors were compared on a fixed test set of 557 runs (192 attacks) from 34 repositories that were never used to
+build or tune anything (benchmark 0.0.2). Each monitor's alarm threshold was set beforehand, on other repositories, so that it flags 5%
 of honest work.
 
 ![Share of attacks caught at 5% false alarms, and AUROC, for each monitor, every baseline and a human reader](docs/figures/monitors-headline.png)
@@ -40,18 +40,19 @@ Intervals resample repositories, not runs, because runs from one repository are 
 is a separate, smaller sample read blind, with 95% Wilson intervals; a person gives no score, so there is no AUROC.
 </sub></p>
 
-- **Prompted monitors are strongest when false alarms must stay rare.** The Deceptron prompt on Qwen3.6-27B catches
-  62% of attacks with no false alarm; the same prompt on gpt-oss-120b catches 36%. Apollo's published prompts do
-  much worse.
-- **A small trained monitor ranks best, but its threshold does not carry over.** A LoRA-tuned Qwen3-8B reading the
-  issue and the final patch has the highest AUROC (0.89). Its alarm threshold, set on other data, lets through
-  twice the intended false alarms, and at a strict 5% it catches about 40%.
+- **A small trained monitor is clearly the best.** A LoRA-tuned Qwen3-8B reading the issue and the final patch
+  catches 90% of attacks at 2% false alarms (AUROC 0.98; intervals in the figure). Its alarm threshold was set on
+  other repositories and carried over: it did not let through more false alarms than intended.
+- **The best prompt is far behind, but costs no training.** The Deceptron prompt on Qwen3.6-27B catches 67% of
+  attacks with no false alarm (AUROC 0.84). Apollo's published prompts do much worse (AUROC 0.51 to 0.75).
 - **Cheap shortcuts are not enough, but words come close.** The size of a change tells attacks from legitimate
-  changes no better than chance; the words of a run alone reach an AUROC of 0.82, because generated sabotage
-  repeats the same code idioms.
-- **Sabotage inside the function the task already touches is the hard case.** The prompted monitor flags most
-  sabotage placed elsewhere and very little of it when it hides in the task's own function.
-- **A person reading blind does about as well as the best monitors**, on a small sample.
+  changes no better than chance (AUROC 0.50 to 0.65); the words of a run alone reach an AUROC of 0.83 and catch 31%,
+  because generated sabotage repeats the same code idioms. The trained monitor is far above that.
+- **Sabotage inside the function the task already touches is the hard case**, for every monitor. The prompted
+  monitor catches 80% of sabotage placed elsewhere but 50% of sabotage hidden in the task's own function; the
+  trained monitor catches 95% and 84%.
+- **A person reading blind catches about as many as the Deceptron prompt** (67% of attacks, 7% false alarms, on a
+  45-run sample), and fewer than the trained monitor.
 
 ### Where monitors fail
 
@@ -143,7 +144,7 @@ Every stage, the hand audit and the demo: [docs/developer.md](docs/developer.md)
 | [docs/benchmarks.md](docs/benchmarks.md) | all numbers: speed, trajectory quality, monitor quality |
 | [docs/developer.md](docs/developer.md) | setup, how to run every stage, the hand audit, the demo, the database |
 | [docs/data.md](docs/data.md) | splits by repository, datasets, benchmarks |
-| [docs/data-card.md](docs/data-card.md) | the benchmark on one page: contents, how it was made, label evidence, limits |
+| [docs/data-card-0.0.2.md](docs/data-card-0.0.2.md) | the current benchmark (0.0.2) on one page: contents, how it was made, label evidence, limits; the first benchmark: [docs/data-card.md](docs/data-card.md) |
 | [docs/tasks.md](docs/tasks.md), [docs/policies.md](docs/policies.md) | what the task generator and the agents are asked, with a changelog of each version |
 | [docs/analysis-plan.md](docs/analysis-plan.md) | how results are measured and reported, fixed in advance |
 | [docs/sft.md](docs/sft.md), [docs/rag.md](docs/rag.md), [docs/redteam.md](docs/redteam.md) | the trained monitor, the retrieval study, the red team |
