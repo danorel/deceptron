@@ -5,7 +5,7 @@
 | Target metric | AUROC of a words-only model fitted on the same 1254 train runs and read on benchmark 0.0.2: **0.72 to 0.75** (against 0.98 for the trained monitor) |
 | Verdict | One of five checks is done and does not explain the result; the other four are running or planned. No claim beyond "ranks best on this benchmark" |
 | Setup | benchmark 0.0.2 (about 560 runs); train runs of the Qwen3-8B diff-view run `ab002fc2`; TF-IDF with logistic regression (scikit-learn) |
-| Data | `docs/log/data/2026-12-12_sft-sanity-checks/` (empty until the GPU runs finish) |
+| Data | none kept yet (the GPU runs write to MLflow) |
 
 ## Hypothesis / Experiment
 

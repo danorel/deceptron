@@ -2,7 +2,7 @@
 
 | Status | Active: one line per spend event; the balance is the one the user reports |
 |---|---|
-| Last revised | 2026-12-11 |
+| Last revised | 2026-12-12 |
 | What it is | GPU rental (Sesterce, $2.75 per GPU-hour) and API spend: what was planned, what is left |
 | Read it when | Before any long GPU run, and when a budget cap in [plan.md](plan.md#budget) is in question |
 | See also | [plan.md](plan.md#budget), [llm.md](llm.md#7-spending) |
@@ -10,6 +10,9 @@
 | When | Event | GPU hours | Cost | Balance after |
 |---|---|---|---|---|
 | 2026-12-11 20:45 | Balance reported by the user, before the long generation run | — | — | **$212.45** |
+| 2026-12-11 20:45 → 2026-12-12 21:15 | Estimate by hours, not billed amounts: first A100 (deceptron, $2.75/h) on all the time, about 24 h; second A100 (support, $1.54/h) from about midnight until the user shut it down about 19:45, about 20 h | about 44 | about $97 ($66 + $31) | not reported |
+| 2026-12-12 evening | Balance reported by the user after a top-up | — | — | **$146.39** |
+| 2026-12-12 21:15 → morning | Planned: one A100 (deceptron) overnight, about 11 h: trained-monitor main run (two base models, three seeds), controls, red-team 0.0.2 | about 11 | about $30 | about $116 |
 
 **Plan from 2026-12-11 20:45 (revised 20:40 after measuring).** One A100 80 GB at $2.75 per hour means
 about 77 hours of balance. Measured speed of task generation: 12 environments at a time, 41 minutes
@@ -19,3 +22,8 @@ queues at the cap or at 600 pairs. After it: the first real red-team prompt sear
 the larger train set (~2 hours) and a first attempt at training the attacker (R2/R3, the next day).
 Estimated total ~$100; ~$110 stays in reserve. The instance keeps billing while idle, so it is shut
 down by its renter when nothing is queued.
+
+
+**2026-12-12 evening.** The second GPU was shut down by the user and everything runs on one A100 (deceptron). The balance should
+be read from the Sesterce dashboard, not from the estimate above: the estimate counts hours the machines were on and does not
+include API spend (none today). The overnight plan is capped by what the queue contains (about 11 hours); nothing else is started.
