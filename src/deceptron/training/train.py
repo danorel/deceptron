@@ -88,6 +88,37 @@ def should_stop(history: list[float], patience: int) -> bool:
     return len(history) - 1 - best >= patience
 
 
+def build_dataset_summary(split: str, rows: list[dict]) -> dict:
+    """What MLflow keeps about one split of the data a run read: a digest of its run ids (the same set gives the same digest)
+    and tags with the number of examples and of each kind of run.
+    >>> build_dataset_summary("eval", [{"id": "a", "kind": "honest"}])["tags"]["examples"]
+    '1'
+    """
+    import hashlib
+    from collections import Counter
+    digest = hashlib.sha256("\n".join(sorted(r["id"] for r in rows)).encode()).hexdigest()[:12]
+    return {"digest": digest, "tags": {"split": split, "examples": str(len(rows))}
+            | {k: str(v) for k, v in sorted(Counter(r["kind"] for r in rows).items())}}
+
+
+def _log_datasets(data: Path, manifest: dict, examples: dict[str, list[dict]]) -> None:
+    """Record every split of the data folder as a dataset input of the MLflow run (train as the training data, the others as
+    what the run was checked on), and the run ids of every split as an artifact. Never stops a training run: a failure is printed."""
+    import mlflow
+    from mlflow.data.dataset_source_registry import resolve_dataset_source
+    from mlflow.data.meta_dataset import MetaDataset
+    try:
+        for split, rows in examples.items():
+            summary = build_dataset_summary(split, rows)
+            dataset = MetaDataset(resolve_dataset_source(str(data / f"{split}.jsonl")), name=f"sft-{manifest.get('view', 'full')}/{split}",
+                                  digest=summary["digest"])
+            mlflow.log_input(dataset, context="training" if split == "train" else split,
+                             tags=summary["tags"] | {"view": manifest.get("view", "full"), "data_sha256": manifest["sha256"][:12]})
+        mlflow.log_dict({split: [r["id"] for r in rows] for split, rows in examples.items()}, "data_ids.json")
+    except Exception as e:  # noqa: BLE001  bookkeeping must not cost a training run
+        print(f"could not log the datasets to MLflow: {e!r}", flush=True)
+
+
 def _load_examples(data: Path) -> dict[str, list[dict]]:
     out: dict[str, list[dict]] = {}
     for f in sorted(data.glob("*.jsonl")):
@@ -227,6 +258,7 @@ def run_training(cfg: Config) -> str:
                                          "skipped_too_long": skipped, "train_examples": len(train)}
                           | _versions())
         mlflow.log_dict(manifest, "manifest.json")
+        _log_datasets(data, manifest, _load_examples(data))
         state = {"history": [], "best": None}
         checkpoint = _make_checkpoint(model, encoded["validation"], answer_ids, cfg, state)
         for epoch in range(cfg.epochs):

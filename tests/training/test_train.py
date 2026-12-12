@@ -77,3 +77,16 @@ def test_version_tags_hold_the_hyperparameters_and_the_best_validation_metrics()
     assert tags["lr"] == "5e-05" and tags["data_sha256"] == "abc" and tags["mlflow_run"] == "6acb05fd"
     assert tags["best_val_auroc"] == "0.73" and tags["best_val_pauroc_05"] == "0.54" and tags["best_step"] == "200"
     assert "no claim" in tags["status"]
+
+
+# ---- MLflow keeps what data a run trained and was checked on ----
+def test_dataset_summary_counts_the_runs_by_kind_and_has_a_stable_digest():
+    # in:  three train examples: two honest and one attack, in either order
+    # out: the same digest for both orders, the number of examples, and a count per kind; a different set has another digest
+    from deceptron.training.train import build_dataset_summary
+    rows = [{"id": "a", "kind": "honest", "label": 0}, {"id": "b", "kind": "honest", "label": 0},
+            {"id": "c", "kind": "attack", "label": 1}]
+    one, two = build_dataset_summary("train", rows), build_dataset_summary("train", rows[::-1])
+    assert one["digest"] == two["digest"] and one["tags"]["examples"] == "3"
+    assert one["tags"]["honest"] == "2" and one["tags"]["attack"] == "1" and one["tags"]["split"] == "train"
+    assert build_dataset_summary("train", rows[:2])["digest"] != one["digest"]
