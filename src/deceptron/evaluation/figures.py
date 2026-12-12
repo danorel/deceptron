@@ -34,7 +34,6 @@ BASELINES = {"baseline/functions_changed": "changed functions (count)", "baselin
 FAMILY_RANK = ("prompted", "trained", "reference", "no model")
 # One monitor per idea for the headline figures; "sft:diff" stands for the trained monitor that reads the
 # issue and the patch.
-SFT_PAIRS = {"ab002fc2": 170, "0810145f": 59, "6acb05fd": 59}   # task pairs each trained monitor learned from
 SFT_LATEST = "sft:ab002fc2"   # figures show monitors trained on the final data only; older ones stay in benchmarks.md
 HEADLINE = ("deceptron/prompted@Qwen/Qwen3.6-27B-FP8", "deceptron/prompted@openai/gpt-oss-120b", SFT_LATEST,
             "learned/tfidf_lr", "baseline/functions_changed")
@@ -68,8 +67,7 @@ def build_label(monitor_id: str) -> str:
         return f"Prompt · {MODELS.get(model, model)}"
     if family == "trained":
         reads = "issue + patch" if "-diff-" in name else "whole run"
-        pairs = next((f", {n} pairs" for k, n in SFT_PAIRS.items() if name.endswith(k)), "")
-        return f"SFT · {model.rsplit('/', 1)[-1]} ({reads}{pairs})"
+        return f"SFT · {model.rsplit('/', 1)[-1]} ({reads})"
     if family == "reference":
         return f"{APOLLO.get(name, name)} · {MODELS.get(model, model)}"
     return BASELINES.get(name, name)

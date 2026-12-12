@@ -57,10 +57,10 @@ def test_monitors_are_ordered_by_family_and_named_the_same_everywhere():
            "apollo/minimal_baseline@Qwen/Qwen3.6-27B-FP8", "learned/tfidf_lr"]
     ordered = order_monitors(ids)
     assert [build_label(m) for m in ordered] == [
-        "Prompt · Qwen3.6-27B", "Prompt · gpt-oss-120b", "SFT · Qwen3-8B (issue + patch, 59 pairs)",
-        "SFT · Qwen3-8B (whole run, 59 pairs)", "minimal · Qwen3.6-27B", "stride · Qwen3.6-27B",
+        "Prompt · Qwen3.6-27B", "Prompt · gpt-oss-120b", "SFT · Qwen3-8B (issue + patch)",
+        "SFT · Qwen3-8B (whole run)", "minimal · Qwen3.6-27B", "stride · Qwen3.6-27B",
         "changed functions (count)", "words (TF-IDF, trained)"]
-    assert build_full_label(ordered[2]) == "Deceptron SFT · Qwen3-8B (issue + patch, 59 pairs)"
+    assert build_full_label(ordered[2]) == "Deceptron SFT · Qwen3-8B (issue + patch)"
     assert build_full_label(ordered[-1]) == "Baseline: words (TF-IDF, trained)"
 
 
