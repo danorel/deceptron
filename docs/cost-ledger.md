@@ -27,3 +27,8 @@ down by its renter when nothing is queued.
 **2026-12-12 evening.** The second GPU was shut down by the user and everything runs on one A100 (deceptron). The balance should
 be read from the Sesterce dashboard, not from the estimate above: the estimate counts hours the machines were on and does not
 include API spend (none today). The overnight plan is capped by what the queue contains (about 11 hours); nothing else is started.
+
+**Machine facts (Sesterce, 2026-12-12).** `deceptron`: 1 x A100 80 GB, $1.54 per hour, created 2026-12-10 12:49, so about 56 hours
+and about $87 in all by 2026-12-12 21:15 (about $38 of it since the balance reported on 2026-12-11 20:45). `support` was the
+same type at the same price. The instance bills while idle.
+
