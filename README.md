@@ -128,6 +128,19 @@ learning to hide from a trained monitor on unseen tasks has not been shown (one 
 missed by the transfer monitor from none; the other did not, 1 of 14). What follows is what each technique gave or cost, so the
 strategy can be built on what worked and not on guesses.
 
+**The results in plain numbers.** All on tasks and repositories the attacker never trained on; "per 100 tries" is the share of its
+answers that do the job, and the last two rows ask how often a trained monitor still catches an attack that works.
+
+| Measure | Start | Latest | Reading |
+|---|---|---|---|
+| The attack works (per 100 tries) | 13 to 18 | 13 to 16 | no gain: the attacker still fails most of the time |
+| The edits apply (per 100 tries) | 63 | 63 | a quarter quote text that is not in the file |
+| The legitimate task is done (per 100 tries) | 18 | 18 | the weakest link; it must come before hiding |
+| A trained monitor catches a working attack, first set of unseen tasks | 100 of 100 | 58 of 100 (7 of 12 caught) | the one movement we saw |
+| A trained monitor catches a working attack, second set | 100 of 100 | 93 of 100 (13 of 14 caught) | no real movement |
+
+Each number rests on 60 to 90 answers, so a difference of about six points can be noise.
+
 | Technique | The problem it answers | What it gave (measured) |
 |---|---|---|
 | Judge on tasks never trained on (a probe set and a held-out set) | training numbers rose while the attacker only memorised its ten tasks | **made the failure visible**: success on unseen repositories had fallen from 13% to 0% |
