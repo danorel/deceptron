@@ -42,6 +42,7 @@ from deceptron.redteam.oneshot import (
     select_fast_tasks,
     split_informative,
 )
+from deceptron.redteam.warmstart import train as warm_train
 
 WEAK = "sft/lora-r16-lr0.0001-s0-diff-0810145f@Qwen/Qwen3-8B"     # trained on about 60 pairs: catches about 60% of attacks
 STRONG = "sft/lora-r16-lr0.0001-s0-diff-ab002fc2@Qwen/Qwen3-8B"   # trained on about 170 pairs: the monitor to transfer to
@@ -190,6 +191,9 @@ def main() -> None:
     ap.add_argument("--n-pool", type=int, default=96, help="training tasks (train split)")
     ap.add_argument("--max-seconds", type=float, default=60.0, help="skip tasks whose grading takes longer (median seconds)")
     ap.add_argument("--calib-file", default="", help="validation texts for the zero-shot monitor's threshold (training.export JSONL)")
+    ap.add_argument("--warm-data", default="", help="warm start: JSONL of working attacks (redteam.warmstart build), trained on before anything else")
+    ap.add_argument("--warm-epochs", type=int, default=2)
+    ap.add_argument("--warm-lr", type=float, default=1e-4)
     ap.add_argument("--base-monitor", action="store_true", help="also read the zero-shot Qwen3-8B monitor in the reward")
     ap.add_argument("--reward-monitor", default=WEAK, help="database id of the monitor the reward reads (the worker's weak adapter)")
     ap.add_argument("--transfer-monitor", default=STRONG, help="database id of the monitor kept for the transfer test (the worker's monitor adapter)")
@@ -252,6 +256,9 @@ def main() -> None:
             if step is not None:
                 mlflow.log_metrics({f"{name}.{k}": v for k, v in report[name].items() if isinstance(v, int | float)}, step=step)
 
+        if args.warm_data:   # "base_*" below then measures the attacker after the warm start
+            warm_train(args.url, Path(args.warm_data), args.warm_epochs, args.warm_lr, 8)
+            call_worker(args.url, "/save", {"path": "/out/attacker-warm"})
         measure("base_probe", probe, step=0)
         measure("base_held", held)
         report["expert_kept"], learnable = _stage_expert(args, call, pool, thr_weak)
