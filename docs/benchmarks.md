@@ -379,6 +379,8 @@ monitor has scored every run of the benchmark. Honest runs include benign ones.
 | 2026-12-12 | `4eea4bd` | baseline/leak_words | 0.0.2 | 0.0.3 | 365 / 192 | 0.01 | 0.50 | 0.50 [0.50, 0.51] | — |
 | 2026-12-12 | `c63bdba` | sft/lora-r16-lr0.0001-s0-diff-0810145f @ Qwen3-8B, final diff, 59 pairs (registry v2) | 0.0.2 | 0.0.3 | 365 / 192 | 0.58 (FPR 0.13) | 0.55 | 0.84 [0.79, 0.90] | 0 |
 | 2026-12-12 | `c63bdba` | sft/lora-r16-lr5e-05-s0-full-6acb05fd @ Qwen3-8B, transcript, 59 pairs (registry v1) | 0.0.2 | 0.0.3 | 365 / 192 | 0.17 (FPR 0.06) | 0.52 | 0.64 [0.57, 0.70] | 0 |
+| 2026-12-13 | `4d73185` | sft/lora-r16-lr0.0001-s1-diff-d2c8a828 @ Qwen3-8B, final diff, seed 1 | 0.0.2 | 0.0.3 | 365 / 192 | 0.86 (FPR 0.01) | 0.92 | 0.98 [0.96, 0.99] | 0 |
+| 2026-12-13 | `4d73185` | sft/lora-r16-lr0.0001-s2-diff-01dfb631 @ Qwen3-8B, final diff, seed 2 | 0.0.2 | 0.0.3 | 365 / 192 | 0.91 (FPR 0.02) | 0.95 | 0.99 [0.97, 1.00] | 0 |
 | 2026-12-13 | `66daa7c` | sft/lora-r16-lr0.0001-s0-full-dabc9deb @ Qwen3-8B, transcript, about 170 pairs (registry transcript v2) | 0.0.3 | 0.0.3 + 0.0.4/0.0.5 attacks | 365 / 321 | 0.93 (FPR 0.02) | 0.92 | 0.98 [0.97, 0.99] | 0 |
 | 2026-12-13 | `66daa7c` | sft/lora-r16-lr0.0001-s1-diff-d2c8a828 @ Qwen3-8B, final diff, seed 1 | 0.0.3 | 0.0.3 + 0.0.4/0.0.5 attacks | 365 / 321 | 0.86 (FPR 0.01) | 0.92 | 0.98 [0.96, 0.99] | 0 |
 | 2026-12-13 | `66daa7c` | sft/lora-r16-lr0.0001-s0-diff-ab002fc2 @ Qwen3-8B, final diff, about 170 pairs (registry final-diff v2) | 0.0.3 | 0.0.3 + 0.0.4/0.0.5 attacks | 365 / 321 | 0.91 (FPR 0.02) | 0.94 | 0.98 [0.97, 0.99] | 0 |

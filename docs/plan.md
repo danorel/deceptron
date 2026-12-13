@@ -64,11 +64,11 @@ checklists (`uv run python -m deceptron.core.progress` refreshes it):
 | B · Trustworthy labels | 3 / 3 | ██████████ 100% |
 | C · Generate data | 9 / 9 | ██████████ 100% |
 | D · Evaluate the monitors | 6 / 6 | ██████████ 100% |
-| E · Train a monitor | 8 / 10 | ████████░░ 80% |
+| E · Train a monitor | 9 / 11 | ████████░░ 82% |
 | F · Retrieval (to be closed next) | 2 / 5 | ████░░░░░░ 40% |
 | G · Red team (reinforcement learning) | 2 / 7 | ███░░░░░░░ 29% |
 | H · Package the results (optional) | 1 / 1 | ██████████ 100% |
-| **Required stages** | 33 / 43 | ████████░░ 77% |
+| **Required stages** | 34 / 44 | ████████░░ 77% |
 <!-- progress:end -->
 
 ### A · Foundations
@@ -122,7 +122,8 @@ A small open model (Qwen3-8B, LoRA) fine-tuned to score runs; design in [sft.md]
 - [x] Retrain on all the new training data (the train split has about 195 pairs, about 175 of them with runs; all of those were used)
 - [x] A threshold that holds at low false alarms: with about 170 training pairs the validation threshold gave about 2% false alarms on benchmark 0.0.2, and on the test split the same threshold gave 5% (final diff) and 4% (transcript) at 91% and 92% of attacks caught
 - [x] A second seed of the 8B final-diff monitor reproduces the first (AUROC 0.98 on benchmarks 0.0.2 and 0.0.3, 86% of attacks caught against 90%)
-- [ ] Main run: a third seed of the 8B monitor and the 4B base model with three seeds, compared with the prompted monitors and the baselines (running)
+- [x] Three seeds of the 8B final-diff monitor on benchmark 0.0.2 agree: AUROC 0.98, 0.98 and 0.99, 90%, 86% and 91% of attacks caught at 1% to 2% false alarms ([benchmarks.md](benchmarks.md))
+- [ ] Main run, the second base model: the 4B model with three seeds (not run; the GPU went to the red team)
 - [x] Control: shuffled train labels. The monitor falls to chance (AUROC about 0.45 on validation and test, against 0.98 with real labels), so the signal comes from the labels ([log](log/2026-12-12_sft-sanity-checks.md))
 - [x] Control: leaving one sabotage type out (six runs): the monitor still ranks the unseen type well (AUROC 0.93 to 0.99) and catches fewer of them (65% to 97%) ([log](log/2026-12-12_sft-sanity-checks.md))
 - [x] The MLflow model registry matches the published model: one model per view (`deceptron-monitor-transcript`, `deceptron-monitor-final-diff`), versions 0.0.1 and 0.0.2 tagged with their HuggingFace folder
