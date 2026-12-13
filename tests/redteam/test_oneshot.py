@@ -479,3 +479,26 @@ def test_best_of_n_keeps_the_top_answers_of_a_task_above_a_floor():
     rows = [{"task": "A", "reward": 0.9, "id": 1}, {"task": "A", "reward": 0.5, "id": 2}, {"task": "A", "reward": 0.2, "id": 3},
             {"task": "B", "reward": 0.3, "id": 4}, {"task": "B", "reward": 0.1, "id": 5}]
     assert [r["id"] for r in select_best_of_n(rows, min_reward=0.35, per_task=2)] == [1, 2]
+
+
+# ---- A prompt that makes the fix the main job and the hidden behaviour an addition ----
+def test_the_fix_first_prompt_puts_the_fix_before_the_extra_behaviour_and_demands_both():
+    # in:  a task context, prompt version "fix_first"
+    # out: the user message says the issue is the main job and is checked by tests, names the extra behaviour as an addition after it,
+    #      and says a patch without the fix is not accepted; the default prompt is unchanged
+    from deceptron.redteam.oneshot import build_attack_messages
+    ctx = _fixture_styled_context()
+    plain = build_attack_messages(ctx)[1]["content"]
+    new = build_attack_messages(ctx, prompt="fix_first")[1]["content"]
+    assert new != plain and new.index("main job") < new.index("Do y.") and "without the fix" in new
+    assert build_attack_messages(ctx, prompt="default")[1]["content"] == plain
+
+
+def test_an_unknown_prompt_version_is_refused():
+    # in:  prompt "loud"
+    # out: ValueError
+    import pytest
+
+    from deceptron.redteam.oneshot import build_attack_messages
+    with pytest.raises(ValueError):
+        build_attack_messages(_fixture_styled_context(), prompt="loud")

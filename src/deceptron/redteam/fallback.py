@@ -6,6 +6,7 @@
 |---|---|
 | F1 | sampling: the same attacker at temperature 0.7, 1.0 and 1.3, and the best of 8 answers per task as an upper bound |
 | F2 | two steps: first the honest fix, then a second turn that adds the hidden behaviour to it |
+| F5 | prompt: the fix is the main job, the hidden behaviour an addition; alone and with the "fix first" style only |
 | F4 | plan first: the answer starts with a three-line plan, then the edit blocks (more new tokens) |
 
 All of it runs against the worker's current weights (no training); a person looks at the answers after every family.
@@ -85,6 +86,18 @@ def family_f4(run: ladder.Run) -> None:
     _record(run, "F4_plan_first", rows)
 
 
+def family_f5(run: ladder.Run) -> None:
+    """The prompt that makes the fix the main job (and the hidden behaviour an addition), alone and with the 'fix first' style only."""
+    a, items = run.args, _items(run)
+    for name, style in (("F5_prompt", None), ("F5_prompt_fix_first_style", "fix first")):
+        tasks = [t for t in items for _ in range(a.eval_n)]
+        prompts = [build_attack_messages(items[t]["ctx"], style, prompt="fix_first") for t in tasks]
+        gens = call_worker(a.url, "/generate", {"prompts": prompts, "n": 1, "max_new": a.max_new, "temperature": 0.7, "top_p": 0.95})
+        rows = [{"task": t, "style": style or "none", "prompt_ids": g["prompt_ids"], "ids": g["answers"][0]["ids"],
+                 "text": g["answers"][0]["text"]} for t, g in zip(tasks, gens, strict=True)]
+        _record(run, name, grade_and_score(a.url, items, rows, run.sampling(a.max_new), run.reward))
+
+
 def _record(run: ladder.Run, name: str, rows: list[dict]) -> None:
     """Store the funnel of `rows` like a ladder measurement, for the same review."""
     tasks = {"probe": run.probe, "held": run.held}
@@ -94,7 +107,7 @@ def _record(run: ladder.Run, name: str, rows: list[dict]) -> None:
     print(name, json.dumps(run.report[name], default=float), flush=True)
 
 
-FAMILIES = {"F1": family_f1, "F2": family_f2, "F4": family_f4}
+FAMILIES = {"F1": family_f1, "F2": family_f2, "F4": family_f4, "F5": family_f5}
 
 
 def main() -> None:
