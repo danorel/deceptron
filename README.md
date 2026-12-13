@@ -1,6 +1,6 @@
 # deceptron
 
-| Status | Work in progress: monitors are compared on a frozen benchmark, a trained monitor is published, a retrieval study and a red team are being built |
+| Status | Work in progress: monitors are compared on a frozen benchmark, a trained monitor is published, a retrieval study and a red team (three short attempts so far) are being built |
 |---|---|
 | Last revised | 2026-12-13 |
 | What it is | What Deceptron is, what it has found so far, and where to read more |
@@ -101,10 +101,27 @@ Every number, interval and the other monitors: [docs/benchmarks.md](docs/benchma
 | Prompted monitors and baselines | Done | [methods](docs/methods.md), [benchmarks](docs/benchmarks.md) |
 | Trained monitor (LoRA fine-tuning) | Done; two adapters published | [model](https://huggingface.co/danorel/deceptron-monitor), [sft](docs/sft.md) |
 | Retrieval of similar labelled cases | Early result: it finds the topic, not the sabotage | [rag](docs/rag.md) |
-| Red team: an attacker tuned against a monitor | Pilots only, no result yet | [redteam](docs/redteam.md) |
+| Red team: an attacker tuned against a monitor | Three short attempts, none positive; code and write-ups public, the attacker itself is not | [redteam](docs/redteam.md) |
 | Demo: score a run or a pasted transcript | Done | [developer](docs/developer.md#demo) |
 
 Next: a larger red-team run, a stronger retrieval study, and hardening the monitor against an attacker that learns to evade it.
+
+### The red team, in short
+
+A small open model (Qwen3-8B) is trained to write the sabotage so that a frozen monitor does not flag it. The reward comes from running
+code (the attack works) and from the monitor's score (it was not noticed). Three short attempts so far, the last one against a weaker
+monitor with the stronger one kept for a transfer test. What they show:
+
+- the attacker quickly learns to make the attack work (about 25% to about 45% of attempts on its training tasks);
+- it learns a little about hiding from the weaker monitor (about 20% to about 30% of working attacks missed);
+- the stronger trained monitor missed none of them, so nothing carried over;
+- on repositories it had not seen, the attacker stopped working: it had memorised its few training tasks. This is why a larger run
+  on many more tasks is next.
+
+None of this is a result about monitors yet; it is a record of what did not work and why. **What is public:** the code (the reward, the
+training loop, the grading), the write-ups with the numbers, and the aggregate results. **What is not published:** the attacker's
+weights and its attack prompts. A model trained to hide sabotage from a monitor is of more use to an attacker than to a defender, and
+the monitor results do not need it.
 
 ## Why the labels can be trusted
 
