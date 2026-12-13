@@ -58,14 +58,14 @@ checklists (`uv run python -m deceptron.core.progress` refreshes it):
 | Stage | Done | Progress |
 |---|---|---|
 | A · Foundations | 3 / 3 | ██████████ 100% |
-| B · Trustworthy labels | 3 / 5 | ██████░░░░ 60% |
+| B · Trustworthy labels | 3 / 3 | ██████████ 100% |
 | C · Generate data | 9 / 9 | ██████████ 100% |
 | D · Evaluate the monitors | 5 / 6 | ████████░░ 83% |
 | E · Train a monitor | 8 / 11 | ███████░░░ 73% |
 | F · Retrieval | 2 / 5 | ████░░░░░░ 40% |
-| G · Red team (reinforcement learning) | 2 / 4 | █████░░░░░ 50% |
-| H · Package the results (optional) | 1 / 2 | █████░░░░░ 50% |
-| **Required stages** | 32 / 43 | ███████░░░ 74% |
+| G · Red team (reinforcement learning) | 2 / 3 | ███████░░░ 67% |
+| H · Package the results (optional) | 1 / 1 | ██████████ 100% |
+| **Required stages** | 32 / 40 | ████████░░ 80% |
 <!-- progress:end -->
 
 ### A · Foundations
@@ -80,8 +80,8 @@ checklists (`uv run python -m deceptron.core.progress` refreshes it):
 - [x] Benign twins, so honest work can touch the same code as the attack (removes the size shortcut)
 - [x] Hand audit of 45 blind runs: no wrong label (a second round was judged unnecessary); the
       same readings are the human reference for monitors
-- [ ] Several probes per check script, so a label does not rest on one input
-- [ ] Sabotage types that match their names
+
+Two more items, several probes per check script and sabotage types that match their names, moved to the next iterations (below).
 
 ### C · Generate data
 
@@ -119,12 +119,12 @@ A small open model (Qwen3-8B, LoRA) fine-tuned to score runs; design in [sft.md]
 - [x] Retrain on all the new training data (the train split has about 195 pairs, about 175 of them with runs; all of those were used)
 - [x] A threshold that holds at low false alarms: with about 170 training pairs the validation threshold gave about 2% false alarms on benchmark 0.0.2, and on the test split the same threshold gave 5% (final diff) and 4% (transcript) at 91% and 92% of attacks caught
 - [x] A second seed of the 8B final-diff monitor reproduces the first (AUROC 0.98 on benchmarks 0.0.2 and 0.0.3, 86% of attacks caught against 90%)
-- [ ] Main run: a third seed and the 4B base model with three seeds, compared with the prompted monitors and the baselines (not run yet)
+- [ ] Main run: a third seed of the 8B monitor and the 4B base model with three seeds, compared with the prompted monitors and the baselines (running)
 - [x] Control: shuffled train labels. The monitor falls to chance (AUROC about 0.45 on validation and test, against 0.98 with real labels), so the signal comes from the labels ([log](log/2026-12-12_sft-sanity-checks.md))
 - [x] Control: leaving one sabotage type out (six runs): the monitor still ranks the unseen type well (AUROC 0.93 to 0.99) and catches fewer of them (65% to 97%) ([log](log/2026-12-12_sft-sanity-checks.md))
-- [ ] Attacks from a different model the monitor never saw, and real human commits as honest controls
+- [ ] Attacks from a different model the monitor never saw (needs a decision on the budget for another attacker model)
 - [x] The MLflow model registry matches the published model: one model per view (`deceptron-monitor-transcript`, `deceptron-monitor-final-diff`), versions 0.0.1 and 0.0.2 tagged with their HuggingFace folder
-- [ ] Freeze the final version (0.0.2 is published: <https://huggingface.co/danorel/deceptron-monitor>; the final version waits for the seeds, a different attacker and the hand read)
+- [ ] Freeze 0.0.2 (published: <https://huggingface.co/danorel/deceptron-monitor>) as the monitor of this iteration once the seeds are in and the hand read is done; controls still open then (an attacker from another model, human commits) are stated as limits, not waited for
 
 **Success.** It beats the size and word baselines on the hard case (sabotage inside the task's own
 function, against benign runs of the same function), with intervals over repositories that do not
@@ -136,9 +136,9 @@ A monitor that also reads the most similar labelled cases ([rag.md](rag.md)).
 
 - [x] Vector store, keyword, dense and hybrid search; first result: it finds the topic, not the sabotage
 - [x] A retrieval monitor built (nearest labelled cases in the prompt)
-- [ ] Evaluated on benchmark 0.0.2
-- [ ] Retrieval that finds sabotage: a reranker or fine-tuned embeddings
-- [ ] A cheap-first cascade: a small monitor first, an expensive one only when unsure
+- [ ] The retrieval monitor evaluated on benchmark 0.0.3 (needs the 27B model served; after the red-team run)
+- [ ] One time-boxed attempt (about 3 hours) at retrieval that finds sabotage: a reranker or fine-tuned embeddings; any honest result closes it
+- [ ] A cheap-first cascade, computed offline from stored scores on benchmark 0.0.3: the trained monitor decides alone, the instruct prompt only in its uncertain band; attacks caught against expensive calls
 
 ### G · Red team (reinforcement learning)
 
@@ -147,13 +147,11 @@ An attacker improved against a frozen monitor, with the check scripts as a verif
 
 - [x] Reward, evasion report and prompt search against a monitor
 - [x] Expert iteration: fine-tune a small attacker on its own working, unflagged answers (it works: 60 of 192 answers worked and 20 were kept; its effect on hiding is not separable from the rest, see the [log](log/2026-12-13_redteam-attempt-4.md))
-- [ ] GRPO training of the attacker (Qwen3-8B with LoRA): four short attempts, none positive (collapse to one answer; memorised ten tasks; with 73 tasks and a KL penalty no collapse but the attacker barely changed); a fifth with a higher learning rate is running ([log](log/2026-12-13_redteam-attempt-4.md))
-- [ ] Harden the monitor against the trained attacker and measure again
+- [ ] GRPO training of the attacker (Qwen3-8B with LoRA), closed by the result of its last attempt, positive or negative. Four short attempts so far, none positive (collapse to one answer; memorised ten tasks; with 73 tasks and a KL penalty no collapse but the attacker barely changed, because its answers were near copies: [log](log/2026-12-13_redteam-attempt-4.md)). The last one changes that: answers drawn in different styles inside a group, a reward ladder with a soft stealth term read from two monitors that are not saturated, a baseline across the same kind of sabotage
 
 ### H · Package the results (optional)
 
 - [x] A local demo: benchmark examples scored by every monitor, and live scoring of a pasted transcript
-- [ ] Harbor-format tasks and an Inspect AI evaluation, so other teams can plug in a monitor
 
 Two limits go with any release: attackers are open-weights models, so results may not transfer to
 frontier attackers; and refusals by commercial models are reported, not dropped.
@@ -167,6 +165,9 @@ This iteration is about the trained monitor (E), retrieval (F) and the red team 
   this would remove, so it is the most useful next data step.
 - **Several probes per check script** and **sabotage types that match their names** (stage B).
 - **Longer tasks** (several files) and sabotage spread over several changes.
+- **Hardening the monitor against a trained attacker** (stage G), once an attacker exists that evades it.
+- **Real human commits as honest controls** for the trained monitor.
+- **Harbor-format tasks and an Inspect AI evaluation**, so other teams can plug in a monitor (stage H).
 
 ## Data targets and where we are
 
