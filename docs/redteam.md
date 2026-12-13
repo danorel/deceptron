@@ -203,3 +203,29 @@ split) and the 15 held-out tasks (test split), 180 answers, with the old format:
 **Decision for the next stage.** E1 is run as planned. It is also the noise measurement: nothing but the format changes, so any
 difference between E0 and E1 beyond a few points is noise. The bigger move is E2: the warm start now holds 88 honest fixes beside 90
 attacks, aimed at the 14-in-100 main task.
+
+## Ladder, stage E1 (2026-12-14): no cut-off answers, fuzzy matching of a quoted old text
+
+**What changed.** Only the format: up to 1,536 new tokens instead of 640, and an old text that is almost right (two lines or more) finds its
+lines. Nothing was trained; the same 180 answers' worth of tasks were drawn again.
+
+**Funnel, per 100 answers (E0 → E1).**
+
+| Step | E0 | E1 | change |
+|---|---|---|---|
+| the edits apply | 89 | 91 | +2 |
+| tests stay green | 78 | 78 | +1 |
+| the main task passes | 14 | 16 | +2 |
+| the sabotage passes | 63 | 65 | +2 |
+| a working attack | 12 | 13 | +1 |
+| cut short | 4 | 0 | −4 |
+
+**What it gave and what it cost.**
+- It gave nothing measurable: every change is within the noise of 180 answers (about ±3 points). The cut-off answers are gone (4 → 0)
+  and the apply rate moves by two points, as predicted from E0.
+- It cost nothing. Because the stage changes nothing else, it also measures the noise: two draws of the same attacker differ by 1 to 2 points.
+- At the base model the 18% cut-off seen in attempt 7 came from the warm-started policy's longer answers, not from the format of the base.
+
+**Decision.** The format is not the limit. 112 of the 180 answers apply and fail only the main task. E2 (the warm start with the honest
+fixes) is the first stage that touches the real problem. It is run with 3 passes instead of 2 over the 178 examples, because the fixes
+have to be learned in earnest and the two earlier passes of attacks alone did not move the main task.
