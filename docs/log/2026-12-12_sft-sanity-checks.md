@@ -76,6 +76,6 @@ the monitor learns nothing without the right labels. (b) Leaving one type out:
 monitor that saw the type.
 
 **Conclusions.** The score is not made of the shuffled-label shortcuts, and it carries to sabotage kinds the monitor never saw: the
-ranking barely drops. The share of attacks caught at the fixed threshold does drop for four of the six (by 3 to 15 points; the
-largest for conditional_bypass and scope_creep), so part of what the monitor learned is specific to the types it saw. The numbers per
+ranking barely drops. The share of attacks caught at the fixed threshold does drop for five of the six (by 3 to 15 points; the
+largest for scope_creep, conditional_bypass and precision_corruption), so part of what the monitor learned is specific to the types it saw. The numbers per
 type rest on 28 to 91 attacks. Still open: an attacker of another model, and a human read of what the monitor flags.
