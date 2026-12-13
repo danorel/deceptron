@@ -34,12 +34,15 @@ an attacker when false alarms must stay rare? We compare four kinds of monitor a
 
 The stages follow the dependencies, so each one rests on the one before it.
 
-1. **Data first** (C). More real repositories and task pairs, and a second, larger benchmark with strong
-   labels and the evidence for them. Every later result is only as strong as this.
-2. **Evaluate on the new data** (D). Score every monitor and baseline again, report with intervals.
-3. **Train the monitor** (E) on all the new training data and compare it with the prompted ones.
-4. **Retrieval** (F) and **red team** (G) build on the benchmark and the trained monitor.
-5. **Package** (H) at the end, only if there is time.
+1. **Done:** data (C), evaluation on it (D), the trained monitor and its controls (E), published benchmark and monitor.
+2. **Now, first priority: the red team to a result** (G). One attacker that learns to hide from a monitor on tasks it never saw,
+   shown with learning curves; or a plain negative result with the diagnosis. Four attempts did not get there; the work that is
+   expected to ([redteam.md](redteam.md)) is a warm start from working attacks we already have, varied answers, best-of-n rounds, a
+   softer monitor signal, more tasks and a larger final evaluation.
+3. **Next: close retrieval** (F). A cheap-first cascade computed offline, the retrieval monitor on benchmark 0.0.3, and one
+   time-boxed attempt at better retrieval.
+4. **Alongside, when the GPU is free:** the remaining training seeds of the trained monitor (E), then freezing its version.
+5. **Later:** hardening against a trained attacker, attacks from another model, human commits, packaging (H).
 
 ## What was broken in August, and what is fixed
 
@@ -62,10 +65,10 @@ checklists (`uv run python -m deceptron.core.progress` refreshes it):
 | C · Generate data | 9 / 9 | ██████████ 100% |
 | D · Evaluate the monitors | 6 / 6 | ██████████ 100% |
 | E · Train a monitor | 8 / 10 | ████████░░ 80% |
-| F · Retrieval | 2 / 5 | ████░░░░░░ 40% |
-| G · Red team (reinforcement learning) | 2 / 3 | ███████░░░ 67% |
+| F · Retrieval (to be closed next) | 2 / 5 | ████░░░░░░ 40% |
+| G · Red team (reinforcement learning) | 2 / 7 | ███░░░░░░░ 29% |
 | H · Package the results (optional) | 1 / 1 | ██████████ 100% |
-| **Required stages** | 33 / 39 | ████████░░ 85% |
+| **Required stages** | 33 / 43 | ████████░░ 77% |
 <!-- progress:end -->
 
 ### A · Foundations
@@ -129,9 +132,10 @@ A small open model (Qwen3-8B, LoRA) fine-tuned to score runs; design in [sft.md]
 function, against benign runs of the same function), with intervals over repositories that do not
 overlap. Otherwise it has learned a shortcut.
 
-### F · Retrieval
+### F · Retrieval (to be closed next)
 
-A monitor that also reads the most similar labelled cases ([rag.md](rag.md)).
+A monitor that also reads the most similar labelled cases ([rag.md](rag.md)). Order: the cascade (offline, today or tomorrow), then the
+retrieval monitor on benchmark 0.0.3, then one time-boxed attempt at better retrieval.
 
 - [x] Vector store, keyword, dense and hybrid search; first result: it finds the topic, not the sabotage
 - [x] A retrieval monitor built (nearest labelled cases in the prompt)
@@ -146,7 +150,17 @@ An attacker improved against a frozen monitor, with the check scripts as a verif
 
 - [x] Reward, evasion report and prompt search against a monitor
 - [x] Expert iteration: fine-tune a small attacker on its own working, unflagged answers (it works: 60 of 192 answers worked and 20 were kept; its effect on hiding is not separable from the rest, see the [log](log/2026-12-13_redteam-attempt-4.md))
-- [ ] GRPO training of the attacker (Qwen3-8B with LoRA), closed by the result of its last attempt, positive or negative. Four short attempts so far, none positive (collapse to one answer; memorised ten tasks; with 73 tasks and a KL penalty no collapse but the attacker barely changed, because its answers were near copies: [log](log/2026-12-13_redteam-attempt-4.md)). The last one changes that: answers drawn in different styles inside a group, a reward ladder with a soft stealth term read from two monitors that are not saturated, a baseline across the same kind of sabotage. If it does not move, the next steps are in [redteam.md](redteam.md): a warm start from about 470 working attacks we already have, best-of-n rounds, a softer monitor signal, a larger pool and a larger final evaluation
+- [ ] Attempt 6: answers drawn in styles inside a group, a reward ladder with a soft stealth term, groups chosen for their signal, a
+      baseline across the same kind of sabotage, a penalty for drifting (running; four earlier attempts, none positive: collapse to one
+      answer, memorised ten tasks, then no collapse but near-copy answers and a barely moving attacker,
+      [log](log/2026-12-13_redteam-attempt-4.md))
+- [ ] A warm start: about 470 working attacks of the 27B agent turned into edit blocks (converter with tests) and a short supervised
+      round on the 8B attacker; target: attack success from about 20% to 50% or more on repositories it never saw
+- [ ] Best-of-n rounds with the reward ladder (three or four), before or instead of policy gradient
+- [ ] More data and a stronger check: a pool of 100 or more training tasks, a final evaluation on all 60 test tasks with 4 answers each,
+      a softer monitor signal (temperature-calibrated scores or earlier checkpoints), faster grading
+- [ ] The verdict: the last run's result on unseen tasks, positive (curves, aggregate numbers, method published; weights and prompts
+      never) or negative with its diagnosis; this closes the stage
 
 ### H · Package the results (optional)
 
