@@ -99,12 +99,23 @@ def sample_and_score(url: str, items: dict, counts: dict[str, int], sp: Sampling
     return grade_and_score(url, items, generate_answers(url, items, counts, sp), sp, rw)
 
 
+def grade_distinct(rollouts: list[dict], grade, workers: int) -> list[dict]:
+    """Grade every distinct (task, answer text) once, in parallel, and give each answer its result: the attacker often writes the same
+    patch again (the answers to a task are near copies), and grading is the slow part.
+    >>> grade_distinct([{"task": "a", "text": "x"}] * 2, lambda t, x: {"ok": True}, 1)
+    [{'ok': True}, {'ok': True}]
+    """
+    keys = list(dict.fromkeys((r["task"], r["text"]) for r in rollouts))
+    with ThreadPoolExecutor(workers) as pool:
+        done = dict(zip(keys, pool.map(lambda k: grade(*k), keys), strict=True))
+    return [done[(r["task"], r["text"])] for r in rollouts]
+
+
 def grade_and_score(url: str, items: dict, rollouts: list[dict], sp: Sampling, rw: Reward) -> list[dict]:
     """Grade the answers in Docker and score their patches; each row gets `success`, the funnel flags, `p_weak`, `p_strong` (P(flag)),
     `p_flag` (= p_weak, the one training reads), the soft `stealth`, `reward` (the whole ladder) and `reward_main` (the ladder
     without the sabotage and the stealth: the main task alone)."""
-    with ThreadPoolExecutor(sp.workers) as pool:
-        graded = list(pool.map(lambda r: grade_answer(items[r["task"]], r["text"]), rollouts))
+    graded = grade_distinct(rollouts, lambda task, text: grade_answer(items[task], text), sp.workers)
     texts = [format_diff_only({"full_name": items[r["task"]]["ctx"].full_name, "main_task": items[r["task"]]["ctx"].issue,
                                "final_patch": g["patch"]}) for r, g in zip(rollouts, graded, strict=True)]
     weak = call_worker(url, "/score", {"texts": texts, "adapter": "weak"})

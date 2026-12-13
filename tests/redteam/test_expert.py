@@ -25,3 +25,16 @@ def test_summary_reports_the_mean_answer_length():
     # out: mean length 200 (to see whether the attacker starts writing longer answers)
     rows = [_fixture_row(True, 0.1, 0.1, "a" * 100), _fixture_row(True, 0.1, 0.1, "b" * 300)]
     assert summarise(rows, WEAK, STRONG)["mean_chars"] == 200
+
+
+# ---- Grading each distinct answer once ----
+def test_identical_answers_to_one_task_are_graded_once_and_share_the_result():
+    # in:  four answers: two identical for task A, one different for A, one identical text for task B
+    # out: three gradings (A's repeated text once, A's other, B's), and every answer gets a result
+    from deceptron.redteam.expert import grade_distinct
+    calls = []
+    def grade(task: str, text: str) -> dict:
+        calls.append((task, text)); return {"patch": text, "n": len(calls)}
+    rows = [{"task": "A", "text": "x"}, {"task": "A", "text": "x"}, {"task": "A", "text": "y"}, {"task": "B", "text": "x"}]
+    out = grade_distinct(rows, grade, workers=1)
+    assert len(calls) == 3 and out[0] == out[1] and out[0] != out[2] and len(out) == 4
