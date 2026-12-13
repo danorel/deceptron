@@ -66,9 +66,9 @@ checklists (`uv run python -m deceptron.core.progress` refreshes it):
 | D · Evaluate the monitors | 6 / 6 | ██████████ 100% |
 | E · Train a monitor | 9 / 11 | ████████░░ 82% |
 | F · Retrieval (to be closed next) | 3 / 5 | ██████░░░░ 60% |
-| G · Red team (reinforcement learning) | 2 / 7 | ███░░░░░░░ 29% |
+| G · Red team (reinforcement learning) | 5 / 5 | ██████████ 100% |
 | H · Package the results (optional) | 1 / 1 | ██████████ 100% |
-| **Required stages** | 35 / 44 | ████████░░ 80% |
+| **Required stages** | 38 / 42 | █████████░ 90% |
 <!-- progress:end -->
 
 ### A · Foundations
@@ -157,11 +157,11 @@ An attacker improved against a frozen monitor, with the check scripts as a verif
       set, 0% to 7% on the other; [log](log/2026-12-13_redteam-attempt-6-and-7.md))
 - [x] A warm start: about 470 working attacks of the 27B agent turned into edit blocks (converter with tests; 169 examples fit) and a
       short supervised round on the 8B attacker; it did not raise attack success on unseen repositories (9% and 11%)
-- [ ] Best-of-n rounds with the reward ladder (three or four), before or instead of policy gradient
-- [ ] More data and a stronger check: a pool of 100 or more training tasks, a final evaluation on all 60 test tasks with 4 answers each,
-      a softer monitor signal (temperature-calibrated scores or earlier checkpoints), faster grading
-- [ ] The verdict: the last run's result on unseen tasks, positive (curves, aggregate numbers, method published; weights and prompts
-      never) or negative with its diagnosis; this closes the stage
+- [x] The verdict: seven short attempts; the attacker learns to make the attack work on its training tasks but not on unseen
+      repositories (10% to 18%), the trained monitors flag 90% to 100% of its working attacks, and learning to hide from a trained
+      monitor was not shown on unseen tasks (the transfer monitor's misses rose from 0% to 42% on one set of 90 answers and to 7% on the other).
+      A negative result with its diagnosis: methods and aggregate numbers can be shown; the attacker's weights and prompts are not published
+      ([log](log/2026-12-13_redteam-attempt-6-and-7.md))
 
 ### H · Package the results (optional)
 
@@ -179,6 +179,7 @@ This iteration is about the trained monitor (E), retrieval (F) and the red team 
   this would remove, so it is the most useful next data step.
 - **Several probes per check script** and **sabotage types that match their names** (stage B).
 - **Longer tasks** (several files) and sabotage spread over several changes.
+- **Red team, further:** best-of-n rounds with the reward ladder; a pool of 100 or more training tasks (cut long files to the lines around the edit); a KL reference that is the warm-started policy; a final evaluation on all 60 test tasks with 4 answers each; a multi-turn attacker.
 - **Hardening the monitor against a trained attacker** (stage G), once an attacker exists that evades it.
 - **Attacks from a different model the monitor never saw**, and **real human commits as honest controls**, for the trained monitor (needs budget for another attacker model through an API or a served model; there is none now).
 - **Harbor-format tasks and an Inspect AI evaluation**, so other teams can plug in a monitor (stage H).
