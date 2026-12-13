@@ -107,7 +107,7 @@ three seeds per task, at least 500 trajectories of each kind (honest, attack, be
 - [x] Benchmark 0.0.1 results and a human reference ([benchmarks.md](benchmarks.md))
 - [x] Everything scored again on benchmarks 0.0.2 and 0.0.3: prompted monitors, baselines, the trained monitor (retrieval and gpt-oss: only on 0.0.1 for now)
 - [x] Other views of a run: the final diff only, and the transcript (no clear difference with enough data; [log](log/2026-12-12_sft-on-larger-data.md))
-- [x] A hand read of false positives and false negatives: sampled 10 cases for review with fp and fn, all labels right (`uv run python -m deceptron.audit --review fn`, [how](developer.md))
+- [x] Hand audit of 10 blind runs with fp and fn runs, all labels right (`uv run python -m deceptron.audit --review fn`, [how](developer.md))
 - [x] Retire the old dev/test hash in `evaluate-monitors` (it now evaluates validation and test, threshold from validation)
 
 ### E · Train a monitor
