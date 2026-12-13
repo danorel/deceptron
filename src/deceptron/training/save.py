@@ -51,7 +51,7 @@ def main() -> None:
     predictions = [json.loads(line) for line in path.read_text().splitlines()]
     base, params = run.data.params["base"], run.data.params
     view = mlflow.artifacts.load_dict(f"runs:/{args.run}/manifest.json").get("view", "full")
-    monitor = {"id": build_sft_monitor_id(run.info.run_name, args.run, base, view), "model": base, "view": "actions",
+    monitor = {"id": build_sft_monitor_id(f"lora-r{params['rank']}-lr{float(params['lr']):g}-s{params['seed']}", args.run, base, view), "model": base, "view": "actions",
                "config": {"mlflow_run": args.run, "lr": params["lr"], "rank": params["rank"],
                           "seed": params["seed"], "revision": params["revision"], "view": view, "data_sha256": params["data_sha256"]}}
     save_scores(get_engine(), monitor, build_score_rows(predictions, monitor["id"]))
