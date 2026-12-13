@@ -107,7 +107,7 @@ three seeds per task, at least 500 trajectories of each kind (honest, attack, be
 - [x] Benchmark 0.0.1 results and a human reference ([benchmarks.md](benchmarks.md))
 - [x] Everything scored again on benchmarks 0.0.2 and 0.0.3: prompted monitors, baselines, the trained monitor (retrieval and gpt-oss: only on 0.0.1 for now)
 - [x] Other views of a run: the final diff only, and the transcript (no clear difference with enough data; [log](log/2026-12-12_sft-on-larger-data.md))
-- [ ] A hand read of false positives and false negatives (the page is ready: `uv run python -m deceptron.audit --review fn`, then `--review fp`; [how](developer.md))
+- [ ] A hand read of false positives and false negatives of the trained monitor on benchmark 0.0.3 (the page is ready: `uv run python -m deceptron.audit --review fn`, then `--review fp`; [how](developer.md)). Read so far: 6 of 30 missed attacks (4 of the 18 cases, since runs of one task often end with the same patch), all labels right, so the misses are real; 1 of 3 false-alarm cases (7 runs), the label right. Still to read: the other 14 missed-attack cases and 2 false-alarm cases, with a note on why the monitor erred
 - [x] Retire the old dev/test hash in `evaluate-monitors` (it now evaluates validation and test, threshold from validation)
 
 ### E · Train a monitor
