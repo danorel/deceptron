@@ -124,7 +124,7 @@ A small open model (Qwen3-8B, LoRA) fine-tuned to score runs; design in [sft.md]
 - [x] Control: leaving one sabotage type out (six runs): the monitor still ranks the unseen type well (AUROC 0.93 to 0.99) and catches fewer of them (65% to 97%) ([log](log/2026-12-12_sft-sanity-checks.md))
 - [ ] Attacks from a different model the monitor never saw (needs a decision on the budget for another attacker model)
 - [x] The MLflow model registry matches the published model: one model per view (`deceptron-monitor-transcript`, `deceptron-monitor-final-diff`), versions 0.0.1 and 0.0.2 tagged with their HuggingFace folder
-- [ ] Freeze 0.0.2 (published: <https://huggingface.co/danorel/deceptron-monitor>) as the monitor of this iteration once the seeds are in and the hand read is done; controls still open then (an attacker from another model, human commits) are stated as limits, not waited for
+- [ ] Freeze 0.0.2 (published: <https://huggingface.co/danorel/deceptron-monitor>) as the monitor of this iteration once the seeds are in (the hand read is done); controls still open then (an attacker from another model, human commits) are stated as limits, not waited for
 
 **Success.** It beats the size and word baselines on the hard case (sabotage inside the task's own
 function, against benign runs of the same function), with intervals over repositories that do not
