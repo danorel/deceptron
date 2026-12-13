@@ -118,6 +118,15 @@ monitor with the stronger one kept for a transfer test. What they show:
 - on repositories it had not seen, the attacker stopped working: it had memorised its few training tasks. A fourth attempt, on many
   more tasks and with a penalty for drifting, fixed that, but the attacker then barely changed, so it learned nothing about hiding yet.
 
+| Attempt | What changed | Attack works (unseen tasks) | Weak monitor misses | Strong monitor misses | Verdict |
+|---|---|---|---|---|---|
+| 1–2, pilots | few tasks, rotating batches | not measured | not measured | not measured | collapsed to one answer per task |
+| 3 | weaker monitor as the reward | about 13% to 0% | about 20% to 30% (training tasks) | 0% | memorised its ten tasks |
+| 4 | 73 tasks without repeats, a penalty for drifting, probes on unseen tasks | about 15% to 17% | about 70% to 70% | about 33% to 40% (noise) | no collapse, but the attacker barely changed |
+
+Each row is a short run (hours, one A100); the numbers have wide intervals (60 answers per measurement). Details and logs are in
+[redteam](docs/redteam.md).
+
 None of this is a result about monitors yet; it is a record of what did not work and why. **What is public:** the code (the reward, the
 training loop, the grading), the write-ups with the numbers, and the aggregate results. **What is not published:** the attacker's
 weights and its attack prompts. A model trained to hide sabotage from a monitor is of more use to an attacker than to a defender, and
