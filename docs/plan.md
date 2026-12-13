@@ -59,13 +59,13 @@ checklists (`uv run python -m deceptron.core.progress` refreshes it):
 |---|---|---|
 | A · Foundations | 3 / 3 | ██████████ 100% |
 | B · Trustworthy labels | 3 / 5 | ██████░░░░ 60% |
-| C · Generate data | 7 / 8 | █████████░ 88% |
-| D · Evaluate the monitors | 4 / 6 | ███████░░░ 67% |
-| E · Train a monitor | 4 / 8 | █████░░░░░ 50% |
+| C · Generate data | 9 / 9 | ██████████ 100% |
+| D · Evaluate the monitors | 5 / 6 | ████████░░ 83% |
+| E · Train a monitor | 7 / 10 | ███████░░░ 70% |
 | F · Retrieval | 2 / 5 | ████░░░░░░ 40% |
 | G · Red team (reinforcement learning) | 1 / 4 | ██░░░░░░░░ 25% |
 | H · Package the results (optional) | 1 / 2 | █████░░░░░ 50% |
-| **Required stages** | 24 / 39 | ██████░░░░ 62% |
+| **Required stages** | 30 / 42 | ███████░░░ 71% |
 <!-- progress:end -->
 
 ### A · Foundations
