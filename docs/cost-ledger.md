@@ -13,6 +13,7 @@
 | 2026-12-11 20:45 → 2026-12-12 21:15 | Estimate by hours, not billed amounts: first A100 (deceptron) on all the time, about 24 h; second A100 (support) from about midnight until the user shut it down about 19:45, about 20 h; both $1.54/h | about 44 | about $68 | not reported |
 | 2026-12-12 evening | Balance reported by the user after a top-up | — | — | **$146.39** |
 | 2026-12-12 21:15 → morning | Planned: one A100 (deceptron) overnight, about 11 h: trained-monitor main run (two base models, three seeds), controls, red-team 0.0.2 | about 11 | about $17 | about $129 |
+| 2026-12-12 21:15 → 2026-12-13 about 10:00 | One A100 (deceptron) all night: trial attacks scored, seed 1, shuffled-label and leave-one-type-out controls, a short red-team run; no API spend | about 13 | about $20 | about $126 (estimate; the Sesterce dashboard is the source) |
 
 **Plan from 2026-12-11 20:45 (revised 20:40 after measuring).** One A100 80 GB (priced here at $2.75 per hour; the real rate is $1.54, corrected 2026-12-12) was thought to mean
 about 77 hours of balance; at the real rate it is about 138. Measured speed of task generation: 12 environments at a time, 41 minutes
