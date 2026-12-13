@@ -47,7 +47,7 @@ class Engine:
         text = self.tok.apply_chat_template(messages, add_generation_prompt=True, tokenize=False, enable_thinking=False)
         return self.tok(text, add_special_tokens=False)["input_ids"]
 
-    def generate(self, prompts: list[list[dict]], n: int, max_new: int, temperature: float) -> list[dict]:
+    def generate(self, prompts: list[list[dict]], n: int, max_new: int, temperature: float, top_p: float = 0.95) -> list[dict]:
         """`n` sampled answers per prompt: [{prompt_ids, answers: [{ids, text}]}]."""
         torch, tok = self.torch, self.tok
         self.model.set_adapter("attacker")
@@ -58,7 +58,7 @@ class Engine:
             batch = torch.tensor([ids] * n, device=self.model.device)
             with torch.no_grad():
                 gen = self.model.generate(input_ids=batch, attention_mask=torch.ones_like(batch), do_sample=True,
-                                          temperature=temperature, top_p=0.95, max_new_tokens=max_new,
+                                          temperature=temperature, top_p=top_p, max_new_tokens=max_new,
                                           pad_token_id=tok.pad_token_id)
             answers = []
             for row in gen[:, len(ids):].tolist():
@@ -126,7 +126,7 @@ def make_handler(engine: Engine):
             with LOCK:
                 try:
                     if self.path == "/generate":
-                        result = engine.generate(body["prompts"], body["n"], body["max_new"], body["temperature"])
+                        result = engine.generate(body["prompts"], body["n"], body["max_new"], body["temperature"], body.get("top_p", 0.95))
                     elif self.path == "/score":
                         result = engine.score(body["texts"], body.get("adapter", "monitor"))
                     elif self.path == "/update":

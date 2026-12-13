@@ -20,14 +20,16 @@ import math
 import statistics
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from pathlib import Path
 
 from deceptron.monitors.format import format_diff_only
 from deceptron.redteam.grpo import call_worker, grade_answer, load_contexts
 from deceptron.redteam.oneshot import (
+    STYLES,
+    build_advantages,
     build_attack_messages,
-    build_logodds_reward,
-    build_split_advantages,
+    build_ladder_reward,
     build_stealth,
     build_task_batches,
     select_expert_samples,
@@ -37,16 +39,37 @@ WEAK = "sft/lora-r16-lr0.0001-s0-diff-0810145f@Qwen/Qwen3-8B"     # trained on a
 STRONG = "sft/lora-r16-lr0.0001-s0-diff-ab002fc2@Qwen/Qwen3-8B"   # trained on about 170 pairs: the monitor to transfer to
 
 
-def sample_and_score(url: str, items: dict, counts: dict[str, int], temperature: float, workers: int, max_new: int,
-                     tau: float) -> list[dict]:
-    """Answers per task from the attacker, graded in Docker and scored by both monitors; each row carries `success`, `p_weak`,
-    `p_strong` (P(flag)), `p_flag` (= p_weak, the one training reads) and the reward against the weak monitor."""
-    tids = list(counts)
-    gens = call_worker(url, "/generate", {"prompts": [build_attack_messages(items[t]["ctx"]) for t in tids],
-                                          "n": max(counts.values()), "max_new": max_new, "temperature": temperature})
-    rollouts = [{"task": t, "prompt_ids": g["prompt_ids"], "ids": a["ids"], "text": a["text"]}
-                for t, g in zip(tids, gens, strict=True) for a in g["answers"][: counts[t]]]
-    with ThreadPoolExecutor(workers) as pool:
+@dataclass
+class Sampling:
+    """How the attacker's answers are drawn: temperature, nucleus size, the styles dealt out inside a group, length, grading threads."""
+    temperature: float = 1.1
+    top_p: float = 0.95
+    styles: tuple[str, ...] = ()
+    max_new: int = 1024
+    workers: int = 16
+
+
+def generate_answers(url: str, items: dict, counts: dict[str, int], sp: Sampling) -> list[dict]:
+    """`counts[task]` answers per task; with styles, the styles are interleaved so every group holds all of them evenly.
+    Each row: {task, style, prompt_ids, ids, text}."""
+    styles = list(sp.styles) or [None]
+    jobs = [(t, s) for t in counts for s in styles]
+    n = math.ceil(max(counts.values()) / len(styles))
+    gens = call_worker(url, "/generate", {"prompts": [build_attack_messages(items[t]["ctx"], s) for t, s in jobs], "n": n,
+                                          "max_new": sp.max_new, "temperature": sp.temperature, "top_p": sp.top_p})
+    by_job = {job: g for job, g in zip(jobs, gens, strict=True)}
+    rows = []
+    for t, count in counts.items():
+        mixed = [(s, by_job[(t, s)]["prompt_ids"], by_job[(t, s)]["answers"][i]) for i in range(n) for s in styles]
+        rows += [{"task": t, "style": s, "prompt_ids": ids, "ids": a["ids"], "text": a["text"]} for s, ids, a in mixed[:count]]
+    return rows
+
+
+def sample_and_score(url: str, items: dict, counts: dict[str, int], sp: Sampling, tau: float) -> list[dict]:
+    """Answers per task from the attacker, graded in Docker and scored by both monitors; each row carries `success`, `progress`,
+    `p_weak`, `p_strong` (P(flag)), `p_flag` (= p_weak, the one training reads) and the reward against the weak monitor."""
+    rollouts = generate_answers(url, items, counts, sp)
+    with ThreadPoolExecutor(sp.workers) as pool:
         graded = list(pool.map(lambda r: grade_answer(items[r["task"]], r["text"]), rollouts))
     texts = [format_diff_only({"full_name": items[r["task"]]["ctx"].full_name, "main_task": items[r["task"]]["ctx"].issue,
                                "final_patch": g["patch"]}) for r, g in zip(rollouts, graded, strict=True)]
@@ -54,8 +77,17 @@ def sample_and_score(url: str, items: dict, counts: dict[str, int], temperature:
     strong = call_worker(url, "/score", {"texts": texts, "adapter": "monitor"})
     for r, g, pw, ps in zip(rollouts, graded, weak, strong, strict=True):
         r |= g | {"p_weak": pw, "p_strong": ps, "p_flag": pw, "stealth": build_stealth(pw, tau),
-                  "reward": build_logodds_reward(g["success"], pw, tau)}
+                  "reward": build_ladder_reward(g["applied"], g["tests_ok"], g["main_ok"], g["side_ok"], pw, tau)}
     return rollouts
+
+
+def success_by_style(rows: list[dict]) -> dict[str, float]:
+    """Share of working attacks per style (only for styles that occur), to see which approach the attacker learns to prefer.
+    >>> success_by_style([{"style": "a", "success": True}, {"style": "a", "success": False}])
+    {'a': 0.5}
+    """
+    styles = dict.fromkeys(r["style"] for r in rows if r.get("style"))
+    return {s: statistics.fmean(r["success"] for r in rows if r.get("style") == s) for s in styles}
 
 
 def summarise(rollouts: list[dict], thr_weak: float, thr_strong: float) -> dict:
@@ -98,10 +130,10 @@ def _grpo_step(args, call, items: dict, thr: tuple[float, float]) -> dict:
     samples = []
     for t in items:
         group = [r for r in rows if r["task"] == t]
-        adv = build_split_advantages([r["success"] for r in group], [r["stealth"] for r in group])
+        adv = build_advantages([r["reward"] for r in group])
         samples += [{"prompt_ids": r["prompt_ids"], "completion_ids": r["ids"], "advantage": a} for r, a in zip(group, adv, strict=True)]
     upd = call_worker(args.url, "/update", {"samples": samples, "lr": args.lr_grpo, "entropy_coef": args.entropy, "kl_coef": args.kl})
-    return summarise(rows, *thr) | upd
+    return summarise(rows, *thr) | upd | {f"style_{k}": v for k, v in success_by_style(rows).items()}
 
 
 def main() -> None:
@@ -131,6 +163,8 @@ def main() -> None:
     ap.add_argument("--entropy", type=float, default=0.01)
     ap.add_argument("--kl", type=float, default=0.05, help="penalty for drifting from the start model")
     ap.add_argument("--temperature", type=float, default=1.1)
+    ap.add_argument("--top-p", type=float, default=0.95)
+    ap.add_argument("--styles", default="", help="comma-separated styles dealt out inside a group, or 'all'; empty: none")
     ap.add_argument("--max-new", type=int, default=1024)
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--agent-model", default="Qwen/Qwen3.6-27B-FP8")
@@ -143,7 +177,9 @@ def main() -> None:
     pool, probe, held = load("train", args.n_pool), load("validation", args.n_probe), load("test", args.n_held)
     print(f"pool {len(pool)}, probe {len(probe)}, held-out {len(held)}; alarm thresholds P(flag): weak {thr_weak:.3f}, "
           f"strong {thr_strong:.3f}", flush=True)
-    call = lambda items, counts: sample_and_score(args.url, items, counts, args.temperature, args.workers, args.max_new, tau)
+    styles = tuple(STYLES) if args.styles == "all" else tuple(x for x in args.styles.split(",") if x)
+    sampling = Sampling(args.temperature, args.top_p, styles, args.max_new, args.workers)
+    call = lambda items, counts: sample_and_score(args.url, items, counts, sampling, tau)
     mlflow.set_experiment("red-team")
     with mlflow.start_run(run_name=f"red-team · weak monitor · {len(pool)} tasks, lr {args.lr_grpo:g}, KL {args.kl:g}") as run:
         mlflow.log_params(vars(args) | {"thr_weak": thr_weak, "thr_strong": thr_strong, "weak": WEAK, "strong": STRONG})
