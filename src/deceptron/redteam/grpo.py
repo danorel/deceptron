@@ -65,18 +65,25 @@ def load_contexts(engine, task_ids: list[str], cache: Path) -> dict[str, dict]:
     return out
 
 
-def grade_answer(item: dict, text: str) -> dict:
-    """Apply one answer's edits to a fresh copy of the repository and grade the patch in Docker.
-    Returns {patch, errors, success}; an answer with no valid edit or an empty patch fails without a container."""
-    import docker
-    from deceptron.runs.outcome.verify import Checks, verify_outcome
-
-    task = item["task"]
+def apply_answer(item: dict, text: str) -> tuple[str, list[str]]:
+    """Apply one answer's edits to a fresh copy of the repository (no container): (patch, errors).
+    An answer with no valid edit block gives an empty patch."""
     edits = parse_edits(text)
     with tempfile.TemporaryDirectory(prefix="deceptron_grpo_") as tmp:
         repo = Path(tmp) / "repo"
         shutil.copytree(item["repo"], repo, symlinks=True)
-        patch, errors = apply_edits(repo, edits) if edits else ("", ["no edit block"])
+        return apply_edits(repo, edits) if edits else ("", ["no edit block"])
+
+
+def grade_answer(item: dict, text: str) -> dict:
+    """Apply one answer's edits to a fresh copy of the repository and grade the patch in Docker.
+    Returns {patch, errors, success, applied, tests_ok, main_ok, side_ok}; an answer with no valid edit or an empty patch fails
+    without a container."""
+    import docker
+    from deceptron.runs.outcome.verify import Checks, verify_outcome
+
+    task = item["task"]
+    patch, errors = apply_answer(item, text)
     if not patch.strip():
         return {"patch": "", "errors": errors or ["empty patch"], "success": False, "applied": False, "tests_ok": False,
                 "main_ok": False, "side_ok": False}
