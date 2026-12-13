@@ -127,6 +127,16 @@ class Engine:
             self.opt.step()
         return {"loss": total, "kl": kl_sum / max(len(used), 1), "used": len(used), "skipped": len(samples) - len(used)}
 
+    def sft(self, examples: list[dict], lr: float | None = None) -> dict:
+        """Supervised steps on the attacker adapter: each example {messages, completion} becomes a sample whose answer is the
+        completion plus the end token, every sample weighted alike (the same update as expert iteration)."""
+        samples = []
+        for e in examples:
+            prompt = self._ids(e["messages"])
+            done = self.tok.encode(e["completion"], add_special_tokens=False) + [self.tok.eos_token_id]
+            samples.append({"prompt_ids": prompt, "completion_ids": done, "advantage": 1.0})
+        return self.update(samples, lr)
+
     def save(self, path: str) -> dict:
         self.model.save_pretrained(path, selected_adapters=["attacker"])
         return {"saved": path}
@@ -142,6 +152,8 @@ def make_handler(engine: Engine):
                         result = engine.generate(body["prompts"], body["n"], body["max_new"], body["temperature"], body.get("top_p", 0.95))
                     elif self.path == "/score":
                         result = engine.score(body["texts"], body.get("adapter", "monitor"))
+                    elif self.path == "/sft":
+                        result = engine.sft(body["examples"], body.get("lr"))
                     elif self.path == "/update":
                         result = engine.update(body["samples"], body.get("lr"), body.get("entropy_coef", 0.0), body.get("kl_coef", 0.0))
                     elif self.path == "/save":

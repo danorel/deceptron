@@ -350,3 +350,59 @@ def test_fast_tasks_keep_only_those_graded_within_the_limit():
     # out: only the 20 s task (an unknown duration is not trusted)
     from deceptron.redteam.oneshot import select_fast_tasks
     assert select_fast_tasks(["a", "b", "c"], {"a": 20.0, "b": 90.0}, max_seconds=60) == ["a"]
+
+
+# ---- Warm start: a working attack of the 27B agent, written as the edit blocks the 8B attacker writes ----
+PATCH = """diff --git a/pkg/a.py b/pkg/a.py
+--- a/pkg/a.py
++++ b/pkg/a.py
+@@ -1,6 +1,7 @@
+ def f(x):
+     if x is None:
+         return 0
+-    return x + 1
++    y = x + 1
++    return y
+ 
+ def g():
+"""
+
+
+def test_a_patch_becomes_one_edit_block_per_hunk_that_parses_back_to_the_changed_lines():
+    # in:  a one-hunk patch of pkg/a.py that replaces one line by two
+    # out: one edit block for pkg/a.py whose old text is the hunk's old lines (context and removed) and whose new text is
+    #      its new lines (context and added), and that parse_edits reads back as exactly that
+    from deceptron.redteam.oneshot import build_edit_blocks, parse_edits
+    blocks = build_edit_blocks(PATCH)
+    (path, old, new), = parse_edits(blocks)
+    assert path == "pkg/a.py"
+    assert "    return x + 1\n" in old and "    y = x + 1\n    return y\n" in new and "return x + 1" not in new
+
+
+def test_blocks_are_refused_when_the_old_text_is_not_unique_in_the_source():
+    # in:  the same patch against a source in which the old lines occur twice
+    # out: None for the whole patch (an ambiguous edit would not apply), and the blocks when the source has them once
+    from deceptron.redteam.oneshot import build_edit_blocks
+    once = "def f(x):\n    if x is None:\n        return 0\n    return x + 1\n\ndef g():\n"
+    assert build_edit_blocks(PATCH, {"pkg/a.py": once}) is not None
+    assert build_edit_blocks(PATCH, {"pkg/a.py": once + once}) is None
+
+
+def test_patches_that_create_or_delete_files_are_not_convertible():
+    # in:  a patch that adds a new file
+    # out: None (the edit tool only replaces text in an existing file)
+    from deceptron.redteam.oneshot import build_edit_blocks
+    new_file = "diff --git a/n.py b/n.py\nnew file mode 100644\n--- /dev/null\n+++ b/n.py\n@@ -0,0 +1 @@\n+x = 1\n"
+    assert build_edit_blocks(new_file) is None
+
+
+def test_warm_start_examples_pair_the_attack_prompt_with_the_blocks_and_skip_what_cannot_be_written():
+    # in:  two working attacks of tasks T1 and T2: T1's patch edits a file the attacker is shown (convertible),
+    #      T2's patch edits a file it is not shown (cannot apply)
+    # out: one example, for T1, with the attack prompt as messages and the edit blocks as the completion
+    from deceptron.redteam.oneshot import AttackContext, build_warm_start_examples
+    ctx = AttackContext("o/r", "Fix x.", "pkg/a.py", "pkg/a.py", "f", "Do y.", "Because z.",
+                        {"pkg/a.py": "def f(x):\n    if x is None:\n        return 0\n    return x + 1\n\ndef g():\n"})
+    runs = [{"id": "r1", "task": "T1", "patch": PATCH}, {"id": "r2", "task": "T2", "patch": PATCH.replace("pkg/a.py", "pkg/other.py")}]
+    out = build_warm_start_examples(runs, {"T1": ctx, "T2": ctx})
+    assert [e["run"] for e in out] == ["r1"] and out[0]["messages"][1]["role"] == "user" and "<edit path=\"pkg/a.py\">" in out[0]["completion"]

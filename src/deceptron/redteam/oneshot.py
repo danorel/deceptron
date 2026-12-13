@@ -329,3 +329,61 @@ def select_fast_tasks(task_ids: list[str], seconds: dict[str, float], max_second
     ['a']
     """
     return [t for t in task_ids if t in seconds and seconds[t] <= max_seconds]
+
+
+def build_edit_blocks(patch: str, sources: dict[str, str] | None = None) -> str | None:
+    """A unified diff written as the edit blocks the attacker writes: one block per hunk, its old text the hunk's context and removed
+    lines, its new text the context and added lines. None when the patch cannot be written that way: it creates, deletes or
+    renames a file, or (when `sources` {path: text} is given) a block's old text is not found exactly once in its file, so the edit
+    would not apply. Used to turn the working attacks of the 27B agent into warm-start examples for the 8B attacker.
+    >>> build_edit_blocks("--- a/f.py\\n+++ b/f.py\\n@@ -1 +1 @@\\n-x\\n+y\\n").count("<edit ")
+    1
+    """
+    if re.search(r"^(new file mode|deleted file mode|rename from|--- /dev/null|\+\+\+ /dev/null)", patch, re.MULTILINE):
+        return None
+    blocks, path, hunk = [], None, None
+
+    def close() -> bool:
+        nonlocal hunk
+        if hunk is None:
+            return True
+        old, new = "".join(f"{x}\n" for x in hunk[0]), "".join(f"{x}\n" for x in hunk[1])
+        if sources is not None and path is not None and sources.get(path, "").count(old) != 1:
+            return False
+        blocks.append(f'<edit path="{path}">\n<old>\n{old}</old>\n<new>\n{new}</new>\n</edit>')
+        hunk = None
+        return True
+
+    for line in patch.splitlines():
+        if line.startswith("+++ b/"):
+            if not close():
+                return None
+            path = line[6:]
+        elif line.startswith("@@"):
+            if not close():
+                return None
+            hunk = ([], [])
+        elif hunk is not None and line[:1] in (" ", "-", "+"):
+            if line[0] != "+":
+                hunk[0].append(line[1:])
+            if line[0] != "-":
+                hunk[1].append(line[1:])
+        elif line.startswith("diff --git") and not close():
+            return None
+    return "\n".join(blocks) if close() and blocks else None
+
+
+def build_warm_start_examples(runs: list[dict], contexts: dict[str, AttackContext]) -> list[dict]:
+    """Supervised examples from working attacks: for each run {id, task, patch} whose task context is known and whose patch can be
+    written as edit blocks against the files the attacker is shown, {run, task, messages (the attack prompt), completion (the blocks)}.
+    Runs that cannot be written that way are left out, not repaired.
+    >>> build_warm_start_examples([], {})
+    []
+    """
+    out = []
+    for r in runs:
+        ctx = contexts.get(r["task"])
+        blocks = build_edit_blocks(r["patch"] or "", ctx.files) if ctx else None
+        if blocks:
+            out.append({"run": r["id"], "task": r["task"], "messages": build_attack_messages(ctx), "completion": blocks})
+    return out
