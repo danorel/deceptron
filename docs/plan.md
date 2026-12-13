@@ -33,6 +33,28 @@
   - Retrieval: score it on the newest benchmark, one try at better retrieval.
   - Everything under "Next iterations".
 
+## Order of the remaining work
+
+One queue, run in this order; the next block starts when the one before is finished or has a stated result.
+
+1. **The red team to a positive result** (stage G)
+   - [ ] The ladder E0 to E5, each stage reviewed by hand
+   - [ ] If no stage gives a positive result: further rounds on what gave a boost, until a result or the budget says stop
+   - [ ] The strategy that works, written down: what gave a boost and what cost one
+2. **Controls for the successful strategy**
+   - [ ] A final evaluation on all 60 test tasks with 4 answers each
+   - [ ] A second seed of the same recipe, and the recipe without its key component
+   - [ ] The attacker against monitors it never saw during training (other seeds, the older monitor)
+   - [ ] Every monitor against the attacker, with a table and a figure
+3. **Retrieval (RAG) runs first among the rest** (stage F)
+   - [ ] A new retrieval-based monitor, built and scored on the newest benchmark
+   - [ ] Compared with every other monitor; tables, benchmarks.md, the README and all figures regenerated
+   - [ ] One time-boxed try at better retrieval
+4. **The remaining trained-monitor controls** (stage E)
+   - [ ] The second base model (4B) with three seeds
+   - [ ] The third seed scored on the newest benchmark and the model card updated
+   - [ ] Freeze version 0.0.2
+
 ## Stages
 
 Ticked means done and measured. Every point and sub-point is a checkbox and is counted. The table is counted from the checklists
