@@ -137,6 +137,11 @@ nothing, and on other repositories no attack worked after training (0 of 60, fro
 tasks ([log](log/2026-12-13_redteam-weak-monitor-attempt.md)). Negative, so the pilots stay unnumbered releases and no red-team version
 is published.
 
+**Attempt on many tasks (2026-12-13, afternoon).** A pool of 73 training tasks dealt out without repeats, a KL penalty, and probes on
+tasks the attacker never trains on: no collapse on unseen repositories (held-out attack success 15% to 17%), but the policy hardly moved,
+so nothing was learned about hiding (strong monitor misses 33% to 40%, noise) ([log](log/2026-12-13_redteam-attempt-4.md)). Next: a higher
+learning rate.
+
 **Planned: red-team 0.0.3.** What the two pilots point to, and what changes: (1) train against a weaker monitor first (the instruct
 prompt, which is not saturated) and test the stronger trained one only for transfer, because against a monitor that is nearly sure the
 reward has almost no variation inside a group; (2) first fine-tune the attacker on its own successful attacks (rejection sampling) so

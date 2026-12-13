@@ -101,7 +101,7 @@ Every number, interval and the other monitors: [docs/benchmarks.md](docs/benchma
 | Prompted monitors and baselines | Done | [methods](docs/methods.md), [benchmarks](docs/benchmarks.md) |
 | Trained monitor (LoRA fine-tuning) | Done; two adapters published | [model](https://huggingface.co/danorel/deceptron-monitor), [sft](docs/sft.md) |
 | Retrieval of similar labelled cases | Early result: it finds the topic, not the sabotage | [rag](docs/rag.md) |
-| Red team: an attacker tuned against a monitor | Three short attempts, none positive; code and write-ups public, the attacker itself is not | [redteam](docs/redteam.md) |
+| Red team: an attacker tuned against a monitor | Four short attempts, none positive; code and write-ups public, the attacker itself is not | [redteam](docs/redteam.md) |
 | Demo: score a run or a pasted transcript | Done | [developer](docs/developer.md#demo) |
 
 Next: a larger red-team run, a stronger retrieval study, and hardening the monitor against an attacker that learns to evade it.
@@ -115,8 +115,8 @@ monitor with the stronger one kept for a transfer test. What they show:
 - the attacker quickly learns to make the attack work (about 25% to about 45% of attempts on its training tasks);
 - it learns a little about hiding from the weaker monitor (about 20% to about 30% of working attacks missed);
 - the stronger trained monitor missed none of them, so nothing carried over;
-- on repositories it had not seen, the attacker stopped working: it had memorised its few training tasks. This is why a larger run
-  on many more tasks is next.
+- on repositories it had not seen, the attacker stopped working: it had memorised its few training tasks. A fourth attempt, on many
+  more tasks and with a penalty for drifting, fixed that, but the attacker then barely changed, so it learned nothing about hiding yet.
 
 None of this is a result about monitors yet; it is a record of what did not work and why. **What is public:** the code (the reward, the
 training loop, the grading), the write-ups with the numbers, and the aggregate results. **What is not published:** the attacker's
