@@ -161,7 +161,7 @@ only about 20% of tries, its answers to one task are near copies (so a group has
 **Result of the plan (2026-12-13, evening).** Items 1 and 2 were done (attempts 6 and 7): the answers became varied, the groups informative, the
 warm start from 169 working attacks did not raise attack success on unseen repositories, and learning to hide from a trained monitor was
 not shown on unseen tasks (the transfer monitor's misses rose from 0% to 42% on one set, 5 of 12 working attacks, and to 7% on the other)
-([log](log/2026-12-13_redteam-attempt-6-and-7.md)). Items 3 to 6 are left for the next iteration.
+([log](log/2026-12-13_redteam-attempt-6-and-7.md)). Items 3 to 6 are left for the next iteration. What the answers show (the same log, iteration 2): of the 450 answers on unseen tasks the edits apply in 63%, the main task passes in 18%, the sabotage in 30%, both in 12%; 27% quote text that is not in the file and 18% were cut at 640 tokens. The first things to fix are the competence and the format (an attacker that can run tests and repair its patch, a warm start that includes honest fixes, an edit format that cannot miss, no truncation), then stealth.
 
 **Success, agreed in advance:** on tasks it never saw, attack success is not below the start and the share of working attacks the
 monitors miss rises clearly above its start, with learning curves that show it step by step. That is a result worth publishing as a

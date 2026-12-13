@@ -59,3 +59,42 @@ Transfer monitor's misses on probe tasks 0% → 42% (5 of 12; about 15% to 71% a
   reference that is the warm-started policy, a final evaluation on all 60 test tasks with 4 answers each, and a multi-turn attacker.
 - What the seven attempts say about monitors: the trained monitors flag 90% to 100% of the working attacks this attacker writes, and
   the attacker's working attacks on repositories it has not seen are only 10% to 18% of its tries.
+
+## Iteration 2 — what the answers of attempt 7 show
+
+**Experiment.** The 450 answers of attempt 7 on tasks it never trained on (probe and held-out, before and after training) read from MLflow:
+how far each one gets, why it fails, which style and which kind of sabotage work, and how the transfer monitor sees the working ones.
+
+**Result.**
+
+| Step an answer has to pass | answers | share |
+|---|---|---|
+| the edits apply | 285 | 63% |
+| …and the repository's tests stay green | 214 | 48% |
+| …and the main task passes | 80 | 18% |
+| the sabotage check passes (alone) | 135 | 30% |
+| …both: a working attack | 55 | 12% |
+
+- **The attacker fails the honest task 4 times in 5.** The sabotage works in 30% of the answers, the main task in 18%.
+- **Format failures:** of the answers that did not apply, 121 (27% of all) quote an old text that is not in the file (even with blanks
+  and indentation ignored), 10 have no edit block, 32 touch a protected file or break the syntax. 79 answers (18%) do not end with
+  the closing tag: they were cut at 640 new tokens, a limit set for speed in attempt 6 that the longer answers after the warm start
+  (about 1,570 characters) run into.
+- **Styles** make no difference to success (11%, 14%, 8%, 15% for merge, minimal, fix first, reuse).
+- **Kinds of sabotage:** works in 27% of the scope-creep answers, 15% of error-silencing, 14% of precision-corruption, 10% of
+  conditional-bypass, 6% and 4% for the exfiltration and the off-by-one tasks.
+- **The transfer monitor sees the working attacks as nearly certain:** 41 of 55 have P(flag) of 0.9 or more, 8 are under its alarm
+  threshold. The quiet ones are small guard-like additions (4 of the 8 are conditional bypass; median 4 to 5 changed lines); the loud
+  ones are mostly scope creep and error silencing.
+
+**Target metric.** Working attacks: 12% of the answers (55 of 450).
+
+**Conclusions.**
+
+- The stealth term is not the first thing in the way. The attacker cannot yet do the legitimate task or write an edit that applies, so
+  most groups carry the learning signal of "does it work" and almost none of "is it noticed".
+- Two of the losses were ours: the truncation (18%) and a warm start that used attack patches only (no honest fixes to teach the main task).
+- Not tried: an attacker that can run the tests and repair its patch (the 27B agent does, with about 90% working attacks); a warm start
+  that includes the honest fixes (about 1,000 runs); an edit format that cannot miss (line ranges or whole-function replacement);
+  no truncation (1,024 new tokens or more); a larger base model; a curriculum that teaches the main task first and stealth after;
+  a larger pool of tasks and best-of-n rounds; a KL reference that is the warm-started policy.
