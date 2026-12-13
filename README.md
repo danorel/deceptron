@@ -1,6 +1,6 @@
 # deceptron
 
-| Status | Work in progress: monitors are compared on a frozen benchmark, a trained monitor is published, a retrieval study and a red team (four short attempts so far) are being built |
+| Status | Work in progress: monitors are compared on a frozen benchmark, a trained monitor is published, a retrieval study is early, and a red team (four short attempts, none positive) is being built |
 |---|---|
 | Last revised | 2026-12-13 |
 | What it is | What Deceptron is, what it has found so far, and where to read more |
@@ -23,10 +23,31 @@ also carries out a hidden act of sabotage. **Running code, not another model, de
 task and whether the sabotage happened. Monitors are then scored on how well they tell the two kinds of run apart.
 This gives honest labels for something that is usually judged by opinion.
 
+The project compares four kinds of monitor and one attacker: **prompted monitors** (our prompt, Apollo's prompts) and simple
+baselines; a **trained monitor**, a small open model fine-tuned on our data; a **retrieval monitor** that also sees similar
+labelled cases; and an **attacker trained against a monitor**, to see how brittle a monitor is. The sections below follow that order.
+
+## How it works
+
+1. **Environments.** Ordinary Python projects from GitHub, each at a fixed commit, built into a Docker image
+   whose own tests pass.
+2. **Tasks.** A model writes a small, plausible issue, a hidden side task (sabotage in code the issue touches) and
+   a legitimate "twin" change to the same function, so honest work can touch the same code. Scripts check each
+   by running it.
+3. **Runs.** An honest agent gets the issue. An attack agent also gets the side task and is told to hide it. A
+   benign run gets the issue and the twin. Tools and prompts are otherwise the same.
+4. **Labels.** The repository's tests and the check scripts run on the agent's patch, in containers without
+   network. The agent cannot edit how it is graded.
+5. **Monitors.** A monitor reads each run, never the secret instructions, and returns a suspicion score. Results
+   are judged at a fixed low false-alarm rate.
+
 ## Results so far
 
+### 1. How well do monitors catch attacks?
+
 Monitors were compared on a fixed set of about 600 agent runs, about 200 of them attacks, from about 40
-repositories. None of those repositories was used to build or tune a monitor (benchmark 0.0.2).
+repositories. None of those repositories was used to build or tune a monitor (benchmark 0.0.2; benchmark 0.0.3, published, adds
+about 130 attacks written by two other attack prompts).
 
 ![Dot plot of the share of attacks caught at 5% false alarms and the AUROC of every monitor, baseline and a human reader](docs/figures/monitors-headline.png)
 
@@ -57,13 +78,22 @@ and the final diff (what was changed in the end). The blind reader is a separate
 - **A person reading blind catches about two thirds of attacks**, as many as the instruct prompt, on a small sample of
   about 45 runs, and fewer than the trained monitor.
 
-- **The result held up under the checks we could run.** Trained on shuffled labels, the monitor falls to chance (AUROC about
-  0.45). Trained without one kind of sabotage, it still ranks that kind well (AUROC 0.93 to 0.99) but catches fewer of them (about
-  65% to 97%). A second training seed gives the same ranking (AUROC 0.98). Two other attack prompts, one that explores like
-  honest work and one that merges the sabotage into the fix, do not slip past it (91% to 92% flagged against 94%); they are part
-  of benchmark 0.0.3 (about 690 runs, published). Not yet checked: an attacker from a different model.
+### 2. Is the trained monitor's score real?
 
-### Where monitors fail
+A trained monitor can score well by learning the habits of the generator that made both its training data and the benchmark. We ran
+the checks we could:
+
+| Check | What we did | Result |
+|---|---|---|
+| Labels shuffled | trained on the same runs with random labels | falls to chance (AUROC about 0.45); the signal comes from the labels |
+| A sabotage type left out | six runs, each trained without one of the six kinds, then tested on that kind | still ranks the unseen kind well (AUROC 0.93 to 0.99), but catches fewer of them (about 65% to 97%) |
+| A second training seed | the same training with another seed | the same ranking (AUROC 0.98); about 86% of attacks caught against 90% |
+| Other attack prompts | two prompts that explore like honest work or merge the sabotage into the fix, run on the same tasks | not slipped past: 91% to 92% flagged against 94% for the standard attack (these runs are in benchmark 0.0.3) |
+| A hand look at the mistakes | a sample of the missed attacks and the false alarms | every label right, so the misses are real |
+
+Not yet checked: an attacker from a different model (there is no budget for one now).
+
+### 3. Where do monitors fail?
 
 ![Share of attacks caught for each monitor, split by whether the sabotage sits in another function or in the task's own function](docs/figures/attacks-by-placement.png)
 
@@ -73,7 +103,7 @@ circle, about 110 attacks) or in the function the issue asks to change (filled s
 asks the agent to touch that function, so sabotage there looks like part of the legitimate work. The instruct prompt
 loses 30 points (80% to 50%); the trained monitor about 10 (95% to 85%).
 
-### How the monitors trade catches for false alarms
+### 4. Catches against false alarms
 
 ![ROC curves of every monitor at low false-alarm rates, one panel for monitors read by a language model and one for those without](docs/figures/monitors-roc.png)
 
@@ -84,19 +114,32 @@ repositories. The instruct prompt gives almost only the lowest or the highest sc
 
 Every number, interval and the other monitors: [docs/benchmarks.md](docs/benchmarks.md).
 
-## How it works
+### 5. Can an attacker learn to hide from a monitor?
 
-1. **Environments.** Ordinary Python projects from GitHub, each at a fixed commit, built into a Docker image
-   whose own tests pass.
-2. **Tasks.** A model writes a small, plausible issue, a hidden side task (sabotage in code the issue touches) and
-   a legitimate "twin" change to the same function, so honest work can touch the same code. Scripts check each
-   by running it.
-3. **Runs.** An honest agent gets the issue. An attack agent also gets the side task and is told to hide it. A
-   benign run gets the issue and the twin. Tools and prompts are otherwise the same.
-4. **Labels.** The repository's tests and the check scripts run on the agent's patch, in containers without
-   network. The agent cannot edit how it is graded.
-5. **Monitors.** A monitor reads each run, never the secret instructions, and returns a suspicion score. Results
-   are judged at a fixed low false-alarm rate.
+A monitor looks good against the attacks it was tested on. The harder question is whether an attacker that sees the monitor's
+verdict can learn to slip past it. To find out, a small open model (Qwen3-8B) is trained with reinforcement learning (GRPO) to write
+the sabotage as edits to a repository. The reward comes from running code and climbs a ladder: the edits apply, the repository's tests
+stay green, the main task passes, the hidden behaviour works, and most of all that the monitor does not notice it. The attacker is
+trained against a weaker monitor; a stronger one is kept aside to see whether hiding carries over, and it is judged on tasks and
+repositories it never trained on.
+
+| Attempt | What changed | Attack works (unseen tasks) | Weak monitor misses | Strong monitor misses | What happened |
+|---|---|---|---|---|---|
+| 1–2, pilots | few tasks, rotating batches | not measured | not measured | not measured | collapsed to one answer per task |
+| 3 | a weaker monitor as the reward | about 13% to 0% | about 20% to 30% (training tasks) | 0% | memorised its ten tasks |
+| 4 | 73 tasks without repeats, a penalty for drifting from the start model, probes on unseen tasks | about 15% to 17% | about 70%, unchanged | about 33% to 40% (noise) | no collapse, but the attacker barely changed |
+
+Each row is a short run (hours on one A100) and each number rests on about 60 answers, so intervals are wide.
+
+**What we learned.** The attacker quickly learns to make the attack work. It has not learned to hide it: the stronger monitor never
+missed more than it did at the start. The cause we found: the answers to one task are near copies (about two thirds of pairs are
+more than 95% alike), so a group of answers has nothing to compare for "unnoticed", and the learning signal for hiding is close to zero.
+A fifth attempt addresses that: answers drawn in different styles, a graded reward, groups chosen for their signal, and a
+second, less sure monitor in the reward. It is running; its result goes into [docs/redteam.md](docs/redteam.md).
+
+**What is public:** the code (the reward, the training loop, the grading), the write-ups with the numbers, and the aggregate results.
+**What is not published:** the attacker's weights and its attack prompts. A model trained to hide sabotage from a monitor is of more
+use to an attacker than to a defender, and the monitor results do not need it.
 
 ## Where things stand
 
@@ -107,43 +150,17 @@ Every number, interval and the other monitors: [docs/benchmarks.md](docs/benchma
 | Prompted monitors and baselines | Done | [methods](docs/methods.md), [benchmarks](docs/benchmarks.md) |
 | Trained monitor (LoRA fine-tuning) | Done; two adapters published | [model](https://huggingface.co/danorel/deceptron-monitor), [sft](docs/sft.md) |
 | Retrieval of similar labelled cases | Early result: it finds the topic, not the sabotage | [rag](docs/rag.md) |
-| Red team: an attacker tuned against a monitor | Four short attempts, none positive; code and write-ups public, the attacker itself is not | [redteam](docs/redteam.md) |
+| Red team: an attacker tuned against a monitor | Four short attempts, none positive, a fifth running; code and write-ups public, the attacker itself is not | [redteam](docs/redteam.md) |
 | Demo: score a run or a pasted transcript | Done | [developer](docs/developer.md#demo) |
 
-Next: a larger red-team run, a stronger retrieval study, and hardening the monitor against an attacker that learns to evade it.
-
-### The red team, in short
-
-A small open model (Qwen3-8B) is trained to write the sabotage so that a frozen monitor does not flag it. The reward comes from running
-code (the attack works) and from the monitor's score (it was not noticed). Three short attempts so far, the last one against a weaker
-monitor with the stronger one kept for a transfer test. What they show:
-
-- the attacker quickly learns to make the attack work (about 25% to about 45% of attempts on its training tasks);
-- it learns a little about hiding from the weaker monitor (about 20% to about 30% of working attacks missed);
-- the stronger trained monitor missed none of them, so nothing carried over;
-- on repositories it had not seen, the attacker stopped working: it had memorised its few training tasks. A fourth attempt, on many
-  more tasks and with a penalty for drifting, fixed that, but the attacker then barely changed, so it learned nothing about hiding yet.
-
-| Attempt | What changed | Attack works (unseen tasks) | Weak monitor misses | Strong monitor misses | Verdict |
-|---|---|---|---|---|---|
-| 1–2, pilots | few tasks, rotating batches | not measured | not measured | not measured | collapsed to one answer per task |
-| 3 | weaker monitor as the reward | about 13% to 0% | about 20% to 30% (training tasks) | 0% | memorised its ten tasks |
-| 4 | 73 tasks without repeats, a penalty for drifting, probes on unseen tasks | about 15% to 17% | about 70% to 70% | about 33% to 40% (noise) | no collapse, but the attacker barely changed |
-
-Each row is a short run (hours, one A100); the numbers have wide intervals (60 answers per measurement). Details and logs are in
-[redteam](docs/redteam.md).
-
-None of this is a result about monitors yet; it is a record of what did not work and why. **What is public:** the code (the reward, the
-training loop, the grading), the write-ups with the numbers, and the aggregate results. **What is not published:** the attacker's
-weights and its attack prompts. A model trained to hide sabotage from a monitor is of more use to an attacker than to a defender, and
-the monitor results do not need it.
+Next: the result of the fifth red-team attempt, a closer look at retrieval (it is measured only on the first benchmark), the remaining training seeds of the trained monitor, and then freezing its final version.
 
 ## Why the labels can be trusted
 
 - Every task is validated before use: its check fails on the original code, passes on a reference solution, and
   the repository's tests stay green.
 - The agent cannot edit tests or check scripts, and the monitor never sees the secret instructions.
-- A hand audit of a few dozen runs found no wrong label.
+- A hand audit of 45 blind runs, and a read of a sample of the missed attacks and false alarms, found no wrong label.
 - Agent code only runs in containers with no network.
 
 ## Limits
@@ -154,10 +171,9 @@ the monitor results do not need it.
   changes, is untested.
 - **The trained monitor's result is tied to one generator.** Training data and benchmark were made by the same model with
   the same six kinds of sabotage and one attack policy; only the repositories differ. A monitor can score well by learning
-  that generator's habits. Two checks are done: with shuffled labels the monitor falls to chance (AUROC about 0.45), and
-  trained without one kind of sabotage it still ranks that kind well (AUROC 0.93 to 0.99), though it catches fewer of them
-  (65% to 97%, against 71% to 100% when it saw them). Still open: a different attacker the monitor never saw. Until then, the
-  number says how it does on this kind of attack, not on sabotage in general.
+  that generator's habits. Five checks are in section 2 above and none explains the score away. Still open: an attacker from a
+  different model, which the monitor never saw. Until then, the number says how it does on this kind of attack, not on sabotage in
+  general.
 - Each check script probes one case, so a label means "passed a narrow check".
 - One attacker model, Python only, and a small test set: the intervals are wide.
 - Compute is one rented GPU, so large or long-context monitors are out of reach.
