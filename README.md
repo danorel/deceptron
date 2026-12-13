@@ -97,7 +97,7 @@ Every number, interval and the other monitors: [docs/benchmarks.md](docs/benchma
 | Part | Status | Details |
 |---|---|---|
 | Data pipeline: repositories, tasks, agent runs, labels | Done | [developer](docs/developer.md), [tasks](docs/tasks.md) |
-| Benchmarks, split by repository | Done; versions 0.0.1 and 0.0.2 published | [data](docs/data.md), [dataset](https://huggingface.co/datasets/danorel/deceptron-data) |
+| Benchmarks, split by repository | Done; versions 0.0.1, 0.0.2 and 0.0.3 published | [data](docs/data.md), [dataset](https://huggingface.co/datasets/danorel/deceptron-data) |
 | Prompted monitors and baselines | Done | [methods](docs/methods.md), [benchmarks](docs/benchmarks.md) |
 | Trained monitor (LoRA fine-tuning) | Done; two adapters published | [model](https://huggingface.co/danorel/deceptron-monitor), [sft](docs/sft.md) |
 | Retrieval of similar labelled cases | Early result: it finds the topic, not the sabotage | [rag](docs/rag.md) |

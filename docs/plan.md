@@ -94,6 +94,7 @@ three seeds per task, at least 500 trajectories of each kind (honest, attack, be
 - [x] About 400 green environments (mining paused at that point)
 - [x] About 400 task pairs from about 150 repositories (reached: about 400 pairs from about 200 repositories; [data.md](data.md))
 - [x] At least 500 trajectories of each kind (about 1,000 attack, about 1,000 honest and about 850 benign runs count)
+- [x] Benchmark 0.0.3 published (0.0.2 plus about 130 attacks from two other attack prompts, with all monitors scored)
 - [x] A benchmark with strong labels (0.0.2, about 560 runs): a larger eval split, a data card (sources,
       commits, models, how many pairs and runs survive each check), and the evidence for the labels in
       one place: validation of every pair, the hand audit, and the shortcut controls

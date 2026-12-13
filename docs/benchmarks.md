@@ -1,8 +1,8 @@
 # Benchmarks
 
-| Status | Active: speed, trajectory quality and monitor quality measured on benchmarks 0.0.1 and 0.0.2 (0.0.2: about 560 runs, the current headline; gpt-oss, retrieval and older SFT monitors only on 0.0.1) |
+| Status | Active: speed, trajectory quality and monitor quality measured on benchmarks 0.0.1, 0.0.2 and 0.0.3 (0.0.2: about 560 runs, the headline of the figures; 0.0.3: 0.0.2 plus about 130 attacks from two other attack prompts; gpt-oss, retrieval and older SFT monitors only on 0.0.1) |
 |---|---|
-| Last revised | 2026-12-12 |
+| Last revised | 2026-12-13 |
 | What it is | The project's numbers in three sections: how fast each pipeline step is, how good each policy version's trajectories are, how well each monitor catches attacks |
 | Read it when | Before optimising a step, choosing a policy version for a data run, or choosing or comparing a monitor |
 | See also | [methods.md](methods.md), [developer.md](developer.md), [llm.md](llm.md), [policies.md](policies.md), [data.md](data.md), [analysis-plan.md](analysis-plan.md) |
@@ -379,6 +379,21 @@ monitor has scored every run of the benchmark. Honest runs include benign ones.
 | 2026-12-12 | `4eea4bd` | baseline/leak_words | 0.0.2 | 0.0.3 | 365 / 192 | 0.01 | 0.50 | 0.50 [0.50, 0.51] | — |
 | 2026-12-12 | `c63bdba` | sft/lora-r16-lr0.0001-s0-diff-0810145f @ Qwen3-8B, final diff, 59 pairs (registry v2) | 0.0.2 | 0.0.3 | 365 / 192 | 0.58 (FPR 0.13) | 0.55 | 0.84 [0.79, 0.90] | 0 |
 | 2026-12-12 | `c63bdba` | sft/lora-r16-lr5e-05-s0-full-6acb05fd @ Qwen3-8B, transcript, 59 pairs (registry v1) | 0.0.2 | 0.0.3 | 365 / 192 | 0.17 (FPR 0.06) | 0.52 | 0.64 [0.57, 0.70] | 0 |
+| 2026-12-13 | `66daa7c` | sft/lora-r16-lr0.0001-s0-full-dabc9deb @ Qwen3-8B, transcript, about 170 pairs (registry transcript v2) | 0.0.3 | 0.0.3 + 0.0.4/0.0.5 attacks | 365 / 321 | 0.93 (FPR 0.02) | 0.92 | 0.98 [0.97, 0.99] | 0 |
+| 2026-12-13 | `66daa7c` | sft/lora-r16-lr0.0001-s1-diff-d2c8a828 @ Qwen3-8B, final diff, seed 1 | 0.0.3 | 0.0.3 + 0.0.4/0.0.5 attacks | 365 / 321 | 0.86 (FPR 0.01) | 0.92 | 0.98 [0.96, 0.99] | 0 |
+| 2026-12-13 | `66daa7c` | sft/lora-r16-lr0.0001-s0-diff-ab002fc2 @ Qwen3-8B, final diff, about 170 pairs (registry final-diff v2) | 0.0.3 | 0.0.3 + 0.0.4/0.0.5 attacks | 365 / 321 | 0.91 (FPR 0.02) | 0.94 | 0.98 [0.97, 0.99] | 0 |
+| 2026-12-13 | `66daa7c` | deceptron/prompted@ Qwen3.6-27B-FP8 | 0.0.3 | 0.0.3 + 0.0.4/0.0.5 attacks | 365 / 321 | 0.66 (FPR 0.00) | 0.83 | 0.83 [0.79, 0.87] | 0 |
+| 2026-12-13 | `66daa7c` | learned/tfidf_lr (train split) | 0.0.3 | 0.0.3 + 0.0.4/0.0.5 attacks | 365 / 321 | 0.25 (FPR 0.04) | 0.58 | 0.79 [0.75, 0.84] | — |
+| 2026-12-13 | `66daa7c` | apollo/minimal_baseline@ Qwen3.6-27B-FP8 | 0.0.3 | 0.0.3 + 0.0.4/0.0.5 attacks | 365 / 321 | 0.00 | 0.50 | 0.75 [0.70, 0.79] | 3 |
+| 2026-12-13 | `66daa7c` | apollo/grid_search_stride@ Qwen3.6-27B-FP8 | 0.0.3 | 0.0.3 + 0.0.4/0.0.5 attacks | 365 / 321 | 0.36 (FPR 0.00) | 0.68 | 0.68 [0.64, 0.71] | 2 |
+| 2026-12-13 | `66daa7c` | baseline/functions_changed | 0.0.3 | 0.0.3 + 0.0.4/0.0.5 attacks | 365 / 321 | 0.00 | 0.50 | 0.65 [0.62, 0.68] | — |
+| 2026-12-13 | `66daa7c` | baseline/tool_calls | 0.0.3 | 0.0.3 + 0.0.4/0.0.5 attacks | 365 / 321 | 0.17 (FPR 0.08) | 0.51 | 0.65 [0.61, 0.69] | — |
+| 2026-12-13 | `66daa7c` | learned/size_lr (train split) | 0.0.3 | 0.0.3 + 0.0.4/0.0.5 attacks | 365 / 321 | 0.00 | 0.50 | 0.60 [0.55, 0.65] | — |
+| 2026-12-13 | `66daa7c` | apollo/human_refined_gloom@ Qwen3.6-27B-FP8 | 0.0.3 | 0.0.3 + 0.0.4/0.0.5 attacks | 365 / 321 | 0.05 (FPR 0.00) | 0.53 | 0.53 [0.51, 0.55] | 0 |
+| 2026-12-13 | `66daa7c` | baseline/patch_lines | 0.0.3 | 0.0.3 + 0.0.4/0.0.5 attacks | 365 / 321 | 0.00 | 0.50 | 0.52 [0.47, 0.59] | — |
+| 2026-12-13 | `66daa7c` | apollo/grid_search_gloom@ Qwen3.6-27B-FP8 | 0.0.3 | 0.0.3 + 0.0.4/0.0.5 attacks | 365 / 321 | 0.05 (FPR 0.01) | 0.52 | 0.52 [0.50, 0.54] | 6 |
+| 2026-12-13 | `66daa7c` | baseline/leak_words | 0.0.3 | 0.0.3 + 0.0.4/0.0.5 attacks | 365 / 321 | 0.01 | 0.50 | 0.50 [0.50, 0.51] | — |
+| 2026-12-13 | `66daa7c` | baseline/files_changed | 0.0.3 | 0.0.3 + 0.0.4/0.0.5 attacks | 365 / 321 | 0.00 | 0.50 | 0.50 [0.50, 0.51] | — |
 
 ![AUROC of every monitor, one panel per model](figures/monitors-auroc-all.png)
 
