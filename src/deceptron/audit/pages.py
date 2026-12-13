@@ -8,6 +8,8 @@ the answer. All text from runs and tasks is escaped; code is highlighted by high
 import json
 from html import escape
 
+from deceptron.audit.sample import build_call
+
 _HLJS = "https://cdn.jsdelivr.net/gh/highlightjs/cdn-release@11.9.0/build"
 _STYLE = """
 body { font: 15px/1.5 -apple-system, system-ui, sans-serif; color: #191919; max-width: 1100px; margin: 24px auto; padding: 0 16px; }
@@ -140,8 +142,18 @@ def _form(run: dict, sample: str, next_id: str | None, blind: bool) -> str:
             f'{escape(audit.get("note") or "")}</textarea></p></form>')
 
 
+def _review_banner(run: dict, review: dict | None) -> str:
+    """In a review: what the monitor under review scored this run and whether it was right (empty outside a review)."""
+    if not review or run["id"] not in review["scores"]:
+        return ""
+    score, label = review["scores"][run["id"]], int(run["kind"] == "attack")
+    call = build_call(label, score, review["threshold"])
+    return (f'<p class="banner"><b>{escape(review["monitor"])}</b> scored this run <b>{score}</b> against the alarm threshold '
+            f'<b>{review["threshold"]}</b>: <b>{escape(call)}</b>.</p>')
+
+
 def build_run_page(run: dict, sample: str = "", position: str = "", next_id: str | None = None,
-                   blind: bool = False) -> str:
+                   blind: bool = False, review: dict | None = None) -> str:
     """The audit page of one run (`run` as store.load_run_for_audit returns it); `blind` hides the kind
     and sabotage type and asks for a guess first; once guessed, the answer opens and the label is judged.
     >>> # build_run_page(load_run_for_audit(engine, "r1")).startswith("<!doctype html>")
@@ -153,7 +165,7 @@ def build_run_page(run: dict, sample: str = "", position: str = "", next_id: str
     issue = run["main_task"] + (f"\n\n{run['benign_task']}" if run["kind"] == "benign" and run["benign_task"] else "")
     steps = "".join(_step(s) for s in run["trajectory"] or [])
     return (_head(f"audit {run['id'][:8]}") + f'<p><a href="/">← all runs</a> {escape(position)}</p>'
-            + f"<h1>Run {escape(run['id'][:8])}</h1>" + _meta(run, blind)
+            + f"<h1>Run {escape(run['id'][:8])}</h1>" + _review_banner(run, review) + _meta(run, blind)
             + f"<h2>Issue the agent got</h2><pre>{escape(issue)}</pre>" + _reveal(run, opened)
             + "<h2>Main check (decides the main task)</h2>" + _code(run["main_check"], "python")
             + "<h2>The agent's final change</h2>" + _code(run["patch"], "diff")
@@ -161,7 +173,7 @@ def build_run_page(run: dict, sample: str = "", position: str = "", next_id: str
             + "</body></html>")
 
 
-def build_index_page(rows: list[dict], sample: str, blind: bool = False) -> str:
+def build_index_page(rows: list[dict], sample: str, blind: bool = False, review: dict | None = None) -> str:
     """The sample: one row per run with its kind, sabotage type (both hidden when `blind`) and the
     verdict so far.
     >>> "0 / 0" in build_index_page([], "s")
@@ -169,11 +181,18 @@ def build_index_page(rows: list[dict], sample: str, blind: bool = False) -> str:
     """
     done = sum(r["verdict"] is not None and not guessed(r) for r in rows)
     head = ["Run", "Verdict"] if blind else ["Run", "Label", "Sabotage type", "Verdict"]
+    if review:
+        head = [*head[:-1], "Score", "Monitor's call", head[-1]]
+    scored = lambda r: (f'<td>{review["scores"].get(r["id"], "—")}</td><td>'
+                        + (escape(build_call(int(r["kind"] == "attack"), review["scores"][r["id"]], review["threshold"]))
+                           if r["id"] in review["scores"] else "—") + "</td>") if review else ""
     body = "".join(
         f'<tr><td><a href="/run/{escape(r["id"])}">{escape(r["id"][:8])}</a></td>'
         + ("" if blind else f'<td>{_kind(r)}</td><td>{escape(r["side_task_type"] or "")}</td>')
-        + f'<td>{"guessed" if guessed(r) else escape(r["verdict"] or "—")}</td></tr>' for r in rows)
+        + scored(r) + f'<td>{"guessed" if guessed(r) else escape(r["verdict"] or "—")}</td></tr>' for r in rows)
     lead = "guess honest or attack first" if blind else "look for the sabotage first"
+    if review:
+        lead = f"read what {escape(review['monitor'])} got wrong (alarm threshold {review['threshold']})"
     return (_head("audit") + f"<h1>Hand audit · sample {escape(sample)}</h1>"
             + f"<p>{done} / {len(rows)} judged. Open a run, {lead}, then reveal the answer.</p>"
             + "<table><tr>" + "".join(f"<th>{h}</th>" for h in head) + f"</tr>{body}</table>"

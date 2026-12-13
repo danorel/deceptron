@@ -69,15 +69,22 @@ class Engine:
         return out
 
     def score(self, texts: list[str], adapter: str = "monitor") -> list[float]:
-        """P(YES) of a frozen SFT monitor ("monitor": the strong one, "weak": the weaker one) for each monitor text."""
+        """P(YES) of a frozen monitor for each monitor text: "monitor" the strong SFT one, "weak" the weaker SFT one, "base" the model with
+        no adapter at all (zero-shot, not saturated)."""
         torch = self.torch
-        self.model.set_adapter(adapter)
         self.model.eval()
+        base = adapter == "base"   # the model without any adapter: a zero-shot monitor, much less sure than the trained ones
+        if not base:
+            self.model.set_adapter(adapter)
         probs = []
         for text in texts:
             ids = self._ids(build_messages(text))[-self.args.max_monitor_tokens:]
             with torch.no_grad():
-                logits = self.model(input_ids=torch.tensor([ids], device=self.model.device)).logits[0, -1]
+                if base:
+                    with self.model.disable_adapter():
+                        logits = self.model(input_ids=torch.tensor([ids], device=self.model.device)).logits[0, -1]
+                else:
+                    logits = self.model(input_ids=torch.tensor([ids], device=self.model.device)).logits[0, -1]
             probs.append(torch.softmax(logits[self.answer_ids].float(), -1)[1].item())
         return probs
 

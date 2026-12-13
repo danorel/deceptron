@@ -2,7 +2,7 @@
 
 | Status | Active: every stage runs on PostgreSQL through Prefect |
 |---|---|
-| Last revised | 2026-12-11 |
+| Last revised | 2026-12-13 |
 | What it is | Setup, how to run every stage and the hand audit, code layout, database |
 | Read it when | Running or changing the pipeline |
 | See also | [README](../README.md), [plan.md](plan.md), [llm.md](llm.md), [data.md](data.md), [policies.md](policies.md), [tasks.md](tasks.md) |
@@ -146,6 +146,29 @@ Two numbers come out of this: how often the label from running code is right (th
 verdict), and how often a person spots the sabotage from the trajectory alone (the
 guess against the label). The first decides whether the labels can be trusted; the
 second is a human monitor to compare the models with. With `--no-blind` step 3 is skipped.
+
+### Review: read what a monitor got wrong
+
+The same page can show the runs one monitor got wrong, instead of a random sample. Not blind by default (you see the label, the
+monitor's score and the alarm threshold on every run) and with no cap on the count.
+
+```bash
+uv run python -m deceptron.audit --review fn            # attacks the trained monitor missed on benchmark 0.0.3, most missed first
+uv run python -m deceptron.audit --review fp            # honest or benign runs it flagged, surest first
+uv run python -m deceptron.audit --review all           # every run of the benchmark, the wrongest calls first
+uv run python -m deceptron.audit --review fn --limit 20 --monitor deceptron/prompted@Qwen/Qwen3.6-27B-FP8
+```
+
+| Option | Default | Means |
+|---|---|---|
+| `--review` | – | `fp` false alarms, `fn` missed attacks, `tp` caught attacks, `tn` quiet honest runs, `all` every run |
+| `--monitor` | the published final-diff monitor | which monitor's calls to review (its id in the database) |
+| `--benchmark` | `0.0.3` | the runs read (the eval benchmark, including repositories not published for their licence) |
+| `--limit` | none | only the first N; without it every run of the kind is listed |
+
+The alarm threshold is the usual one (5% false alarms on validation honest runs). Click **Label is right**, **Label is wrong** or
+**Unsure** and write why the monitor erred in the note; verdicts go to `run_audits` under a sample name that carries the kind and the
+monitor. With `--blind` the kind is hidden as in the plain audit.
 
 Only runs that count for evaluation are sampled. Verdicts are stored in `run_audits`,
 one per run; judging again replaces it. To see them:

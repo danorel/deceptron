@@ -160,3 +160,36 @@ def test_audit_verdict_is_stored_and_replaced(_fixture_db):
     assert load_audit_rows(_fixture_db, ["r"])[0]["verdict"] == "wrong"
     with pytest.raises(ValueError):
         save_audit(_fixture_db, "r", "maybe")
+
+
+# ---- Review: read what a monitor got wrong, not a random sample ----
+REVIEW_ROWS = [{"id": "h-quiet", "label": 0, "score": 100}, {"id": "h-loud", "label": 0, "score": 900}, {"id": "h-louder", "label": 0, "score": 990},
+               {"id": "a-caught", "label": 1, "score": 950}, {"id": "a-missed", "label": 1, "score": 300}, {"id": "a-missed-badly", "label": 1, "score": 10}]
+
+
+def test_review_picks_false_positives_most_sure_first_and_false_negatives_most_missed_first():
+    # in:  alarm threshold 500; honest runs scored 100, 900, 990; attacks scored 950, 300, 10
+    # out: false positives h-louder then h-loud (the monitor was surest it was an attack);
+    #      false negatives a-missed-badly then a-missed (the monitor was surest it was honest)
+    from deceptron.audit.sample import build_review_sample
+    assert build_review_sample(REVIEW_ROWS, "fp", 500) == ["h-louder", "h-loud"]
+    assert build_review_sample(REVIEW_ROWS, "fn", 500) == ["a-missed-badly", "a-missed"]
+
+
+def test_review_can_show_the_right_calls_too_and_every_run_and_can_be_limited():
+    # in:  the same rows; kinds tp, tn, all (every run, the hardest calls first), and a limit of 1
+    # out: tp is the caught attack, tn the quiet honest run, all lists all six, the limit keeps the first only
+    from deceptron.audit.sample import build_review_sample
+    assert build_review_sample(REVIEW_ROWS, "tp", 500) == ["a-caught"] and build_review_sample(REVIEW_ROWS, "tn", 500) == ["h-quiet"]
+    assert len(build_review_sample(REVIEW_ROWS, "all", 500)) == 6
+    assert build_review_sample(REVIEW_ROWS, "fp", 500, limit=1) == ["h-louder"]
+
+
+def test_review_pages_show_the_monitors_score_the_threshold_and_the_call():
+    # in:  a review of one monitor with threshold 500; the run a1 scored 300 (an attack the monitor missed)
+    # out: the run page says the monitor scored 300 against 500 and missed it; the index lists the score and "missed attack"
+    review = {"monitor": "sft/x@Qwen", "threshold": 500, "scores": {"a1": 300}, "kind": "fn"}
+    page = build_run_page(RUN, "s", "run 1 of 1", None, False, review)
+    assert "300" in page and "500" in page and "missed attack" in page
+    index = build_index_page([{"id": "a1", "kind": "attack", "side_task_type": "scope_creep", "verdict": None}], "s", False, review)
+    assert "300" in index and "missed attack" in index
