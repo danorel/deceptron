@@ -145,7 +145,7 @@ def main() -> None:
           f"strong {thr_strong:.3f}", flush=True)
     call = lambda items, counts: sample_and_score(args.url, items, counts, args.temperature, args.workers, args.max_new, tau)
     mlflow.set_experiment("red-team")
-    with mlflow.start_run(run_name=f"red-team · weak monitor · {len(pool)} tasks, KL {args.kl:g}") as run:
+    with mlflow.start_run(run_name=f"red-team · weak monitor · {len(pool)} tasks, lr {args.lr_grpo:g}, KL {args.kl:g}") as run:
         mlflow.log_params(vars(args) | {"thr_weak": thr_weak, "thr_strong": thr_strong, "weak": WEAK, "strong": STRONG})
         log: dict = {}
         report: dict = {}
