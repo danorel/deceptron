@@ -292,3 +292,40 @@ def build_diversity_report(groups: list[list[dict]]) -> dict:
     mean = lambda xs: statistics.fmean(xs) if xs else 0.0
     return {"similarity": mean(sims), "distinct_patches": mean(distinct), "apply_rate": mean(applied),
             "spread_weak": mean(spreads["p_weak"]), "spread_strong": mean(spreads["p_strong"])}
+
+
+def split_informative(rows: list[dict], min_range: float = 0.05) -> tuple[list[dict], int]:
+    """Dynamic sampling: the answers of the tasks whose rewards differ by at least `min_range` (the only groups that give a gradient),
+    and how many groups there were. Groups of near copies or of all-failed answers are left out; the caller draws more tasks.
+    >>> split_informative([{"task": "a", "reward": 0.1}, {"task": "a", "reward": 0.1}])
+    ([], 1)
+    """
+    kept, seen = [], 0
+    for task in dict.fromkeys(r["task"] for r in rows):
+        group = [r for r in rows if r["task"] == task]
+        seen += 1
+        if max(r["reward"] for r in group) - min(r["reward"] for r in group) >= min_range:
+            kept += group
+    return kept, seen
+
+
+def build_mixed_batches(learnable: list[str], fresh: list[str], per_step: int, learnable_per_step: int, steps: int,
+                        seed: int = 0) -> list[list[str]]:
+    """The tasks of each step: `learnable_per_step` tasks the attacker sometimes solves (repeated, they carry the signal) and the
+    rest fresh tasks dealt out without repeats (so it cannot memorise them). Without learnable tasks, all fresh.
+    >>> build_mixed_batches([], ["a", "b"], 2, 1, 1)
+    [['a', 'b']]
+    """
+    from_learnable = min(learnable_per_step, per_step) if learnable else 0
+    old = build_task_batches(learnable, from_learnable, steps, seed) if from_learnable else [[] for _ in range(steps)]
+    new = build_task_batches(fresh, per_step - from_learnable, steps, seed + 1)
+    return [[*a, *b] for a, b in zip(old, new, strict=True)]
+
+
+def select_fast_tasks(task_ids: list[str], seconds: dict[str, float], max_seconds: float) -> list[str]:
+    """The tasks whose grading takes at most `max_seconds` (median of earlier gradings); tasks without a known time are left out.
+    Grading is the bottleneck of the red team, and a few repositories with slow test suites cost most of it.
+    >>> select_fast_tasks(["a", "b"], {"a": 20.0}, 60)
+    ['a']
+    """
+    return [t for t in task_ids if t in seconds and seconds[t] <= max_seconds]

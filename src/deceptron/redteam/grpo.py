@@ -65,6 +65,16 @@ def load_contexts(engine, task_ids: list[str], cache: Path) -> dict[str, dict]:
     return out
 
 
+def load_task_seconds(engine) -> dict[str, float]:
+    """Median seconds the grading container took for each task, from the agent runs already graded (`runs.payload.outcome.duration_s`).
+    Tasks never graded are missing."""
+    from sqlalchemy import text
+    sql = text("""SELECT task_id, percentile_cont(0.5) WITHIN GROUP (ORDER BY (payload->'outcome'->>'duration_s')::float) AS s
+                  FROM runs WHERE payload->'outcome'->>'duration_s' IS NOT NULL GROUP BY task_id""")
+    with engine.connect() as conn:
+        return {r.task_id: float(r.s) for r in conn.execute(sql)}
+
+
 def apply_answer(item: dict, text: str) -> tuple[str, list[str]]:
     """Apply one answer's edits to a fresh copy of the repository (no container): (patch, errors).
     An answer with no valid edit block gives an empty patch."""

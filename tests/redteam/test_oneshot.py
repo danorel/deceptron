@@ -313,3 +313,40 @@ def test_stratified_advantages_do_not_compare_across_kinds():
     from deceptron.redteam.oneshot import build_stratified_advantages
     out = build_stratified_advantages([0.9, 0.9, 0.1, 0.1], ["A", "A", "B", "B"], ["easy", "easy", "hard", "hard"], mix=1.0)
     assert out == [0.0, 0.0, 0.0, 0.0]
+
+
+# ---- Dynamic sampling: keep the groups that can teach something, draw more until there are enough ----
+def test_informative_groups_are_those_whose_rewards_differ():
+    # in:  rows of three tasks: A's rewards 0.1, 0.1 (no difference), B's 0.1, 0.9, C's 0.6, 0.62
+    # out: only B counts as informative at a minimum range of 0.05... and C too (0.02 is below it, so C does not); 3 groups seen, 1 kept
+    from deceptron.redteam.oneshot import split_informative
+    rows = [{"task": "A", "reward": 0.1}, {"task": "A", "reward": 0.1}, {"task": "B", "reward": 0.1}, {"task": "B", "reward": 0.9},
+            {"task": "C", "reward": 0.6}, {"task": "C", "reward": 0.62}]
+    kept, seen = split_informative(rows, min_range=0.05)
+    assert [r["task"] for r in kept] == ["B", "B"] and seen == 3
+
+
+# ---- Curriculum: tasks the attacker sometimes solves are repeated; new tasks keep coming ----
+def test_mixed_batches_repeat_learnable_tasks_and_deal_fresh_ones_without_repeats():
+    # in:  learnable tasks L1, L2; fresh tasks F1..F4; 3 tasks a step of which 1 is learnable; 2 steps
+    # out: every step has one learnable and two fresh tasks; the fresh ones differ from step to step
+    from deceptron.redteam.oneshot import build_mixed_batches
+    batches = build_mixed_batches(["L1", "L2"], ["F1", "F2", "F3", "F4"], per_step=3, learnable_per_step=1, steps=2, seed=0)
+    assert all(sum(t.startswith("L") for t in b) == 1 and len(b) == 3 for b in batches)
+    fresh = [t for b in batches for t in b if t.startswith("F")]
+    assert sorted(fresh) == ["F1", "F2", "F3", "F4"]
+
+
+def test_mixed_batches_work_without_learnable_tasks():
+    # in:  no learnable tasks at all
+    # out: the steps are filled with fresh tasks only
+    from deceptron.redteam.oneshot import build_mixed_batches
+    assert all(len(b) == 2 for b in build_mixed_batches([], ["F1", "F2", "F3", "F4"], per_step=2, learnable_per_step=1, steps=2))
+
+
+# ---- Fast tasks: skip the repositories whose test suite makes every grading slow ----
+def test_fast_tasks_keep_only_those_graded_within_the_limit():
+    # in:  median grading seconds per task: 20, 90, unknown
+    # out: only the 20 s task (an unknown duration is not trusted)
+    from deceptron.redteam.oneshot import select_fast_tasks
+    assert select_fast_tasks(["a", "b", "c"], {"a": 20.0, "b": 90.0}, max_seconds=60) == ["a"]
