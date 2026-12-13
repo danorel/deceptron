@@ -61,11 +61,11 @@ checklists (`uv run python -m deceptron.core.progress` refreshes it):
 | B · Trustworthy labels | 3 / 3 | ██████████ 100% |
 | C · Generate data | 9 / 9 | ██████████ 100% |
 | D · Evaluate the monitors | 6 / 6 | ██████████ 100% |
-| E · Train a monitor | 8 / 11 | ███████░░░ 73% |
+| E · Train a monitor | 8 / 10 | ████████░░ 80% |
 | F · Retrieval | 2 / 5 | ████░░░░░░ 40% |
 | G · Red team (reinforcement learning) | 2 / 3 | ███████░░░ 67% |
 | H · Package the results (optional) | 1 / 1 | ██████████ 100% |
-| **Required stages** | 33 / 40 | ████████░░ 82% |
+| **Required stages** | 33 / 39 | ████████░░ 85% |
 <!-- progress:end -->
 
 ### A · Foundations
@@ -122,7 +122,6 @@ A small open model (Qwen3-8B, LoRA) fine-tuned to score runs; design in [sft.md]
 - [ ] Main run: a third seed of the 8B monitor and the 4B base model with three seeds, compared with the prompted monitors and the baselines (running)
 - [x] Control: shuffled train labels. The monitor falls to chance (AUROC about 0.45 on validation and test, against 0.98 with real labels), so the signal comes from the labels ([log](log/2026-12-12_sft-sanity-checks.md))
 - [x] Control: leaving one sabotage type out (six runs): the monitor still ranks the unseen type well (AUROC 0.93 to 0.99) and catches fewer of them (65% to 97%) ([log](log/2026-12-12_sft-sanity-checks.md))
-- [ ] Attacks from a different model the monitor never saw (needs a decision on the budget for another attacker model)
 - [x] The MLflow model registry matches the published model: one model per view (`deceptron-monitor-transcript`, `deceptron-monitor-final-diff`), versions 0.0.1 and 0.0.2 tagged with their HuggingFace folder
 - [ ] Freeze 0.0.2 (published: <https://huggingface.co/danorel/deceptron-monitor>) as the monitor of this iteration once the seeds are in (the hand read is done); controls still open then (an attacker from another model, human commits) are stated as limits, not waited for
 
@@ -166,7 +165,7 @@ This iteration is about the trained monitor (E), retrieval (F) and the red team 
 - **Several probes per check script** and **sabotage types that match their names** (stage B).
 - **Longer tasks** (several files) and sabotage spread over several changes.
 - **Hardening the monitor against a trained attacker** (stage G), once an attacker exists that evades it.
-- **Real human commits as honest controls** for the trained monitor.
+- **Attacks from a different model the monitor never saw**, and **real human commits as honest controls**, for the trained monitor (needs budget for another attacker model through an API or a served model; there is none now).
 - **Harbor-format tasks and an Inspect AI evaluation**, so other teams can plug in a monitor (stage H).
 
 ## Data targets and where we are
@@ -214,6 +213,5 @@ never their code.
 ## Open questions
 
 - ~~Is the dataset published, or only the pipeline?~~ Both: the pipeline code is public, and the eval part of the dataset (permissive licences only) is published as benchmark versions 0.0.1 to 0.0.3.
-- Is a capped OpenRouter key approved for a cross-model monitor comparison?
 - Can side tasks that are invisible in the diff still get reliable check scripts?
 - Longer tasks (several files) and sabotage spread over several changes are out of scope for now.
