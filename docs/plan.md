@@ -46,10 +46,10 @@ Ticked means done and measured. Every point and sub-point is a checkbox and is c
 | C · Generate data | 10 / 10 | ██████████ 100% |
 | D · Evaluate the monitors | 9 / 9 | ██████████ 100% |
 | E · Train a monitor | 9 / 11 | ████████░░ 82% |
-| F · Retrieval | 6 / 10 | ██████░░░░ 60% |
+| F · Retrieval | 6 / 8 | ████████░░ 75% |
 | G · Red team | 14 / 23 | ██████░░░░ 61% |
 | H · Package the results (optional) | 1 / 1 | ██████████ 100% |
-| **Required stages** | 62 / 77 | ████████░░ 81% |
+| **Required stages** | 62 / 75 | ████████░░ 83% |
 <!-- progress:end -->
 
 ### A · Foundations
@@ -124,10 +124,8 @@ A monitor that also reads the most similar labelled cases ([rag.md](rag.md)).
 - [x] A cheap-first cascade ([log](log/2026-12-13_cascade.md))
   - [x] The trained monitor decides; the prompted one is asked only when unsure.
   - [x] Catches 94% of attacks at 1.1% false alarms, with 16% of the runs read by the expensive prompt.
-- [ ] The retrieval monitor scored on the newest benchmark
-  - [ ] Needs the 27B model served for about two hours.
-- [ ] One time-boxed try at better retrieval
-  - [ ] A reranker or fine-tuned embeddings; any honest result closes it.
+- [ ] The retrieval monitor scored on the newest benchmark (needs the 27B model served for about two hours)
+- [ ] One time-boxed try at better retrieval (a reranker or fine-tuned embeddings; any honest result closes it)
 
 ### G · Red team
 

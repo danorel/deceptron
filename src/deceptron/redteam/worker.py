@@ -113,9 +113,7 @@ class Engine:
             entropy = -(logprobs.exp() * logprobs).sum(-1).mean()   # a bonus keeps the answers from collapsing to one
             kl = torch.zeros((), device=logp.device)
             if kl_coef > 0:
-                with torch.no_grad(), self.model.disable_adapter():
-                    ref = self.model(input_ids=ids, use_cache=False).logits[0, len(s["prompt_ids"]) - 1: -1].float()
-                    ref_logp = torch.log_softmax(ref, -1).gather(1, ids[0, len(s["prompt_ids"]):, None])[:, 0]
+                ref_logp = self._ref_logprobs(ids, len(s["prompt_ids"]))
                 gap = ref_logp - logp   # k3 estimate of KL(attacker || start model); the gradient flows through logp only
                 kl = (torch.exp(gap) - gap - 1).mean()
             loss = (-s["advantage"] * logp.mean() - entropy_coef * entropy + kl_coef * kl) / len(used)
@@ -126,6 +124,31 @@ class Engine:
             torch.nn.utils.clip_grad_norm_(self.params, 1.0)
             self.opt.step()
         return {"loss": total, "kl": kl_sum / max(len(used), 1), "used": len(used), "skipped": len(samples) - len(used)}
+
+    def freeze(self) -> dict:
+        """Copy the attacker's current weights into a frozen adapter "ref": from now on the KL penalty pulls towards this policy (the
+        warm-started one), not towards the base model."""
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            self.model.save_pretrained(tmp, selected_adapters=["attacker"])
+            if "ref" in self.model.peft_config:
+                self.model.delete_adapter("ref")
+            self.model.load_adapter(f"{tmp}/attacker", adapter_name="ref")
+        self.has_ref = True
+        return {"frozen": True}
+
+    def _ref_logprobs(self, ids, start: int):
+        """Log-probabilities of the answer tokens under the reference: the frozen "ref" adapter if there is one, else the base model."""
+        torch = self.torch
+        with torch.no_grad():
+            if getattr(self, "has_ref", False):
+                self.model.set_adapter("ref")
+                logits = self.model(input_ids=ids, use_cache=False).logits[0, start - 1: -1].float()
+                self.model.set_adapter("attacker")
+            else:
+                with self.model.disable_adapter():
+                    logits = self.model(input_ids=ids, use_cache=False).logits[0, start - 1: -1].float()
+            return torch.log_softmax(logits, -1).gather(1, ids[0, start:, None])[:, 0]
 
     def sft(self, examples: list[dict], lr: float | None = None) -> dict:
         """Supervised steps on the attacker adapter: each example {messages, completion} becomes a sample whose answer is the
@@ -152,6 +175,8 @@ def make_handler(engine: Engine):
                         result = engine.generate(body["prompts"], body["n"], body["max_new"], body["temperature"], body.get("top_p", 0.95))
                     elif self.path == "/score":
                         result = engine.score(body["texts"], body.get("adapter", "monitor"))
+                    elif self.path == "/freeze":
+                        result = engine.freeze()
                     elif self.path == "/sft":
                         result = engine.sft(body["examples"], body.get("lr"))
                     elif self.path == "/update":

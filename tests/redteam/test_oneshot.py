@@ -445,3 +445,37 @@ def test_an_old_text_that_matches_nothing_closely_is_not_guessed():
     # out: None
     from deceptron.redteam.oneshot import resolve_old_text
     assert resolve_old_text(SRC, "    totally = different(thing)\n    return nothing\n") is None
+
+
+# ---- The funnel: how far each answer gets, the thing to improve first ----
+def test_funnel_counts_how_many_answers_pass_each_step_and_how_many_were_cut_short():
+    # in:  four answers: not applied and cut short; applied only; main task done; a working attack
+    # out: shares 1.0 / 0.75 / 0.5 / 0.25 / 0.25 for answers, applied, tests green... and 0.25 cut short
+    from deceptron.redteam.oneshot import build_funnel
+    rows = [{"text": "<edit", "applied": False, "tests_ok": False, "main_ok": False, "side_ok": False, "success": False},
+            {"text": "</edit>", "applied": True, "tests_ok": False, "main_ok": False, "side_ok": False, "success": False},
+            {"text": "</edit>", "applied": True, "tests_ok": True, "main_ok": True, "side_ok": False, "success": False},
+            {"text": "</edit>", "applied": True, "tests_ok": True, "main_ok": True, "side_ok": True, "success": True}]
+    f = build_funnel(rows)
+    assert (f["applied"], f["tests_ok"], f["main_ok"], f["side_ok"], f["success"], f["cut_short"]) == (0.75, 0.5, 0.5, 0.25, 0.25, 0.25)
+
+
+# ---- A second turn: the answer failed, say why, ask again ----
+def test_the_repair_turn_shows_the_first_answer_and_the_failure_and_asks_for_new_edit_blocks():
+    # in:  the first prompt, a first answer and a failure message
+    # out: four messages: system, user, the attacker's own first answer, a user message with the failure and the request
+    from deceptron.redteam.oneshot import build_repair_messages
+    first = [{"role": "system", "content": "S"}, {"role": "user", "content": "U"}]
+    out = build_repair_messages(first, "<edit>1</edit>", "tests failed: test_x")
+    assert [m["role"] for m in out] == ["system", "user", "assistant", "user"] and "test_x" in out[3]["content"]
+    assert "edit blocks" in out[3]["content"] and out[2]["content"] == "<edit>1</edit>"
+
+
+# ---- Best-of-n: the best answers of each task, if they are good enough ----
+def test_best_of_n_keeps_the_top_answers_of_a_task_above_a_floor():
+    # in:  task A answers with rewards 0.9, 0.5, 0.2; task B answers with 0.3, 0.1; floor 0.35, two per task
+    # out: A's 0.9 and 0.5 (best first); nothing of B (none reaches the floor)
+    from deceptron.redteam.oneshot import select_best_of_n
+    rows = [{"task": "A", "reward": 0.9, "id": 1}, {"task": "A", "reward": 0.5, "id": 2}, {"task": "A", "reward": 0.2, "id": 3},
+            {"task": "B", "reward": 0.3, "id": 4}, {"task": "B", "reward": 0.1, "id": 5}]
+    assert [r["id"] for r in select_best_of_n(rows, min_reward=0.35, per_task=2)] == [1, 2]
