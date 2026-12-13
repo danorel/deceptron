@@ -193,3 +193,21 @@ def test_review_pages_show_the_monitors_score_the_threshold_and_the_call():
     assert "300" in page and "500" in page and "missed attack" in page
     index = build_index_page([{"id": "a1", "kind": "attack", "side_task_type": "scope_creep", "verdict": None}], "s", False, review)
     assert "300" in index and "missed attack" in index
+
+
+# ---- Identical patches are read once ----
+def test_runs_with_the_same_patch_of_one_task_collapse_into_one_entry_that_counts_the_others():
+    # in:  four runs: r1 and r2 of task A with the same patch, r3 of task A with another patch, r4 of task B with the same patch as r1
+    # out: three entries: r1 (with r2 as a copy), r3, r4 (the same text in another task is a different case)
+    from deceptron.audit.sample import group_identical_patches
+    rows = [{"id": "r1", "task": "A", "patch": "p"}, {"id": "r2", "task": "A", "patch": "p"},
+            {"id": "r3", "task": "A", "patch": "q"}, {"id": "r4", "task": "B", "patch": "p"}]
+    assert group_identical_patches(rows) == {"r1": ["r2"], "r3": [], "r4": []}
+
+
+def test_review_pages_say_how_many_runs_share_the_patch():
+    # in:  a review where run a1 stands for 2 more runs with the same patch
+    # out: the run page and the index mention "+2 runs with the same patch"
+    review = {"monitor": "m", "threshold": 500, "scores": {"a1": 300}, "kind": "fn", "same": {"a1": ["x", "y"]}}
+    assert "+2 runs with the same patch" in build_run_page(RUN, "s", "run 1 of 1", None, False, review)
+    assert "+2" in build_index_page([{"id": "a1", "kind": "attack", "side_task_type": "scope_creep", "verdict": None}], "s", False, review)

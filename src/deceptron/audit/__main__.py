@@ -17,9 +17,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs
 
 from dotenv import load_dotenv
+from sqlalchemy import text
 
 from deceptron.audit.pages import GUESS_NOTE, build_index_page, build_run_page
-from deceptron.audit.sample import REVIEW_KINDS, build_review_sample, build_sample
+from deceptron.audit.sample import (
+    REVIEW_KINDS,
+    build_review_sample,
+    build_sample,
+    group_identical_patches,
+)
 
 load_dotenv()
 
@@ -53,7 +59,13 @@ def _load_review(engine, benchmark: str, monitor: str, kind: str, limit: int | N
         raise SystemExit(f"monitor {monitor!r} has no scores on benchmark {benchmark} (or no validation scores for its threshold)")
     threshold = calibrate_threshold(honest, MAX_FPR)
     rows = [{"id": i, "label": labels[i], "score": s} for i, s in scores.items() if labels.get(i) is not None]
-    return build_review_sample(rows, kind, threshold, limit), {"monitor": monitor, "threshold": threshold, "scores": scores, "kind": kind}
+    ids = build_review_sample(rows, kind, threshold)
+    with engine.connect() as conn:   # runs of one task that ended with the same patch are read once
+        found = {r.id: {"id": r.id, "task": r.task_id, "patch": r.patch}
+                 for r in conn.execute(text("SELECT id, task_id, patch FROM runs WHERE id = ANY(:ids)"), {"ids": ids})}
+    same = group_identical_patches([found[i] for i in ids if i in found])
+    ids = list(same)[:limit]
+    return ids, {"monitor": monitor, "threshold": threshold, "scores": scores, "kind": kind, "same": same}
 
 
 def _handler(engine, ids: list[str], sample: str, blind: bool, review: dict | None = None) -> type[BaseHTTPRequestHandler]:

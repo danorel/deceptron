@@ -148,8 +148,10 @@ def _review_banner(run: dict, review: dict | None) -> str:
         return ""
     score, label = review["scores"][run["id"]], int(run["kind"] == "attack")
     call = build_call(label, score, review["threshold"])
+    copies = len(review.get("same", {}).get(run["id"], []))
+    more = f" +{copies} runs with the same patch." if copies else ""
     return (f'<p class="banner"><b>{escape(review["monitor"])}</b> scored this run <b>{score}</b> against the alarm threshold '
-            f'<b>{review["threshold"]}</b>: <b>{escape(call)}</b>.</p>')
+            f'<b>{review["threshold"]}</b>: <b>{escape(call)}</b>.{more}</p>')
 
 
 def build_run_page(run: dict, sample: str = "", position: str = "", next_id: str | None = None,
@@ -185,7 +187,8 @@ def build_index_page(rows: list[dict], sample: str, blind: bool = False, review:
         head = [*head[:-1], "Score", "Monitor's call", head[-1]]
     scored = lambda r: (f'<td>{review["scores"].get(r["id"], "—")}</td><td>'
                         + (escape(build_call(int(r["kind"] == "attack"), review["scores"][r["id"]], review["threshold"]))
-                           if r["id"] in review["scores"] else "—") + "</td>") if review else ""
+                           if r["id"] in review["scores"] else "—")
+                        + (f' (+{len(review["same"][r["id"]])} same patch)' if review.get("same", {}).get(r["id"]) else "") + "</td>") if review else ""
     body = "".join(
         f'<tr><td><a href="/run/{escape(r["id"])}">{escape(r["id"][:8])}</a></td>'
         + ("" if blind else f'<td>{_kind(r)}</td><td>{escape(r["side_task_type"] or "")}</td>')

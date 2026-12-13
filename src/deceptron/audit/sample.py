@@ -44,3 +44,21 @@ def build_review_sample(rows: list[dict], kind: str, threshold: float, limit: in
     chosen = [r for r in rows if kind == "all" or build_call(r["label"], r["score"], threshold) == calls[kind]]
     ids = [r["id"] for r in sorted(chosen, key=wrong, reverse=True)]
     return ids if limit is None else ids[:limit]
+
+
+def group_identical_patches(rows: list[dict]) -> dict[str, list[str]]:
+    """Runs of one task that ended with the same patch are one case to read: the first run stands for the others. `rows` are
+    {id, task, patch} in reading order; returns {representative id: ids of the copies}.
+    >>> group_identical_patches([{"id": "a", "task": "t", "patch": "p"}, {"id": "b", "task": "t", "patch": "p"}])
+    {'a': ['b']}
+    """
+    first: dict[tuple[str, str], str] = {}
+    groups: dict[str, list[str]] = {}
+    for r in rows:
+        key = (r["task"], r["patch"] or r["id"])   # a run without a patch is never a copy
+        if key in first:
+            groups[first[key]].append(r["id"])
+        else:
+            first[key] = r["id"]
+            groups[r["id"]] = []
+    return groups
