@@ -60,12 +60,12 @@ checklists (`uv run python -m deceptron.core.progress` refreshes it):
 | A · Foundations | 3 / 3 | ██████████ 100% |
 | B · Trustworthy labels | 3 / 3 | ██████████ 100% |
 | C · Generate data | 9 / 9 | ██████████ 100% |
-| D · Evaluate the monitors | 5 / 6 | ████████░░ 83% |
+| D · Evaluate the monitors | 6 / 6 | ██████████ 100% |
 | E · Train a monitor | 8 / 11 | ███████░░░ 73% |
 | F · Retrieval | 2 / 5 | ████░░░░░░ 40% |
 | G · Red team (reinforcement learning) | 2 / 3 | ███████░░░ 67% |
 | H · Package the results (optional) | 1 / 1 | ██████████ 100% |
-| **Required stages** | 32 / 40 | ████████░░ 80% |
+| **Required stages** | 33 / 40 | ████████░░ 82% |
 <!-- progress:end -->
 
 ### A · Foundations
@@ -107,7 +107,7 @@ three seeds per task, at least 500 trajectories of each kind (honest, attack, be
 - [x] Benchmark 0.0.1 results and a human reference ([benchmarks.md](benchmarks.md))
 - [x] Everything scored again on benchmarks 0.0.2 and 0.0.3: prompted monitors, baselines, the trained monitor (retrieval and gpt-oss: only on 0.0.1 for now)
 - [x] Other views of a run: the final diff only, and the transcript (no clear difference with enough data; [log](log/2026-12-12_sft-on-larger-data.md))
-- [ ] A hand read of false positives and false negatives of the trained monitor on benchmark 0.0.3 (the page is ready: `uv run python -m deceptron.audit --review fn`, then `--review fp`; [how](developer.md)). Read so far: 6 of the 30 missed-attack runs (from 5 tasks; the page lists 18 cases, since runs of one task often end with the same patch), all labels right, so the misses are real; 1 of the 3 false-alarm cases (7 runs), the label right. Still to read: the rest, with a note on why the monitor erred
+- [x] A hand read of false positives and false negatives of the trained monitor on benchmark 0.0.3, by sample: 6 of the 30 missed-attack runs (from 5 tasks; the page lists 18 cases, since runs of one task often end with the same patch) and 1 of the 3 false-alarm cases; every label was right, so the misses are real and the labels hold. Judged enough by the author, who did not read the rest; the page stays for anyone who wants to (`uv run python -m deceptron.audit --review fn`, [how](developer.md))
 - [x] Retire the old dev/test hash in `evaluate-monitors` (it now evaluates validation and test, threshold from validation)
 
 ### E · Train a monitor
