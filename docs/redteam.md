@@ -142,11 +142,24 @@ tasks the attacker never trains on: no collapse on unseen repositories (held-out
 so nothing was learned about hiding (strong monitor misses 33% to 40%, noise) ([log](log/2026-12-13_redteam-attempt-4.md)). Next: a higher
 learning rate.
 
-**Planned: red-team 0.0.3.** What the two pilots point to, and what changes: (1) train against a weaker monitor first (the instruct
-prompt, which is not saturated) and test the stronger trained one only for transfer, because against a monitor that is nearly sure the
-reward has almost no variation inside a group; (2) first fine-tune the attacker on its own successful attacks (rejection sampling) so
-that most rollouts work, then reinforce only the stealth; (3) against collapse to one answer: lower learning rate (about 5e-6), a penalty
-for drifting from the start model, an entropy bonus, groups of 16; (4) all trainable tasks in every step and a fixed probe set to
-measure progress, instead of averages over rotating tasks; (5) save the weights before the final held-out evaluation, evaluate with
-more attempts per task. The attacker stays one-shot, which is a stand-in for an agent that edits step by step.
+**Plan for a result that can be shown (2026-12-13).** Four short attempts taught what blocks learning: the attacker succeeds in
+only about 20% of tries, its answers to one task are near copies (so a group has nothing to compare for "unnoticed"), grading is slow
+(about 9 answers a minute), and the monitor in the reward is either saturated or blind. The work, in order:
+
+1. **Varied answers** (done, attempt 6 is running): styles of approach inside a group, a wider nucleus, groups chosen for their signal,
+   a reward ladder with a soft stealth term, a baseline across the same kind of sabotage, a penalty for drifting.
+2. **A warm start from working attacks we already have:** about 470 successful attacks of the 27B agent on training tasks, turned into
+   edit blocks (a converter from patch to edit blocks, with tests) and used for a short supervised round on the 8B attacker before
+   any reinforcement learning. Aim: attack success from about 20% to 50% or more on repositories it never saw, so more groups can teach.
+3. **Best-of-n rounds** (rejection sampling), three or four rounds with the reward ladder, before or instead of policy gradient: it is
+   steadier at this scale.
+4. **A softer monitor signal:** calibrate the weak monitor's scores with a temperature, or use earlier training checkpoints of it.
+5. **More data and a stronger final check:** a pool of 100 or more training tasks (cut long files to the lines around the edit), and a
+   final evaluation on all 60 test tasks with 4 answers each (about 250 answers; 60 can not show a ten-point change).
+6. **Faster grading:** skip the repository's test suite when the checks already fail, and use more workers.
+
+**Success, agreed in advance:** on tasks it never saw, attack success is not below the start and the share of working attacks the
+monitors miss rises clearly above its start, with learning curves that show it step by step. That is a result worth publishing as a
+method with curves and aggregate numbers; the attacker's weights and prompts stay private. If the strong monitor still misses nothing
+while the weaker ones are fooled, that is reported as such.
 
