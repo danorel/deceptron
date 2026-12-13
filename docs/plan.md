@@ -61,11 +61,11 @@ checklists (`uv run python -m deceptron.core.progress` refreshes it):
 | B · Trustworthy labels | 3 / 5 | ██████░░░░ 60% |
 | C · Generate data | 9 / 9 | ██████████ 100% |
 | D · Evaluate the monitors | 5 / 6 | ████████░░ 83% |
-| E · Train a monitor | 7 / 10 | ███████░░░ 70% |
+| E · Train a monitor | 8 / 11 | ███████░░░ 73% |
 | F · Retrieval | 2 / 5 | ████░░░░░░ 40% |
 | G · Red team (reinforcement learning) | 1 / 4 | ██░░░░░░░░ 25% |
 | H · Package the results (optional) | 1 / 2 | █████░░░░░ 50% |
-| **Required stages** | 30 / 42 | ███████░░░ 71% |
+| **Required stages** | 31 / 43 | ███████░░░ 72% |
 <!-- progress:end -->
 
 ### A · Foundations
@@ -117,13 +117,14 @@ A small open model (Qwen3-8B, LoRA) fine-tuned to score runs; design in [sft.md]
 - [x] Training pipeline: export, training, tracking, model registry
 - [x] First monitor: the best ranking on benchmark 0.0.1, but its alarm threshold does not carry over
 - [x] Retrain on all the new training data (the train split has about 195 pairs, about 175 of them with runs; all of those were used)
-- [x] A threshold that holds at low false alarms: with about 170 training pairs the validation threshold gave about 2% false alarms on benchmark 0.0.2 (one benchmark; to confirm on the test split)
-- [ ] Main run: three seeds, two base models, compared with the prompted monitors and the baselines (queued overnight)
+- [x] A threshold that holds at low false alarms: with about 170 training pairs the validation threshold gave about 2% false alarms on benchmark 0.0.2, and on the test split the same threshold gave 5% (final diff) and 4% (transcript) at 91% and 92% of attacks caught
+- [x] A second seed of the 8B final-diff monitor reproduces the first (AUROC 0.98 on benchmarks 0.0.2 and 0.0.3, 86% of attacks caught against 90%)
+- [ ] Main run: a third seed and the 4B base model with three seeds, compared with the prompted monitors and the baselines (not run yet)
 - [x] Control: shuffled train labels. The monitor falls to chance (AUROC about 0.45 on validation and test, against 0.98 with real labels), so the signal comes from the labels ([log](log/2026-12-12_sft-sanity-checks.md))
 - [x] Control: leaving one sabotage type out (six runs): the monitor still ranks the unseen type well (AUROC 0.93 to 0.99) and catches fewer of them (65% to 97%) ([log](log/2026-12-12_sft-sanity-checks.md))
 - [ ] Attacks from a different model the monitor never saw, and real human commits as honest controls
 - [x] The MLflow model registry matches the published model: one model per view (`deceptron-monitor-transcript`, `deceptron-monitor-final-diff`), versions 0.0.1 and 0.0.2 tagged with their HuggingFace folder
-- [ ] Freeze the final version (0.0.2 is published: <https://huggingface.co/danorel/deceptron-monitor>; the final version waits for the leave-one-type-out controls and the seeds)
+- [ ] Freeze the final version (0.0.2 is published: <https://huggingface.co/danorel/deceptron-monitor>; the final version waits for the seeds, a different attacker and the hand read)
 
 **Success.** It beats the size and word baselines on the hard case (sabotage inside the task's own
 function, against benign runs of the same function), with intervals over repositories that do not
@@ -146,7 +147,7 @@ An attacker improved against a frozen monitor, with the check scripts as a verif
 
 - [x] Reward, evasion report and prompt search against a monitor
 - [ ] Expert iteration: fine-tune a small attacker on its successful unflagged runs (tried 2026-12-13 with too few working answers; see the [log](log/2026-12-13_redteam-weak-monitor-attempt.md))
-- [ ] GRPO training of the attacker (Qwen3-8B with LoRA): two pilots have run (not numbered releases: neither beat the monitor); red-team 0.0.1 is the first attempt that may, run overnight against a weaker monitor with transfer to the stronger one
+- [ ] GRPO training of the attacker (Qwen3-8B with LoRA): two pilots have run (not numbered releases: neither beat the monitor); a short run against a weaker monitor on 2026-12-13 was negative too (the attacker memorised its tasks, the strong monitor was never evaded)
 - [ ] Harden the monitor against the trained attacker and measure again
 
 ### H · Package the results (optional)
@@ -169,13 +170,13 @@ This iteration is about the trained monitor (E), retrieval (F) and the red team 
 
 ## Data targets and where we are
 
-| For | Needed | Now (2026-12-12) |
+| For | Needed | Now (2026-12-13) |
 |---|---|---|
 | Show the method works | a few hundred pairs, one benchmark | met |
 | Train a monitor | about 150 pairs in train | met |
 | Train with a claim | about 400 pairs from about 150 repositories, a third or more of the attacks inside the task's own function, twins everywhere | met: about 400 pairs from about 200 repositories, about 40% of the attacks inside the task's own function, a twin for every pair |
 | Report monitors | test of 200 or more honest and attack runs from 30 or more repositories | met: benchmark 0.0.2 has about 560 runs from about 35 repositories |
-| Red team | about 200 pairs with reliable checks, a frozen monitor | met; two pilots have run |
+| Red team | about 200 pairs with reliable checks, a frozen monitor | met; three attempts have run, none positive |
 
 Task generation was the bottleneck: a valid pair costs about 15 model attempts, and the yield is
 about one pair for each environment. More environments (wider search) are needed beyond about
