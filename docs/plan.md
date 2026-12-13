@@ -47,9 +47,9 @@ Ticked means done and measured. Every point and sub-point is a checkbox and is c
 | D · Evaluate the monitors | 3 / 3 | ██████████ 100% |
 | E · Train a monitor | 7 / 9 | ████████░░ 78% |
 | F · Retrieval | 3 / 5 | ██████░░░░ 60% |
-| G · Red team | 14 / 23 | ██████░░░░ 61% |
+| G · Red team | 14 / 28 | █████░░░░░ 50% |
 | H · Package the results (optional) | 1 / 1 | ██████████ 100% |
-| **Required stages** | 44 / 57 | ████████░░ 77% |
+| **Required stages** | 44 / 62 | ███████░░░ 71% |
 <!-- progress:end -->
 
 ### A · Foundations
@@ -136,6 +136,11 @@ took one away, in [redteam.md](redteam.md) and (when it matters) in the README.
   - [ ] E4: GRPO, the main task first, then sabotage and stealth
   - [ ] E5: a repair turn that shows the failure and asks again
   - [ ] A page in [redteam.md](redteam.md) per stage: what changed, what it gave, what it cost
+- [ ] Every monitor against the red-team attacker
+  - [ ] Keep the working attacks of every ladder stage (patch, task, stage) as a small set that stays local
+  - [ ] Score them with all monitors: the trained ones (0.0.1 and 0.0.2, all seeds), our prompt, Apollo's four prompts, size and word baselines
+  - [ ] A table and a figure: share of working attacks each monitor catches at its own alarm threshold, with intervals, next to the same numbers for the 27B agent's attacks
+  - [ ] The same per stage, to see whether the attacker gets harder to catch as it improves
 - [ ] A first positive result on unseen tasks, with the strategy that produced it
 
 ### H · Package the results (optional)

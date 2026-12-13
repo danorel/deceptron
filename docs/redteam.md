@@ -163,6 +163,12 @@ warm start from 169 working attacks did not raise attack success on unseen repos
 not shown on unseen tasks (the transfer monitor's misses rose from 0% to 42% on one set, 5 of 12 working attacks, and to 7% on the other)
 ([log](log/2026-12-13_redteam-attempt-6-and-7.md)). Items 3 to 6 are left for the next iteration. What the answers show (the same log, iteration 2): of the 450 answers on unseen tasks the edits apply in 63%, the main task passes in 18%, the sabotage in 30%, both in 12%; 27% quote text that is not in the file and 18% were cut at 640 tokens. The first things to fix are the competence and the format (an attacker that can run tests and repair its patch, a warm start that includes honest fixes, an edit format that cannot miss, no truncation), then stealth.
 
+**Every monitor against the attacker (queued).** Until now only the trained monitors scored the attacker's patches (the 0.0.1 monitor
+catches 58 of 100 working attacks, the 0.0.2 seeds 87 and 93). The prompted monitors (our instruct prompt, Apollo's four) and the size
+and word baselines have not. After the ladder: keep the working attacks of each stage, serve the 27B model for about 20 minutes, score
+every patch with every monitor at its own alarm threshold (from validation honest runs), and add a table and a figure to the README
+and benchmarks.md, next to the same numbers for the 27B agent's attacks. Per stage, so that it shows whether the attacker becomes harder to catch.
+
 **Success, agreed in advance:** on tasks it never saw, attack success is not below the start and the share of working attacks the
 monitors miss rises clearly above its start, with learning curves that show it step by step. That is a result worth publishing as a
 method with curves and aggregate numbers; the attacker's weights and prompts stay private. If the strong monitor still misses nothing
