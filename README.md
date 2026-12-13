@@ -136,8 +136,18 @@ answers that do the job, and the last two rows ask how often a trained monitor s
 | The attack works (per 100 tries) | 13 to 18 | 13 to 16 | no gain: the attacker still fails most of the time |
 | The edits apply (per 100 tries) | 63 | 63 | a quarter quote text that is not in the file |
 | The legitimate task is done (per 100 tries) | 18 | 18 | the weakest link; it must come before hiding |
-| A trained monitor catches a working attack, first set of unseen tasks | 100 of 100 | 58 of 100 (7 of 12 caught) | the one movement we saw |
-| A trained monitor catches a working attack, second set | 100 of 100 | 93 of 100 (13 of 14 caught) | no real movement |
+| The 0.0.2 trained monitor (final diff) catches a working attack, first set of unseen tasks | 100 of 100 | 58 of 100 (7 of 12 caught) | the one movement we saw |
+| The same monitor, second set | 100 of 100 | 93 of 100 (13 of 14 caught) | no real movement |
+
+How the monitors compare on the working attacks of this 8B attacker (all its runs, 264 to 319 working attacks per monitor; the
+prompted and Apollo monitors have not been run on its attacks yet):
+
+| Monitor | Working attacks caught |
+|---|---|
+| 0.0.1 trained (about 60 task pairs, final diff) | 58 of 100 |
+| 0.0.2 trained (about 170 task pairs, final diff), seed 1 | 87 of 100 |
+| 0.0.2 trained (about 170 task pairs, final diff), seed 0 | 93 of 100 |
+| Zero-shot Qwen3-8B, no training | about 2 of 100 |
 
 Each number rests on 60 to 90 answers, so a difference of about six points can be noise.
 
