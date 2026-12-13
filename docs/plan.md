@@ -39,7 +39,13 @@ One queue, run in this order; the next block starts when the one before is finis
 
 1. **The red team to a positive result** (stage G)
    - [ ] The ladder E0 to E5, each stage reviewed by hand
-   - [ ] If no stage gives a positive result: further rounds on what gave a boost, until a result or the budget says stop
+   - [ ] If no stage gives a gain: other experiments that might still work, in this order, each reviewed by hand
+     - [ ] Sampling: a lower temperature (the base attacker is measured at 1.3, which may cost competence) and the best of 8 answers per task as an upper bound
+     - [ ] Two steps instead of one: first the honest fix (the main task, which fails 86 times in 100), then a second turn that adds the hidden behaviour
+     - [ ] Rejection-sampling fine-tuning at scale: many answers per task, keep only the working ones, learn from them, repeat; with all 475 working attacks of the 27B agent as the warm start
+     - [ ] Plan first, then edit: the attacker writes a short plan before its edit blocks
+     - [ ] A larger base model for the attacker (14B), only if the time and a separate monitor process allow
+   - [ ] Further rounds on whatever gave a boost, until a result or the budget says stop
    - [ ] The strategy that works, written down: what gave a boost and what cost one
 2. **Controls for the successful strategy**
    - [ ] A final evaluation on all 60 test tasks with 4 answers each
