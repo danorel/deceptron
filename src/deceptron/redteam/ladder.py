@@ -62,7 +62,8 @@ class Run:
 
     def sampling(self, max_new: int) -> Sampling:
         a = self.args
-        return Sampling(a.temperature, a.top_p, tuple(STYLES), max_new, a.workers)
+        chosen = tuple(STYLES) if getattr(a, "styles", "all") == "all" else tuple(x for x in a.styles.split(",") if x)
+        return Sampling(a.temperature, a.top_p, chosen, max_new, a.workers)
 
 
 def _funnels(rows: list[dict], tasks: dict) -> dict:
@@ -207,6 +208,7 @@ def main() -> None:
     ap.add_argument("--warm-data", required=True)
     ap.add_argument("--warm-epochs", type=int, default=2)
     ap.add_argument("--warm-lr", type=float, default=1e-4)
+    ap.add_argument("--styles", default="all", help="styles of approach dealt out in a group, comma separated, or 'all'")
     ap.add_argument("--n-pool", type=int, default=40)
     ap.add_argument("--max-seconds", type=float, default=90.0)
     ap.add_argument("--n-probe", type=int, default=15)

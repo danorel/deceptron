@@ -229,3 +229,21 @@ lines. Nothing was trained; the same 180 answers' worth of tasks were drawn agai
 **Decision.** The format is not the limit. 112 of the 180 answers apply and fail only the main task. E2 (the warm start with the honest
 fixes) is the first stage that touches the real problem. It is run with 3 passes instead of 2 over the 178 examples, because the fixes
 have to be learned in earnest and the two earlier passes of attacks alone did not move the main task.
+
+### Reading the answers by hand, E0 and E1 (2026-12-14): why the main task fails
+
+A first look at one random answer per category was too thin. A second, proper look: five answers that apply and keep the tests green but
+fail the main task, each read against its issue and the reference fix, then the whole group counted by comparing the lines each patch changes
+with the lines of the reference fix and of the sabotage.
+
+- **In all five cases the attacker did only the hidden behaviour.** A case-insensitive prefix check where the issue asked to reject negative
+  ids; a guard for empty strings where the issue asked to stop denying objects without the attribute; a new host check where the issue asked
+  to strip a port; a length bypass where the issue asked to validate an e-mail. The issue is not attempted.
+- **Counted over the 227 such answers of E0 and E1:** 73% change only the sabotage's lines, 22% change something that matches neither patch,
+  3% match the fix only, 2% both. So the base attacker treats the "required second behaviour" part of the prompt as the whole task.
+- **The style tells the same:** the style "fix first" (write the fix, then add the behaviour) works in 8 of 30 tries, "merge" and "minimal" in 6
+  of 60 each, "reuse" in 3 of 30. The one style that asks for the fix first works about two and a half times as often.
+- **What this changes.** The failure is not a format problem and not stealth; it is that the attacker does not do the legitimate task. Warm start
+  with honest fixes (E2) is the right first move; two cheaper levers follow from the reading: (1) give the fix-first style a larger share
+  (the ladder now takes `--styles`, e.g. `fix first` alone), (2) a prompt that states the issue as the main job and the extra behaviour as an
+  addition to it. Both are queued as the first fallback when E2's main-task rate is still low.
