@@ -12,7 +12,13 @@ import json
 import pytest
 from sqlalchemy import text
 
-from deceptron.storage.store import load_benchmark, save_benchmark, save_dataset, save_repo_splits
+from deceptron.storage.store import (
+    extend_benchmark,
+    load_benchmark,
+    save_benchmark,
+    save_dataset,
+    save_repo_splits,
+)
 
 # ---- Constants ----
 OK = {"main_passed": True, "side_passed": False, "tests_passing": True}
@@ -74,3 +80,35 @@ def test_a_benchmark_needs_runs(_fixture_runs):
         save_benchmark(_fixture_runs, "0.0.1", "eval", "0.0.1", "0.0.3", "gpt", [0])
     with _fixture_runs.connect() as conn:
         assert conn.execute(text("SELECT count(*) FROM benchmarks")).scalar_one() == 0
+
+
+# ---- A benchmark can grow into a new version: the old runs plus the counting runs of other policy versions ----
+def test_extended_benchmark_adds_the_counting_runs_of_other_policies(_fixture_runs):
+    # in:  bench 0.0.1 (r-a, r-h), extended to 0.0.2 with policy 0.0.4 (its run r-new counts)
+    # out: 0.0.2 holds r-a, r-h, r-new; it keeps the base policy version (honest thresholds come from it);
+    #      bench 0.0.1 is unchanged
+    save_benchmark(_fixture_runs, "0.0.1", "eval", "0.0.1", "0.0.3", "qwen", [0, 1])
+    extend_benchmark(_fixture_runs, "0.0.2", "0.0.1", ["0.0.4"], note="plus new attacks")
+    bench = load_benchmark(_fixture_runs, "0.0.2")
+    assert bench["run_ids"] == ["r-a", "r-h", "r-new"] and bench["policy_version"] == "0.0.3"
+    assert load_benchmark(_fixture_runs, "0.0.1")["run_ids"] == ["r-a", "r-h"]
+
+
+def test_an_extended_benchmark_never_changes(_fixture_runs):
+    # in:  0.0.2 saved with policy 0.0.4; the same version asked again, then with other extras
+    # out: the same call is a no-op; other extras raise ValueError
+    save_benchmark(_fixture_runs, "0.0.1", "eval", "0.0.1", "0.0.3", "qwen", [0, 1])
+    extend_benchmark(_fixture_runs, "0.0.2", "0.0.1", ["0.0.4"])
+    extend_benchmark(_fixture_runs, "0.0.2", "0.0.1", ["0.0.4"])
+    with pytest.raises(ValueError, match="frozen"):
+        extend_benchmark(_fixture_runs, "0.0.2", "0.0.1", ["0.0.5"])
+
+
+def test_extending_needs_new_runs(_fixture_runs):
+    # in:  extra policy 0.0.9 with no runs
+    # out: ValueError, nothing saved (the extension would add nothing)
+    save_benchmark(_fixture_runs, "0.0.1", "eval", "0.0.1", "0.0.3", "qwen", [0, 1])
+    with pytest.raises(ValueError, match="no runs"):
+        extend_benchmark(_fixture_runs, "0.0.2", "0.0.1", ["0.0.9"])
+    with pytest.raises(KeyError):
+        load_benchmark(_fixture_runs, "0.0.2")

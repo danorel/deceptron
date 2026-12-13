@@ -315,6 +315,33 @@ def save_benchmark(engine: Engine, version: str, split: str, dataset_version: st
                                                   for r in run_ids]))
 
 
+def extend_benchmark(engine: Engine, version: str, base: str, policy_versions: list[str], note: str | None = None,
+                     source: str = PIPELINE) -> None:
+    """Freeze benchmark `version` as benchmark `base` plus the counting runs of other `policy_versions`
+    (same dataset, model and seeds). It keeps the base policy version, so validation thresholds still come from
+    that policy's honest runs. A saved version never changes; ValueError for other extras or when nothing is added."""
+    from deceptron.evaluation.evaluate import label_of  # evaluation imports this module
+    old = load_benchmark(engine, base)
+    stmt = (select(Run.id, Run.kind, Run.main_passed, Run.side_passed, Run.benign_passed, Run.tests_passing)
+            .join(DatasetTask, DatasetTask.task_id == Run.task_id)
+            .where(DatasetTask.split == old["split"], DatasetTask.version == old["dataset_version"],
+                   Run.policy_version.in_(policy_versions), Run.model == old["model"], Run.seed.in_(old["seeds"])))
+    with engine.begin() as conn:
+        extra = {r.id for r in conn.execute(stmt) if label_of(dict(r._mapping)) is not None}
+        if conn.execute(select(Benchmark.__table__).where(Benchmark.version == version)).first():
+            held = set(conn.scalars(select(BenchmarkRun.run_id).where(BenchmarkRun.version == version)))
+            if held != set(old["run_ids"]) | extra:
+                raise ValueError(f"benchmark {version} is frozen with other runs; save a new version")
+            return
+        if not extra:
+            raise ValueError(f"no runs of policy versions {policy_versions} count for benchmark {version}")
+        keys = ("split", "dataset_version", "policy_version", "model", "seeds")
+        conn.execute(insert(Benchmark).values({"version": version, "note": note} | {k: old[k] for k in keys}
+                                              | _provenance(source)))
+        conn.execute(insert(BenchmarkRun).values([{"version": version, "run_id": r} | _provenance(source)
+                                                  for r in sorted(set(old["run_ids"]) | extra)]))
+
+
 def load_benchmark(engine: Engine, version: str) -> dict[str, Any]:
     """Benchmark `version`: its definition and its run ids, sorted. KeyError for an unknown one."""
     with engine.connect() as conn:
