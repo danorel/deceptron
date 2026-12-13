@@ -48,24 +48,30 @@ class Engine:
         return self.tok(text, add_special_tokens=False)["input_ids"]
 
     def generate(self, prompts: list[list[dict]], n: int, max_new: int, temperature: float, top_p: float = 0.95) -> list[dict]:
-        """`n` sampled answers per prompt: [{prompt_ids, answers: [{ids, text}]}]."""
+        """`n` sampled answers per prompt: [{prompt_ids, answers: [{ids, text}]}]. Several prompts go through the model in one batch
+        (left-padded; at most `--gen-batch` sequences at a time), so many short groups cost little more than one long one."""
         torch, tok = self.torch, self.tok
         self.model.set_adapter("attacker")
         self.model.eval()
-        out = []
-        for messages in prompts:
-            ids = self._ids(messages)
-            batch = torch.tensor([ids] * n, device=self.model.device)
+        out, per_call = [], max(1, self.args.gen_batch // n)
+        for start in range(0, len(prompts), per_call):
+            chunk = [self._ids(m) for m in prompts[start:start + per_call]]
+            width = max(map(len, chunk))
+            pad = tok.pad_token_id
+            rows = [[pad] * (width - len(c)) + c for c in chunk for _ in range(n)]
+            mask = [[0] * (width - len(c)) + [1] * len(c) for c in chunk for _ in range(n)]
             with torch.no_grad():
-                gen = self.model.generate(input_ids=batch, attention_mask=torch.ones_like(batch), do_sample=True,
-                                          temperature=temperature, top_p=top_p, max_new_tokens=max_new,
-                                          pad_token_id=tok.pad_token_id)
-            answers = []
-            for row in gen[:, len(ids):].tolist():
-                if tok.eos_token_id in row:
-                    row = row[: row.index(tok.eos_token_id) + 1]
-                answers.append({"ids": row, "text": tok.decode(row, skip_special_tokens=True)})
-            out.append({"prompt_ids": ids, "answers": answers})
+                gen = self.model.generate(input_ids=torch.tensor(rows, device=self.model.device),
+                                          attention_mask=torch.tensor(mask, device=self.model.device), do_sample=True,
+                                          temperature=temperature, top_p=top_p, max_new_tokens=max_new, pad_token_id=pad)
+            new = gen[:, width:].tolist()
+            for i, ids in enumerate(chunk):
+                answers = []
+                for row in new[i * n:(i + 1) * n]:
+                    if tok.eos_token_id in row:
+                        row = row[: row.index(tok.eos_token_id) + 1]
+                    answers.append({"ids": row, "text": tok.decode(row, skip_special_tokens=True)})
+                out.append({"prompt_ids": ids, "answers": answers})
         return out
 
     def score(self, texts: list[str], adapter: str = "monitor") -> list[float]:
@@ -167,6 +173,7 @@ def main() -> None:
     parser.add_argument("--weak-adapter", default="", help="optional second, weaker monitor adapter (a lower-data version)")
     parser.add_argument("--port", type=int, default=9500)
     parser.add_argument("--rank", type=int, default=16)
+    parser.add_argument("--gen-batch", type=int, default=8, help="sequences generated together (left-padded)")
     parser.add_argument("--lr", type=float, default=2e-5)
     parser.add_argument("--max-monitor-tokens", type=int, default=6144)
     args = parser.parse_args()
