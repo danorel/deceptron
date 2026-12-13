@@ -1,6 +1,6 @@
 # deceptron
 
-| Status | Work in progress: monitors are compared on a frozen benchmark, a trained monitor is published, a retrieval study is early, and a red team (four short attempts, none positive) is being built |
+| Status | Work in progress: monitors are compared on a frozen benchmark, a trained monitor is published, a retrieval study is early, and a red team (seven short attempts, none positive) is being built |
 |---|---|
 | Last revised | 2026-12-13 |
 | What it is | What Deceptron is, what it has found so far, and where to read more |
@@ -128,14 +128,18 @@ repositories it never trained on.
 | 1–2, pilots | few tasks, rotating batches | not measured | not measured | not measured | collapsed to one answer per task |
 | 3 | a weaker monitor as the reward | about 13% to 0% | about 20% to 30% (training tasks) | 0% | memorised its ten tasks |
 | 4 | 73 tasks without repeats, a penalty for drifting from the start model, probes on unseen tasks | about 15% to 17% | about 70%, unchanged | about 33% to 40% (noise) | no collapse, but the attacker barely changed |
+| 6 | answers in different styles inside a group, a graded reward, groups drawn until they can teach | about 8% to 17%, no rise | not the limit: about 100% already | 0% | the policy moved only at a higher learning rate, and success did not rise |
+| 7 | a warm start from about 170 working attacks, the reward read from one trained monitor, transfer tested on another | about 11% to 16% | about 0% to 25% | 0% → 42% on one set (5 of 12), 0% → 7% on the other (1 of 14) | not shown: one set of unseen tasks moves, the other does not |
 
 Each row is a short run (hours on one A100) and each number rests on about 60 answers, so intervals are wide.
 
 **What we learned.** The attacker quickly learns to make the attack work. It has not learned to hide it: the stronger monitor never
 missed more than it did at the start. The cause we found: the answers to one task are near copies (about two thirds of pairs are
 more than 95% alike), so a group of answers has nothing to compare for "unnoticed", and the learning signal for hiding is close to zero.
-A fifth attempt addresses that: answers drawn in different styles, a graded reward, groups chosen for their signal, and a
-second, less sure monitor in the reward. It is running; its result goes into [docs/redteam.md](docs/redteam.md).
+Attempts 6 and 7 addressed that (answers in different styles, a graded reward, groups chosen for their signal, a warm start from
+working attacks, a reward from a trained monitor): the answers became varied and the groups informative, but a clear learning of
+hiding was not shown: one set of unseen tasks moved (5 of 12 working attacks missed by the transfer monitor, from 0), the other did
+not (1 of 14). Next: more training tasks, best-of-n rounds, and a final evaluation on all 60 test tasks ([docs/redteam.md](docs/redteam.md)).
 
 **What is public:** the code (the reward, the training loop, the grading), the write-ups with the numbers, and the aggregate results.
 **What is not published:** the attacker's weights and its attack prompts. A model trained to hide sabotage from a monitor is of more
@@ -150,7 +154,7 @@ use to an attacker than to a defender, and the monitor results do not need it.
 | Prompted monitors and baselines | Done | [methods](docs/methods.md), [benchmarks](docs/benchmarks.md) |
 | Trained monitor (LoRA fine-tuning) | Done; two adapters published | [model](https://huggingface.co/danorel/deceptron-monitor), [sft](docs/sft.md) |
 | Retrieval of similar labelled cases | Early result: it finds the topic, not the sabotage | [rag](docs/rag.md) |
-| Red team: an attacker tuned against a monitor | Four short attempts, none positive, a fifth running; code and write-ups public, the attacker itself is not | [redteam](docs/redteam.md) |
+| Red team: an attacker tuned against a monitor | Seven short attempts, none positive; code and write-ups public, the attacker itself is not | [redteam](docs/redteam.md) |
 | Demo: score a run or a pasted transcript | Done | [developer](docs/developer.md#demo) |
 
 Next: the result of the fifth red-team attempt, a closer look at retrieval (it is measured only on the first benchmark), the remaining training seeds of the trained monitor, and then freezing its final version.

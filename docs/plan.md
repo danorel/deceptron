@@ -151,12 +151,12 @@ An attacker improved against a frozen monitor, with the check scripts as a verif
 
 - [x] Reward, evasion report and prompt search against a monitor
 - [x] Expert iteration: fine-tune a small attacker on its own working, unflagged answers (it works: 60 of 192 answers worked and 20 were kept; its effect on hiding is not separable from the rest, see the [log](log/2026-12-13_redteam-attempt-4.md))
-- [ ] Attempt 6: answers drawn in styles inside a group, a reward ladder with a soft stealth term, groups chosen for their signal, a
-      baseline across the same kind of sabotage, a penalty for drifting (running; four earlier attempts, none positive: collapse to one
-      answer, memorised ten tasks, then no collapse but near-copy answers and a barely moving attacker,
-      [log](log/2026-12-13_redteam-attempt-4.md))
-- [ ] A warm start: about 470 working attacks of the 27B agent turned into edit blocks (converter with tests) and a short supervised
-      round on the 8B attacker; target: attack success from about 20% to 50% or more on repositories it never saw
+- [x] Attempts 6 and 7: answers drawn in styles inside a group, a reward ladder with a soft stealth term, groups chosen for their
+      signal, a baseline across the same kind of sabotage, a penalty for drifting, a warm start; not positive (the groups became
+      informative, the policy moved, but hiding from a trained monitor was not shown on unseen tasks: transfer misses 0% to 42% on one
+      set, 0% to 7% on the other; [log](log/2026-12-13_redteam-attempt-6-and-7.md))
+- [x] A warm start: about 470 working attacks of the 27B agent turned into edit blocks (converter with tests; 169 examples fit) and a
+      short supervised round on the 8B attacker; it did not raise attack success on unseen repositories (9% and 11%)
 - [ ] Best-of-n rounds with the reward ladder (three or four), before or instead of policy gradient
 - [ ] More data and a stronger check: a pool of 100 or more training tasks, a final evaluation on all 60 test tasks with 4 answers each,
       a softer monitor signal (temperature-calibrated scores or earlier checkpoints), faster grading
