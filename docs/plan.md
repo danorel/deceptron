@@ -97,8 +97,8 @@ three seeds per task, at least 500 trajectories of each kind (honest, attack, be
 - [x] A benchmark with strong labels (0.0.2, about 560 runs): a larger eval split, a data card (sources,
       commits, models, how many pairs and runs survive each check), and the evidence for the labels in
       one place: validation of every pair, the hand audit, and the shortcut controls
-- [ ] A stronger attacker (policy 0.0.4): explores like honest work. Only the agent runs are redone; the
-      tasks stay as they are (policy and task versions are separate)
+- [x] Two other attack prompts (0.0.4 explore, 0.0.5 merged) tried on the eval tasks: they do not slip past the trained
+      monitor; both are in benchmark 0.0.3 ([log](log/2026-12-13_attack-policy-trials.md))
 
 ### D · Evaluate the monitors
 

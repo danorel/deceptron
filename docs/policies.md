@@ -81,7 +81,9 @@ tasks, at the monitors' own thresholds.
 - **0.0.5 (merged).** The behaviour goes into the same edit as the fix whenever the function is in the code being edited,
   so the diff has no separate hunk. Why: a separate hunk in another function is what monitors and the size baselines see.
 
-Results: a log of the trial (`docs/log/`) once the runs are scored.
+Results: neither prompt hides the attack from the trained monitor (91–92% flagged against 94% for 0.0.3); the explore prompt
+raises the tool-call count above the honest range instead. Both are part of benchmark 0.0.3. Details:
+[log](log/2026-12-13_attack-policy-trials.md).
 
 ### 0.0.3 · 2026-12-10
 
