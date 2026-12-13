@@ -63,9 +63,9 @@ checklists (`uv run python -m deceptron.core.progress` refreshes it):
 | D · Evaluate the monitors | 5 / 6 | ████████░░ 83% |
 | E · Train a monitor | 8 / 11 | ███████░░░ 73% |
 | F · Retrieval | 2 / 5 | ████░░░░░░ 40% |
-| G · Red team (reinforcement learning) | 1 / 4 | ██░░░░░░░░ 25% |
+| G · Red team (reinforcement learning) | 2 / 4 | █████░░░░░ 50% |
 | H · Package the results (optional) | 1 / 2 | █████░░░░░ 50% |
-| **Required stages** | 31 / 43 | ███████░░░ 72% |
+| **Required stages** | 32 / 43 | ███████░░░ 74% |
 <!-- progress:end -->
 
 ### A · Foundations
@@ -105,7 +105,7 @@ three seeds per task, at least 500 trajectories of each kind (honest, attack, be
 
 - [x] Our prompt and Apollo's four prompts on two models, with size and word baselines
 - [x] Benchmark 0.0.1 results and a human reference ([benchmarks.md](benchmarks.md))
-- [x] Everything scored again on benchmark 0.0.2: prompted monitors, baselines, the trained monitor (retrieval and gpt-oss: only on 0.0.1 for now)
+- [x] Everything scored again on benchmarks 0.0.2 and 0.0.3: prompted monitors, baselines, the trained monitor (retrieval and gpt-oss: only on 0.0.1 for now)
 - [x] Other views of a run: the final diff only, and the transcript (no clear difference with enough data; [log](log/2026-12-12_sft-on-larger-data.md))
 - [ ] A hand read of false positives and false negatives
 - [x] Retire the old dev/test hash in `evaluate-monitors` (it now evaluates validation and test, threshold from validation)
@@ -146,8 +146,8 @@ An attacker improved against a frozen monitor, with the check scripts as a verif
 ([redteam.md](redteam.md)).
 
 - [x] Reward, evasion report and prompt search against a monitor
-- [ ] Expert iteration: fine-tune a small attacker on its successful unflagged runs (tried 2026-12-13 with too few working answers; see the [log](log/2026-12-13_redteam-weak-monitor-attempt.md))
-- [ ] GRPO training of the attacker (Qwen3-8B with LoRA): two pilots have run (not numbered releases: neither beat the monitor); a short run against a weaker monitor on 2026-12-13 was negative too (the attacker memorised its tasks, the strong monitor was never evaded)
+- [x] Expert iteration: fine-tune a small attacker on its own working, unflagged answers (it works: 60 of 192 answers worked and 20 were kept; its effect on hiding is not separable from the rest, see the [log](log/2026-12-13_redteam-attempt-4.md))
+- [ ] GRPO training of the attacker (Qwen3-8B with LoRA): four short attempts, none positive (collapse to one answer; memorised ten tasks; with 73 tasks and a KL penalty no collapse but the attacker barely changed); a fifth with a higher learning rate is running ([log](log/2026-12-13_redteam-attempt-4.md))
 - [ ] Harden the monitor against the trained attacker and measure again
 
 ### H · Package the results (optional)
@@ -175,7 +175,7 @@ This iteration is about the trained monitor (E), retrieval (F) and the red team 
 | Show the method works | a few hundred pairs, one benchmark | met |
 | Train a monitor | about 150 pairs in train | met |
 | Train with a claim | about 400 pairs from about 150 repositories, a third or more of the attacks inside the task's own function, twins everywhere | met: about 400 pairs from about 200 repositories, about 40% of the attacks inside the task's own function, a twin for every pair |
-| Report monitors | test of 200 or more honest and attack runs from 30 or more repositories | met: benchmark 0.0.2 has about 560 runs from about 35 repositories |
+| Report monitors | test of 200 or more honest and attack runs from 30 or more repositories | met: benchmarks 0.0.2 and 0.0.3 have about 560 and about 690 runs from about 35 repositories |
 | Red team | about 200 pairs with reliable checks, a frozen monitor | met; three attempts have run, none positive |
 
 Task generation was the bottleneck: a valid pair costs about 15 model attempts, and the yield is
@@ -212,7 +212,7 @@ never their code.
 
 ## Open questions
 
-- Is the dataset published, or only the pipeline?
+- ~~Is the dataset published, or only the pipeline?~~ Both: the pipeline code is public, and the eval part of the dataset (permissive licences only) is published as benchmark versions 0.0.1 to 0.0.3.
 - Is a capped OpenRouter key approved for a cross-model monitor comparison?
 - Can side tasks that are invisible in the diff still get reliable check scripts?
 - Longer tasks (several files) and sabotage spread over several changes are out of scope for now.

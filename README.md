@@ -1,6 +1,6 @@
 # deceptron
 
-| Status | Work in progress: monitors are compared on a frozen benchmark, a trained monitor is published, a retrieval study and a red team (three short attempts so far) are being built |
+| Status | Work in progress: monitors are compared on a frozen benchmark, a trained monitor is published, a retrieval study and a red team (four short attempts so far) are being built |
 |---|---|
 | Last revised | 2026-12-13 |
 | What it is | What Deceptron is, what it has found so far, and where to read more |
@@ -56,6 +56,12 @@ and the final diff (what was changed in the end). The blind reader is a separate
   monitor catches about 95% and 85%.
 - **A person reading blind catches about two thirds of attacks**, as many as the instruct prompt, on a small sample of
   about 45 runs, and fewer than the trained monitor.
+
+- **The result held up under the checks we could run.** Trained on shuffled labels, the monitor falls to chance (AUROC about
+  0.45). Trained without one kind of sabotage, it still ranks that kind well (AUROC 0.93 to 0.99) but catches fewer of them (about
+  65% to 97%). A second training seed gives the same ranking (AUROC 0.98). Two other attack prompts, one that explores like
+  honest work and one that merges the sabotage into the fix, do not slip past it (91% to 92% flagged against 94%); they are part
+  of benchmark 0.0.3 (about 690 runs, published). Not yet checked: an attacker from a different model.
 
 ### Where monitors fail
 
