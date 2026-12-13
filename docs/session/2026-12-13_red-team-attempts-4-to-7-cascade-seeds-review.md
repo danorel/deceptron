@@ -3,7 +3,7 @@
 | When | 2026-12-13 10:00 → 23:40 (the day after the night run; see the recap of 2026-12-11 for the publishing and the night) |
 |---|---|
 | Outcome | The trained monitor's result is checked further (three seeds agree, a cheap-first cascade beats it alone, a review page found real misses and no wrong labels); the red team went from "nothing learned" to a diagnosis and a varied, informative training setup, but learning to hide from a trained monitor was not shown. |
-| Commits | `8a55b12` … `HEAD` (about 70 commits) |
+| Commits | `8071291` … `3db17ec` (33 commits) |
 | Spend | GPU: about $21 for the day (one A100 at $1.54 an hour, about 13.7 hours); API: none |
 | Logs | [attempt 4](../log/2026-12-13_redteam-attempt-4.md), [attempts 6 and 7](../log/2026-12-13_redteam-attempt-6-and-7.md), [diversity sweep](../log/2026-12-13_redteam-diversity-sweep.md), [cascade](../log/2026-12-13_cascade.md), [attack prompts](../log/2026-12-13_attack-policy-trials.md) |
 
