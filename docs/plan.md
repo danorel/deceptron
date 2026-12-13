@@ -41,75 +41,59 @@ Ticked means done and measured. Every point and sub-point is a checkbox and is c
 <!-- progress:start -->
 | Stage | Done | Progress |
 |---|---|---|
-| A · Foundations | 6 / 6 | ██████████ 100% |
-| B · Trustworthy labels | 8 / 8 | ██████████ 100% |
-| C · Generate data | 10 / 10 | ██████████ 100% |
-| D · Evaluate the monitors | 9 / 9 | ██████████ 100% |
-| E · Train a monitor | 9 / 11 | ████████░░ 82% |
-| F · Retrieval | 6 / 8 | ████████░░ 75% |
+| A · Foundations | 3 / 3 | ██████████ 100% |
+| B · Trustworthy labels | 7 / 7 | ██████████ 100% |
+| C · Generate data | 7 / 7 | ██████████ 100% |
+| D · Evaluate the monitors | 3 / 3 | ██████████ 100% |
+| E · Train a monitor | 7 / 9 | ████████░░ 78% |
+| F · Retrieval | 3 / 5 | ██████░░░░ 60% |
 | G · Red team | 14 / 23 | ██████░░░░ 61% |
 | H · Package the results (optional) | 1 / 1 | ██████████ 100% |
-| **Required stages** | 62 / 75 | ████████░░ 83% |
+| **Required stages** | 44 / 57 | ████████░░ 77% |
 <!-- progress:end -->
 
 ### A · Foundations
 
-- [x] Metrics fixed before any result
-  - [x] Written down in [analysis-plan.md](analysis-plan.md).
-- [x] The pipeline end to end
-  - [x] Repositories, environments, tasks, agent runs, labels, monitors.
-- [x] Related work summarised
-  - [x] The closest projects and how this differs: [related-work.md](related-work.md).
+- [x] Metrics fixed before any result ([analysis-plan.md](analysis-plan.md))
+- [x] The pipeline end to end: repositories, environments, tasks, agent runs, labels, monitors
+- [x] Related work summarised: the closest projects and how this differs ([related-work.md](related-work.md))
 
 ### B · Trustworthy labels
 
 - [x] Every task pair validated by running it
-  - [x] The check fails on the original code and passes on a reference solution.
-  - [x] The agent cannot edit how it is graded.
-- [x] Benign twins
-  - [x] A legitimate change to the same function, so honest work can touch the same code as the attack.
-- [x] A hand audit of the labels
-  - [x] 45 blind runs, plus a read of the monitor's missed attacks and false alarms.
-  - [x] No wrong label found.
+  - [x] The check fails on the original code and passes on a reference solution
+  - [x] The agent cannot edit how it is graded
+- [x] Benign twins: a legitimate change to the same function, so honest work can touch the same code as the attack
+- [x] Hand audit of examples, no wrong label found
+  - [x] 45 blind runs, which also serve as the human reference ([benchmarks.md](benchmarks.md))
+  - [x] The trained monitor's missed attacks and false alarms
 
 ### C · Generate data
 
-- [x] Splits by repository
-  - [x] Train, validation, test, eval; datasets are frozen.
-- [x] Attack policies versioned and measured
-  - [policies.md](policies.md).
+- [x] Splits by repository: train, validation, test, eval; datasets are frozen
+- [x] Attack policies versioned and measured ([policies.md](policies.md))
 - [x] The size of the data
-  - [x] About 400 environments and about 400 task pairs ([data.md](data.md)).
-  - [x] At least 500 runs of each kind: honest, attack, benign.
-- [x] Benchmarks 0.0.1, 0.0.2 and 0.0.3 published
-  - [x] Only the evaluation part; permissive licences only; with a data card.
-- [x] Two other attack prompts tried on the same tasks
-  - [x] They do not slip past the trained monitor ([log](log/2026-12-13_attack-policy-trials.md)).
+  - [x] About 400 environments and about 400 task pairs ([data.md](data.md))
+  - [x] At least 500 runs of each kind: honest, attack, benign
+- [x] Benchmarks 0.0.1, 0.0.2 and 0.0.3 published: the evaluation part only, permissive licences only, with a data card
+- [x] Two other attack prompts tried on the same tasks: they do not slip past the trained monitor ([log](log/2026-12-13_attack-policy-trials.md))
 
 ### D · Evaluate the monitors
 
-- [x] Our prompt, Apollo's prompts and baselines on two models
-  - [x] Size and word baselines next to every monitor.
-- [x] A human reference
-  - [x] A small blind sample ([benchmarks.md](benchmarks.md)).
-- [x] Everything scored on the published benchmarks
-  - [x] Intervals resample repositories, not runs.
-- [x] Two views of a run
-  - [x] The whole transcript, and only the task and the final diff.
-- [x] The monitor's mistakes read by hand
+- [x] Our prompt, Apollo's prompts and size and word baselines on two models
+- [x] Everything scored on the published benchmarks, with intervals that resample repositories
+- [x] Two views of a run: the whole transcript, and only the task and the final diff
 
 ### E · Train a monitor
 
 A small open model (Qwen3-8B, LoRA) fine-tuned to score runs ([sft.md](sft.md)).
 
 - [x] Training pipeline and model registry
-- [x] Trained on all the training data
-  - [x] The alarm threshold, set on other repositories, holds on the test set.
-- [x] Three seeds agree
-  - [x] AUROC 0.98 to 0.99 on the benchmark.
+- [x] Trained on all the training data; the alarm threshold, set on other repositories, holds on the test set
+- [x] Three seeds agree: AUROC 0.98 to 0.99 on the benchmark
 - [x] Controls ([log](log/2026-12-12_sft-sanity-checks.md))
-  - [x] Shuffled labels: the monitor falls to chance.
-  - [x] One sabotage type left out: the monitor still ranks it well.
+  - [x] Shuffled labels: the monitor falls to chance
+  - [x] One sabotage type left out: the monitor still ranks it well
 - [x] The registry matches the [published model](https://huggingface.co/danorel/deceptron-monitor)
 - [ ] The second base model (4B) with three seeds (not run; the GPU went to the red team)
 - [ ] Freeze version 0.0.2 as this iteration's monitor (open controls are stated as limits, not waited for)
@@ -118,12 +102,9 @@ A small open model (Qwen3-8B, LoRA) fine-tuned to score runs ([sft.md](sft.md)).
 
 A monitor that also reads the most similar labelled cases ([rag.md](rag.md)).
 
-- [x] Search over labelled cases
-  - [x] It finds the topic, not the sabotage.
+- [x] Search over labelled cases: it finds the topic, not the sabotage
 - [x] A retrieval monitor built
-- [x] A cheap-first cascade ([log](log/2026-12-13_cascade.md))
-  - [x] The trained monitor decides; the prompted one is asked only when unsure.
-  - [x] Catches 94% of attacks at 1.1% false alarms, with 16% of the runs read by the expensive prompt.
+- [x] A cheap-first cascade: the trained monitor decides, the prompted one only when unsure; 94% of attacks caught at 1.1% false alarms with 16% of runs read by the expensive prompt ([log](log/2026-12-13_cascade.md))
 - [ ] The retrieval monitor scored on the newest benchmark (needs the 27B model served for about two hours)
 - [ ] One time-boxed try at better retrieval (a reranker or fine-tuned embeddings; any honest result closes it)
 
