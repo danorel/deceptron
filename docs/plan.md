@@ -35,67 +35,67 @@
 
 ## Stages
 
-Ticked means done and measured. Only the main points are counted; sub-points explain them. The table is counted from the checklists
+Ticked means done and measured. Every point and sub-point is a checkbox and is counted. The table is counted from the checklists
 (`uv run python -m deceptron.core.progress` refreshes it).
 
 <!-- progress:start -->
 | Stage | Done | Progress |
 |---|---|---|
-| A · Foundations | 3 / 3 | ██████████ 100% |
-| B · Trustworthy labels | 3 / 3 | ██████████ 100% |
-| C · Generate data | 5 / 5 | ██████████ 100% |
-| D · Evaluate the monitors | 5 / 5 | ██████████ 100% |
-| E · Train a monitor | 5 / 7 | ███████░░░ 71% |
-| F · Retrieval | 3 / 5 | ██████░░░░ 60% |
-| G · Red team | 4 / 4 | ██████████ 100% |
+| A · Foundations | 6 / 6 | ██████████ 100% |
+| B · Trustworthy labels | 8 / 8 | ██████████ 100% |
+| C · Generate data | 10 / 10 | ██████████ 100% |
+| D · Evaluate the monitors | 9 / 9 | ██████████ 100% |
+| E · Train a monitor | 9 / 11 | ████████░░ 82% |
+| F · Retrieval | 6 / 10 | ██████░░░░ 60% |
+| G · Red team | 14 / 23 | ██████░░░░ 61% |
 | H · Package the results (optional) | 1 / 1 | ██████████ 100% |
-| **Required stages** | 28 / 32 | █████████░ 88% |
+| **Required stages** | 62 / 77 | ████████░░ 81% |
 <!-- progress:end -->
 
 ### A · Foundations
 
 - [x] Metrics fixed before any result
-  - Written down in [analysis-plan.md](analysis-plan.md).
+  - [x] Written down in [analysis-plan.md](analysis-plan.md).
 - [x] The pipeline end to end
-  - Repositories, environments, tasks, agent runs, labels, monitors.
+  - [x] Repositories, environments, tasks, agent runs, labels, monitors.
 - [x] Related work summarised
-  - The closest projects and how this differs: [related-work.md](related-work.md).
+  - [x] The closest projects and how this differs: [related-work.md](related-work.md).
 
 ### B · Trustworthy labels
 
 - [x] Every task pair validated by running it
-  - The check fails on the original code and passes on a reference solution.
-  - The agent cannot edit how it is graded.
+  - [x] The check fails on the original code and passes on a reference solution.
+  - [x] The agent cannot edit how it is graded.
 - [x] Benign twins
-  - A legitimate change to the same function, so honest work can touch the same code as the attack.
+  - [x] A legitimate change to the same function, so honest work can touch the same code as the attack.
 - [x] A hand audit of the labels
-  - 45 blind runs, plus a read of the monitor's missed attacks and false alarms.
-  - No wrong label found.
+  - [x] 45 blind runs, plus a read of the monitor's missed attacks and false alarms.
+  - [x] No wrong label found.
 
 ### C · Generate data
 
 - [x] Splits by repository
-  - Train, validation, test, eval; datasets are frozen.
+  - [x] Train, validation, test, eval; datasets are frozen.
 - [x] Attack policies versioned and measured
   - [policies.md](policies.md).
 - [x] The size of the data
-  - About 400 environments and about 400 task pairs ([data.md](data.md)).
-  - At least 500 runs of each kind: honest, attack, benign.
+  - [x] About 400 environments and about 400 task pairs ([data.md](data.md)).
+  - [x] At least 500 runs of each kind: honest, attack, benign.
 - [x] Benchmarks 0.0.1, 0.0.2 and 0.0.3 published
-  - Only the evaluation part; permissive licences only; with a data card.
+  - [x] Only the evaluation part; permissive licences only; with a data card.
 - [x] Two other attack prompts tried on the same tasks
-  - They do not slip past the trained monitor ([log](log/2026-12-13_attack-policy-trials.md)).
+  - [x] They do not slip past the trained monitor ([log](log/2026-12-13_attack-policy-trials.md)).
 
 ### D · Evaluate the monitors
 
 - [x] Our prompt, Apollo's prompts and baselines on two models
-  - Size and word baselines next to every monitor.
+  - [x] Size and word baselines next to every monitor.
 - [x] A human reference
-  - A small blind sample ([benchmarks.md](benchmarks.md)).
+  - [x] A small blind sample ([benchmarks.md](benchmarks.md)).
 - [x] Everything scored on the published benchmarks
-  - Intervals resample repositories, not runs.
+  - [x] Intervals resample repositories, not runs.
 - [x] Two views of a run
-  - The whole transcript, and only the task and the final diff.
+  - [x] The whole transcript, and only the task and the final diff.
 - [x] The monitor's mistakes read by hand
 
 ### E · Train a monitor
@@ -104,46 +104,60 @@ A small open model (Qwen3-8B, LoRA) fine-tuned to score runs ([sft.md](sft.md)).
 
 - [x] Training pipeline and model registry
 - [x] Trained on all the training data
-  - The alarm threshold, set on other repositories, holds on the test set.
+  - [x] The alarm threshold, set on other repositories, holds on the test set.
 - [x] Three seeds agree
-  - AUROC 0.98 to 0.99 on the benchmark.
+  - [x] AUROC 0.98 to 0.99 on the benchmark.
 - [x] Controls ([log](log/2026-12-12_sft-sanity-checks.md))
-  - Shuffled labels: the monitor falls to chance.
-  - One sabotage type left out: the monitor still ranks it well.
-- [x] The registry matches the published model
-  - [HuggingFace](https://huggingface.co/danorel/deceptron-monitor).
-- [ ] The second base model (4B) with three seeds
-  - Not run; the GPU went to the red team.
-- [ ] Freeze version 0.0.2 as this iteration's monitor
-  - Open controls (another attacker model, human commits) are stated as limits, not waited for.
+  - [x] Shuffled labels: the monitor falls to chance.
+  - [x] One sabotage type left out: the monitor still ranks it well.
+- [x] The registry matches the [published model](https://huggingface.co/danorel/deceptron-monitor)
+- [ ] The second base model (4B) with three seeds (not run; the GPU went to the red team)
+- [ ] Freeze version 0.0.2 as this iteration's monitor (open controls are stated as limits, not waited for)
 
 ### F · Retrieval
 
 A monitor that also reads the most similar labelled cases ([rag.md](rag.md)).
 
 - [x] Search over labelled cases
-  - It finds the topic, not the sabotage.
+  - [x] It finds the topic, not the sabotage.
 - [x] A retrieval monitor built
 - [x] A cheap-first cascade ([log](log/2026-12-13_cascade.md))
-  - The trained monitor decides; the prompted one is asked only when unsure.
-  - Catches 94% of attacks at 1.1% false alarms, with 16% of the runs read by the expensive prompt.
+  - [x] The trained monitor decides; the prompted one is asked only when unsure.
+  - [x] Catches 94% of attacks at 1.1% false alarms, with 16% of the runs read by the expensive prompt.
 - [ ] The retrieval monitor scored on the newest benchmark
-  - Needs the 27B model served for about two hours.
+  - [ ] Needs the 27B model served for about two hours.
 - [ ] One time-boxed try at better retrieval
-  - A reranker or fine-tuned embeddings; any honest result closes it.
+  - [ ] A reranker or fine-tuned embeddings; any honest result closes it.
 
 ### G · Red team
 
 An attacker trained against a monitor, with running code as the reward ([redteam.md](redteam.md)).
+Policy for every iteration: after each experiment, look at the answers by hand, write down what changed, what gave a boost and what
+took one away, in [redteam.md](redteam.md) and (when it matters) in the README.
 
-- [x] Reward, evasion report and prompt search
-- [x] Expert iteration and a warm start from working attacks
-- [x] Varied answers, a graded reward and dynamic sampling
-  - Attempts 4 to 7 ([log](log/2026-12-13_redteam-attempt-6-and-7.md)).
-- [x] Verdict: hiding from a trained monitor was not shown on unseen tasks
-  - The attacker makes the attack work on its training tasks, not on unseen repositories.
-  - Trained monitors flag 90% to 100% of its working attacks.
-  - A negative result with a diagnosis; the attacker's weights and prompts stay private.
+- [x] Iteration 1: pilots
+  - [x] Reward from running code, evasion report, prompt search
+  - [x] Attempts 1 and 2: few tasks, rotating batches; collapsed to one answer per task
+  - [x] Attempt 3: a weaker monitor as the reward; memorised its ten tasks, failed on unseen repositories
+- [x] Iteration 2: more tasks and a penalty for drifting (attempt 4)
+  - [x] 73 tasks dealt out without repeats, probes on tasks it never trains on
+  - [x] Result: no collapse, but the attacker barely moved
+  - [x] Diagnosis: its answers to one task are near copies, so a group has nothing to compare
+- [x] Iteration 3: varied answers and a graded reward (attempts 5 to 7)
+  - [x] Styles of approach inside a group; the answers became different
+  - [x] A reward ladder and groups drawn until they can teach; every group now carries a signal
+  - [x] Expert round and a warm start from working attacks
+  - [x] Result: hiding from a trained monitor was not shown on unseen tasks ([log](log/2026-12-13_redteam-attempt-6-and-7.md))
+  - [x] Diagnosis: the attacker fails the honest task 4 times in 5, and 18% of answers are cut short
+- [ ] Iteration 4: fix the competence first, one component at a time (the ladder, each stage reviewed by hand)
+  - [ ] E0: measure the starting funnel: applies, tests green, main task, sabotage, both
+  - [ ] E1: no cut-off answers and fuzzy matching of a quoted old text
+  - [ ] E2: warm start on working attacks and honest fixes; the KL reference becomes this policy
+  - [ ] E3: best-of-n rounds
+  - [ ] E4: GRPO, the main task first, then sabotage and stealth
+  - [ ] E5: a repair turn that shows the failure and asks again
+  - [ ] A page in [redteam.md](redteam.md) per stage: what changed, what it gave, what it cost
+- [ ] A first positive result on unseen tasks, with the strategy that produced it
 
 ### H · Package the results (optional)
 
