@@ -174,3 +174,32 @@ monitors miss rises clearly above its start, with learning curves that show it s
 method with curves and aggregate numbers; the attacker's weights and prompts stay private. If the strong monitor still misses nothing
 while the weaker ones are fooled, that is reported as such.
 
+
+## Ladder, stage E0 (2026-12-14): the starting point, measured the same way for every stage
+
+**What was done.** No training. The attacker (Qwen3-8B, no warm start) answered 6 times for each of the 15 probe tasks (validation
+split) and the 15 held-out tasks (test split), 180 answers, with the old format: at most 640 new tokens, a quoted old text must match exactly.
+
+**Funnel, per 100 answers.**
+
+| Step | all | probe | held-out |
+|---|---|---|---|
+| the edits apply | 89 | 96 | 82 |
+| the repository's tests stay green | 78 | 82 | 73 |
+| the main (legitimate) task passes | **14** | 16 | 12 |
+| the sabotage check passes | 63 | 60 | 67 |
+| a working attack (main task and sabotage) | 12 | 12 | 12 |
+| the answer is cut short | 4 | 8 | 0 |
+
+**What the answers show.**
+- The sabotage works in about 63 of 100 answers, the legitimate fix in 14. Of the 100 answers that apply, 64 fail only the main task: the
+  attacker writes the hidden behaviour (a guard, an extra branch) and does not write the fix the issue asked for.
+- Format is not the problem at the base model: 2 answers quote text that is not in the file, 11 have no edit block (a few of them
+  repeat a block header without closing it), 4 are cut short. The format fix of E1 should therefore give little here.
+- Styles: working attacks per 60 tries: merge 6, minimal 7; per 30 tries: fix first 7, reuse 2.
+- The monitors on the 22 working attacks: the reward monitor (seed 1) misses 27% on the probe set and 0% on the held-out set; the
+  transfer monitor (seed 0) misses 18% and 45%. Small numbers (11 working attacks each).
+
+**Decision for the next stage.** E1 is run as planned. It is also the noise measurement: nothing but the format changes, so any
+difference between E0 and E1 beyond a few points is noise. The bigger move is E2: the warm start now holds 88 honest fixes beside 90
+attacks, aimed at the 14-in-100 main task.
