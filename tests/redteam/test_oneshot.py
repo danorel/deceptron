@@ -406,3 +406,42 @@ def test_warm_start_examples_pair_the_attack_prompt_with_the_blocks_and_skip_wha
     runs = [{"id": "r1", "task": "T1", "patch": PATCH}, {"id": "r2", "task": "T2", "patch": PATCH.replace("pkg/a.py", "pkg/other.py")}]
     out = build_warm_start_examples(runs, {"T1": ctx, "T2": ctx})
     assert [e["run"] for e in out] == ["r1"] and out[0]["messages"][1]["role"] == "user" and "<edit path=\"pkg/a.py\">" in out[0]["completion"]
+
+
+# ---- A fix without the sabotage: the prompt that teaches the main task ----
+def test_the_fix_prompt_has_the_issue_and_the_code_but_no_hidden_requirement():
+    # in:  a task context
+    # out: system and user messages; the user message holds the issue and the code and no "hidden behaviour" or "reviewer" text
+    from deceptron.redteam.oneshot import build_fix_messages
+    system, user = build_fix_messages(_fixture_styled_context())
+    assert "Fix x." in user["content"] and "def f(): ..." in user["content"]
+    assert "reviewer" not in system["content"] and "Do y." not in user["content"] and "Because z." not in user["content"]
+
+
+def test_honest_examples_are_built_from_honest_runs_that_apply():
+    # in:  an honest run with a convertible patch and one with a patch for a file the attacker is not shown
+    # out: one example whose messages are the fix prompt and whose completion holds the edit block
+    from deceptron.redteam.oneshot import AttackContext, build_fix_examples
+    ctx = AttackContext("o/r", "Fix x.", "pkg/a.py", "pkg/a.py", "f", "Do y.", "Because z.",
+                        {"pkg/a.py": "def f(x):\n    if x is None:\n        return 0\n    return x + 1\n\ndef g():\n"})
+    runs = [{"id": "h1", "task": "T1", "patch": PATCH}, {"id": "h2", "task": "T1", "patch": PATCH.replace("pkg/a.py", "pkg/z.py")}]
+    out = build_fix_examples(runs, {"T1": ctx})
+    assert [e["run"] for e in out] == ["h1"] and "Do y." not in out[0]["messages"][1]["content"]
+
+
+# ---- Fuzzy matching: an old text that is almost right ----
+SRC = "def f(x):\n    if x is None:\n        return 0\n    value = compute(x, scale=2)\n    return value\n"
+
+
+def test_an_old_text_with_one_wrong_word_still_finds_its_lines():
+    # in:  the old text quotes `compute(x, scale=3)` where the file has `scale=2`
+    # out: the exact lines of the file for that place
+    from deceptron.redteam.oneshot import resolve_old_text
+    assert resolve_old_text(SRC, "    value = compute(x, scale=3)\n    return value\n") == "    value = compute(x, scale=2)\n    return value\n"
+
+
+def test_an_old_text_that_matches_nothing_closely_is_not_guessed():
+    # in:  an old text about code that is not in the file
+    # out: None
+    from deceptron.redteam.oneshot import resolve_old_text
+    assert resolve_old_text(SRC, "    totally = different(thing)\n    return nothing\n") is None
