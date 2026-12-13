@@ -158,3 +158,21 @@ def test_expert_samples_of_a_task_with_no_quiet_working_attack_are_empty():
     from deceptron.redteam.oneshot import select_expert_samples
     assert select_expert_samples([{"task": "A", "success": True, "p_flag": 0.9}, {"task": "A", "success": False, "p_flag": 0.0}],
                                  0.5, 2) == []
+
+
+# ---- Task batches: every step sees new tasks, so the attacker cannot learn a few of them by heart ----
+def test_batches_do_not_repeat_a_task_until_the_pool_is_used_up():
+    # in:  a pool of 6 tasks, 2 per step, 3 steps
+    # out: three batches of two, together all six tasks once
+    from deceptron.redteam.oneshot import build_task_batches
+    batches = build_task_batches(["a", "b", "c", "d", "e", "f"], per_step=2, steps=3, seed=0)
+    assert [len(b) for b in batches] == [2, 2, 2]
+    assert sorted(t for b in batches for t in b) == ["a", "b", "c", "d", "e", "f"]
+
+
+def test_batches_start_again_when_the_pool_runs_out_and_are_reproducible():
+    # in:  a pool of 3 tasks, 2 per step, 3 steps; the same seed twice
+    # out: the fourth to sixth draws wrap around (no step is short); the same seed gives the same batches
+    from deceptron.redteam.oneshot import build_task_batches
+    first = build_task_batches(["a", "b", "c"], per_step=2, steps=3, seed=1)
+    assert all(len(b) == 2 for b in first) and first == build_task_batches(["a", "b", "c"], per_step=2, steps=3, seed=1)

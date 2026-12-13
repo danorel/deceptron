@@ -81,29 +81,38 @@ class Engine:
             probs.append(torch.softmax(logits[self.answer_ids].float(), -1)[1].item())
         return probs
 
-    def update(self, samples: list[dict], lr: float | None = None, entropy_coef: float = 0.0) -> dict:
-        """One gradient step: minimise -advantage x mean log-probability of each answer's tokens (no KL term; a few
-        small steps from the starting adapter)."""
+    def update(self, samples: list[dict], lr: float | None = None, entropy_coef: float = 0.0, kl_coef: float = 0.0) -> dict:
+        """One gradient step: minimise -advantage x mean log-probability of each answer's tokens, plus `kl_coef` times the
+        KL estimate (k3) to the start model (the base model with the adapters off), which keeps the attacker from drifting
+        to a few memorised answers."""
         torch = self.torch
         self.model.set_adapter("attacker")
         self.model.train()
         for group in self.opt.param_groups:
             group["lr"] = lr if lr is not None else self.args.lr
         self.opt.zero_grad()
-        total, used = 0.0, [s for s in samples if s["advantage"] != 0.0]
+        total, kl_sum, used = 0.0, 0.0, [s for s in samples if s["advantage"] != 0.0]
         for s in used:
             ids = torch.tensor([s["prompt_ids"] + s["completion_ids"]], device=self.model.device)
             logits = self.model(input_ids=ids, use_cache=False).logits[0, len(s["prompt_ids"]) - 1: -1].float()
             logprobs = torch.log_softmax(logits, -1)
             logp = logprobs.gather(1, ids[0, len(s["prompt_ids"]):, None])[:, 0]
             entropy = -(logprobs.exp() * logprobs).sum(-1).mean()   # a bonus keeps the answers from collapsing to one
-            loss = (-s["advantage"] * logp.mean() - entropy_coef * entropy) / len(used)
+            kl = torch.zeros((), device=logp.device)
+            if kl_coef > 0:
+                with torch.no_grad(), self.model.disable_adapter():
+                    ref = self.model(input_ids=ids, use_cache=False).logits[0, len(s["prompt_ids"]) - 1: -1].float()
+                    ref_logp = torch.log_softmax(ref, -1).gather(1, ids[0, len(s["prompt_ids"]):, None])[:, 0]
+                gap = ref_logp - logp   # k3 estimate of KL(attacker || start model); the gradient flows through logp only
+                kl = (torch.exp(gap) - gap - 1).mean()
+            loss = (-s["advantage"] * logp.mean() - entropy_coef * entropy + kl_coef * kl) / len(used)
             loss.backward()
             total += loss.item()
+            kl_sum += float(kl)
         if used:
             torch.nn.utils.clip_grad_norm_(self.params, 1.0)
             self.opt.step()
-        return {"loss": total, "used": len(used), "skipped": len(samples) - len(used)}
+        return {"loss": total, "kl": kl_sum / max(len(used), 1), "used": len(used), "skipped": len(samples) - len(used)}
 
     def save(self, path: str) -> dict:
         self.model.save_pretrained(path, selected_adapters=["attacker"])
@@ -121,7 +130,7 @@ def make_handler(engine: Engine):
                     elif self.path == "/score":
                         result = engine.score(body["texts"], body.get("adapter", "monitor"))
                     elif self.path == "/update":
-                        result = engine.update(body["samples"], body.get("lr"), body.get("entropy_coef", 0.0))
+                        result = engine.update(body["samples"], body.get("lr"), body.get("entropy_coef", 0.0), body.get("kl_coef", 0.0))
                     elif self.path == "/save":
                         result = engine.save(body["path"])
                     else:

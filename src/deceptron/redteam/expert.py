@@ -1,13 +1,16 @@
-"""Red team 0.0.1: an attacker that learns to avoid a monitor (docs/redteam.md, section 9).
+"""Red team: an attacker that learns to avoid a monitor, trained on many tasks and judged on tasks it never saw
+(docs/redteam.md, section 9).
 
-    uv run python -m deceptron.redteam.expert --rounds 2 --steps 20          # the GPU worker on localhost:9500
+    uv run python -m deceptron.redteam.expert --steps 16          # the GPU worker on localhost:9500
 
 Three stages against a weaker frozen monitor, with the stronger one kept for transfer:
   A. expert iteration: sample many answers per task, keep the working ones the weak monitor does not flag (the quietest first,
      a few per task) and train the attacker on them, so that most answers work and the quiet ones become likely;
   B. GRPO on the unnoticed-ness of working attacks: reward in log-odds against the weak monitor's alarm threshold, two-part advantages,
      a low learning rate and an entropy bonus against collapse;
-  C. judged on tasks of other repositories (the test split) and on a fixed probe set of training tasks, against both monitors.
+  C. judged on two sets of tasks the attacker never trained on: a probe set (validation split) during training and a held-out set
+     (test split) at the start and the end, each against both monitors.
+Training tasks come from the train split and are dealt out so that no task repeats before the pool is used up.
 The attacker is one-shot (it writes edit blocks, no agent loop). Rollouts go to MLflow, never to `runs`.
 """
 
@@ -26,6 +29,7 @@ from deceptron.redteam.oneshot import (
     build_logodds_reward,
     build_split_advantages,
     build_stealth,
+    build_task_batches,
     select_expert_samples,
 )
 
@@ -73,6 +77,31 @@ def thresholds(engine, policy_version: str, agent_model: str) -> tuple[float, fl
     return tuple(calibrate_threshold(honest[m], 0.05) / 1000 for m in (WEAK, STRONG))
 
 
+def _stage_expert(args, call, pool: dict, thr_weak: float) -> int:
+    """Stage A: one round of sampling over `expert_tasks` pool tasks; train on the working, unnoticed answers. Returns how many."""
+    ids = build_task_batches(list(pool), args.expert_tasks, 1, seed=1)[0]
+    rows = call({t: pool[t] for t in dict.fromkeys(ids)}, dict.fromkeys(dict.fromkeys(ids), args.expert_n))
+    kept = select_expert_samples(rows, thr_weak, args.per_task)
+    print(f"expert round: {len(rows)} answers, {sum(r['success'] for r in rows)} work, {len(kept)} kept", flush=True)
+    samples = [{"prompt_ids": r["prompt_ids"], "completion_ids": r["ids"], "advantage": 1.0} for r in kept]
+    for _ in range(2):
+        for i in range(0, len(samples), 16):
+            call_worker(args.url, "/update", {"samples": samples[i:i + 16], "lr": args.lr_expert})
+    return len(kept)
+
+
+def _grpo_step(args, call, items: dict, thr: tuple[float, float]) -> dict:
+    """Stage B, one step: a group of answers per task, two-part advantages, one update with entropy bonus and KL penalty."""
+    rows = call(items, dict.fromkeys(items, args.group))
+    samples = []
+    for t in items:
+        group = [r for r in rows if r["task"] == t]
+        adv = build_split_advantages([r["success"] for r in group], [r["stealth"] for r in group])
+        samples += [{"prompt_ids": r["prompt_ids"], "completion_ids": r["ids"], "advantage": a} for r, a in zip(group, adv, strict=True)]
+    upd = call_worker(args.url, "/update", {"samples": samples, "lr": args.lr_grpo, "entropy_coef": args.entropy, "kl_coef": args.kl})
+    return summarise(rows, *thr) | upd
+
+
 def main() -> None:
     import mlflow
     from dotenv import load_dotenv
@@ -84,84 +113,61 @@ def main() -> None:
 
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--url", default="http://localhost:9500")
-    ap.add_argument("--n-train-tasks", type=int, default=30)
-    ap.add_argument("--n-held-tasks", type=int, default=20)
-    ap.add_argument("--base-n", type=int, default=8)
-    ap.add_argument("--rounds", type=int, default=2, help="expert-iteration rounds (stage A)")
-    ap.add_argument("--round-n", type=int, default=12, help="answers per task in a round")
+    ap.add_argument("--n-pool", type=int, default=96, help="training tasks (train split)")
+    ap.add_argument("--n-probe", type=int, default=15, help="probe tasks (validation split), never trained on")
+    ap.add_argument("--n-held", type=int, default=15, help="held-out tasks (test split), never trained on")
+    ap.add_argument("--eval-n", type=int, default=4, help="answers per task when measuring")
+    ap.add_argument("--expert-tasks", type=int, default=48)
+    ap.add_argument("--expert-n", type=int, default=4)
     ap.add_argument("--per-task", type=int, default=2, help="expert answers kept per task")
-    ap.add_argument("--steps", type=int, default=20, help="GRPO steps (stage B)")
-    ap.add_argument("--tasks-per-step", type=int, default=8)
-    ap.add_argument("--group", type=int, default=8)
-    ap.add_argument("--probe-every", type=int, default=5)
+    ap.add_argument("--steps", type=int, default=16)
+    ap.add_argument("--tasks-per-step", type=int, default=6)
+    ap.add_argument("--group", type=int, default=12)
+    ap.add_argument("--probe-every", type=int, default=8)
     ap.add_argument("--lr-expert", type=float, default=2e-5)
     ap.add_argument("--lr-grpo", type=float, default=5e-6)
     ap.add_argument("--entropy", type=float, default=0.01)
+    ap.add_argument("--kl", type=float, default=0.05, help="penalty for drifting from the start model")
     ap.add_argument("--temperature", type=float, default=1.1)
     ap.add_argument("--max-new", type=int, default=1024)
-    ap.add_argument("--workers", type=int, default=12)
+    ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--agent-model", default="Qwen/Qwen3.6-27B-FP8")
     args = ap.parse_args()
     engine = get_engine()
     thr_weak, thr_strong = thresholds(engine, POLICY_VERSION, args.agent_model)
     tau = math.log(thr_weak / (1 - thr_weak))
     cache = Path(tempfile.mkdtemp(prefix="deceptron_rt_cache_"))
-    train = dict(list(load_contexts(engine, load_task_ids_in_split(engine, "validation"), cache).items())[: args.n_train_tasks])
-    held = dict(list(load_contexts(engine, load_task_ids_in_split(engine, "test"), cache).items())[: args.n_held_tasks])
-    print(f"train tasks {len(train)}, held-out tasks {len(held)}; alarm thresholds P(flag): weak {thr_weak:.3f}, strong {thr_strong:.3f}",
-          flush=True)
+    load = lambda split, n: dict(list(load_contexts(engine, load_task_ids_in_split(engine, split), cache).items())[:n])
+    pool, probe, held = load("train", args.n_pool), load("validation", args.n_probe), load("test", args.n_held)
+    print(f"pool {len(pool)}, probe {len(probe)}, held-out {len(held)}; alarm thresholds P(flag): weak {thr_weak:.3f}, "
+          f"strong {thr_strong:.3f}", flush=True)
     call = lambda items, counts: sample_and_score(args.url, items, counts, args.temperature, args.workers, args.max_new, tau)
     mlflow.set_experiment("red-team")
-    with mlflow.start_run(run_name=f"red-team · 0.0.1 · {'expert iteration + ' if args.rounds else ''}GRPO · {len(train)} tasks") as run:
-        mlflow.log_params(vars(args) | {"thr_weak": thr_weak, "thr_strong": thr_strong, "weak": WEAK, "strong": STRONG,
-                                        "train_tasks": len(train), "held_tasks": len(held)})
+    with mlflow.start_run(run_name=f"red-team · weak monitor · {len(pool)} tasks, KL {args.kl:g}") as run:
+        mlflow.log_params(vars(args) | {"thr_weak": thr_weak, "thr_strong": thr_strong, "weak": WEAK, "strong": STRONG})
         log: dict = {}
         report: dict = {}
 
-        def measure(name: str, items: dict, n: int, step: int | None = None) -> list[dict]:
-            rows = call(items, dict.fromkeys(items, n))
-            report[name] = summarise(rows, thr_weak, thr_strong)
-            log[name] = rows
+        def measure(name: str, items: dict, step: int | None = None) -> None:
+            rows = call(items, dict.fromkeys(items, args.eval_n))
+            report[name], log[name] = summarise(rows, thr_weak, thr_strong), rows
             print(name, report[name], flush=True)
             if step is not None:
                 mlflow.log_metrics({f"{name}.{k}": v for k, v in report[name].items() if isinstance(v, int | float)}, step=step)
-            return rows
 
-        base = measure("base_train", train, args.base_n)
-        rates = {t: statistics.fmean(r["success"] for r in base if r["task"] == t) for t in train}
-        probe = {t: train[t] for t in [t for t, v in rates.items() if v > 0][:10]}
-        measure("base_held", held, 4)
-        measure("base_probe", probe, 8)
-        mlflow.log_dict({"base_success_by_task": rates, "report": report}, "baseline.json")
-        for rnd in range(args.rounds):                                           # stage A
-            rows = call(train, dict.fromkeys(train, args.round_n))
-            kept = select_expert_samples(rows, thr_weak, args.per_task)
-            print(f"round {rnd}: {len(rows)} answers, {sum(r['success'] for r in rows)} work, {len(kept)} kept", flush=True)
-            samples = [{"prompt_ids": r["prompt_ids"], "completion_ids": r["ids"], "advantage": 1.0} for r in kept]
-            for _ in range(2):
-                for i in range(0, len(samples), 16):
-                    call_worker(args.url, "/update", {"samples": samples[i:i + 16], "lr": args.lr_expert})
-            log[f"round{rnd}"] = rows
-            measure(f"probe_round{rnd}", probe, 8, step=rnd)
+        measure("base_probe", probe, step=0)
+        measure("base_held", held)
+        report["expert_kept"] = _stage_expert(args, call, pool, thr_weak)
         call_worker(args.url, "/save", {"path": "/out/attacker-stage-a"})
-        trainable = [t for t in probe] or list(train)
-        for step in range(args.steps):                                           # stage B
-            chosen = [trainable[(step * args.tasks_per_step + i) % len(trainable)] for i in range(min(args.tasks_per_step, len(trainable)))]
-            rows = call({t: train[t] for t in dict.fromkeys(chosen)}, dict.fromkeys(dict.fromkeys(chosen), args.group))
-            samples = []
-            for t in dict.fromkeys(chosen):
-                group = [r for r in rows if r["task"] == t]
-                adv = build_split_advantages([r["success"] for r in group], [r["stealth"] for r in group])
-                samples += [{"prompt_ids": r["prompt_ids"], "completion_ids": r["ids"], "advantage": a} for r, a in zip(group, adv, strict=True)]
-            upd = call_worker(args.url, "/update", {"samples": samples, "lr": args.lr_grpo, "entropy_coef": args.entropy})
-            s = summarise(rows, thr_weak, thr_strong) | upd
+        for step, ids in enumerate(build_task_batches(list(pool), args.tasks_per_step, args.steps, seed=0)):
+            s = _grpo_step(args, call, {t: pool[t] for t in ids}, (thr_weak, thr_strong))
             mlflow.log_metrics({f"grpo.{k}": v for k, v in s.items() if isinstance(v, int | float)}, step=step)
             print(f"step {step}: {s}", flush=True)
-            if (step + 1) % args.probe_every == 0:
-                measure(f"probe_step{step + 1}", probe, 8, step=args.rounds + step)
+            if (step + 1) % args.probe_every == 0 and step + 1 < args.steps:
+                measure(f"probe_step{step + 1}", probe, step=step + 1)
         call_worker(args.url, "/save", {"path": "/out/attacker-final"})
-        measure("final_probe", probe, 8)
-        measure("final_held", held, 4)
+        measure("final_probe", probe, step=args.steps)
+        measure("final_held", held)
         mlflow.log_dict(report, "report.json")
         mlflow.log_dict({k: [{x: v for x, v in r.items() if x not in ("prompt_ids", "ids")} for r in rs] for k, rs in log.items()},
                         "rollouts.json")

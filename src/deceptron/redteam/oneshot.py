@@ -166,3 +166,18 @@ def select_expert_samples(rollouts: list[dict], max_p_flag: float, per_task: int
                        key=lambda r: r["p_flag"])
         kept += quiet[:per_task]
     return kept
+
+
+def build_task_batches(task_ids: list[str], per_step: int, steps: int, seed: int = 0) -> list[list[str]]:
+    """The tasks of each training step: a shuffled pool dealt out in turn, so no task repeats before the pool is used up
+    (an attacker that sees the same few tasks again and again learns them by heart).
+    >>> build_task_batches(["a", "b", "c"], 2, 2, seed=0) == build_task_batches(["a", "b", "c"], 2, 2, seed=0)
+    True
+    """
+    import itertools
+    import random
+
+    order = sorted(task_ids)
+    random.Random(seed).shuffle(order)
+    ring = itertools.cycle(order)
+    return [[next(ring) for _ in range(per_step)] for _ in range(steps)]
