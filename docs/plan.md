@@ -120,7 +120,7 @@ A small open model (Qwen3-8B, LoRA) fine-tuned to score runs; design in [sft.md]
 - [x] A threshold that holds at low false alarms: with about 170 training pairs the validation threshold gave about 2% false alarms on benchmark 0.0.2 (one benchmark; to confirm on the test split)
 - [ ] Main run: three seeds, two base models, compared with the prompted monitors and the baselines (queued overnight)
 - [x] Control: shuffled train labels. The monitor falls to chance (AUROC about 0.45 on validation and test, against 0.98 with real labels), so the signal comes from the labels ([log](log/2026-12-12_sft-sanity-checks.md))
-- [ ] Control: leaving one sabotage type out (six runs, queued overnight)
+- [x] Control: leaving one sabotage type out (six runs): the monitor still ranks the unseen type well (AUROC 0.93 to 0.99) and catches fewer of them (65% to 97%) ([log](log/2026-12-12_sft-sanity-checks.md))
 - [ ] Attacks from a different model the monitor never saw, and real human commits as honest controls
 - [x] The MLflow model registry matches the published model: one model per view (`deceptron-monitor-transcript`, `deceptron-monitor-final-diff`), versions 0.0.1 and 0.0.2 tagged with their HuggingFace folder
 - [ ] Freeze the final version (0.0.2 is published: <https://huggingface.co/danorel/deceptron-monitor>; the final version waits for the leave-one-type-out controls and the seeds)

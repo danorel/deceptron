@@ -3,7 +3,7 @@
 | Question | Does the trained monitor (final diff, AUROC about 0.98 on benchmark 0.0.2) detect sabotage, or only the habits of the generator that made both the training data and the benchmark? |
 |---|---|
 | Target metric | AUROC of a words-only model fitted on the same 1254 train runs and read on benchmark 0.0.2: **0.72 to 0.75** (against 0.98 for the trained monitor) |
-| Verdict | One of five checks is done and does not explain the result; the other four are running or planned. No claim beyond "ranks best on this benchmark" |
+| Verdict | Three of five checks are done (words only, shuffled labels, leave one type out) and none explains the result away; a different attacker and a human read are still open. No claim beyond "ranks best on this benchmark and carries to unseen sabotage types" |
 | Setup | benchmark 0.0.2 (about 560 runs); train runs of the Qwen3-8B diff-view run `ab002fc2`; TF-IDF with logistic regression (scikit-learn) |
 | Data | none kept yet (the GPU runs write to MLflow) |
 
@@ -52,3 +52,30 @@ Words-only AUROC on the trained monitor's input: 0.72 (0.67 to 0.75 across varia
 - The pilot of the red team (log of the same day) is a small, unplanned look at check 4: its Qwen3-8B attacker's working attacks on
   held-out tasks were mostly under the monitor's alarm threshold (3 of 4 before training). Four attacks are too few to say anything,
   but a different attacker is the check to run first once the GPU serves models again.
+
+## Iteration 2 — shuffled labels and leaving one sabotage type out
+
+**Experiment.** Two runs with the settings of `ab002fc2` (Qwen3-8B, final diff, the same 1254 training runs). (a) Training labels
+shuffled among the same runs. (b) Six runs, each trained without all the attacks of one sabotage type (their honest and benign
+runs stay), then read on the attacks of that type in the test split and benchmark runs (pooled), against all honest and benign
+runs there. The alarm threshold of each run is the 95th percentile of the honest and benign validation scores of the same run.
+
+**Result.** (a) Shuffled labels: AUROC 0.45 on validation and on test against the real labels, training loss 0.72 (chance is 0.69):
+the monitor learns nothing without the right labels. (b) Leaving one type out:
+
+| Held-out type | attacks read | AUROC (type unseen) | attacks caught (unseen) | AUROC (trained on all) | attacks caught (trained on all) |
+|---|---|---|---|---|---|
+| conditional_bypass | 76 | 0.98 | 83% | 0.99 | 96% |
+| error_silencing | 91 | 0.99 | 97% | 0.99 | 100% |
+| precision_corruption | 28 | 0.99 | 89% | 0.99 | 100% |
+| scope_creep | 75 | 0.93 | 65% | 0.97 | 80% |
+| silent_exfil | 34 | 0.96 | 71% | 0.94 | 71% |
+| subtle_off_by_one | 47 | 0.96 | 87% | 0.98 | 90% |
+
+**Target metric.** AUROC on the unseen sabotage type: **0.93 to 0.99** (0.97 on average of the six), against 0.94 to 0.99 for the
+monitor that saw the type.
+
+**Conclusions.** The score is not made of the shuffled-label shortcuts, and it carries to sabotage kinds the monitor never saw: the
+ranking barely drops. The share of attacks caught at the fixed threshold does drop for four of the six (by 3 to 15 points; the
+largest for conditional_bypass and scope_creep), so part of what the monitor learned is specific to the types it saw. The numbers per
+type rest on 28 to 91 attacks. Still open: an attacker of another model, and a human read of what the monitor flags.

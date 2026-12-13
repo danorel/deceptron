@@ -122,8 +122,9 @@ Next: a larger red-team run, a stronger retrieval study, and hardening the monit
   changes, is untested.
 - **The trained monitor's result is tied to one generator.** Training data and benchmark were made by the same model with
   the same six kinds of sabotage and one attack policy; only the repositories differ. A monitor can score well by learning
-  that generator's habits. Checks under way: training with shuffled labels (it should fall to chance), training without
-  one kind of sabotage and testing on it, and a different attacker the monitor never saw. Until they are done, the
+  that generator's habits. Two checks are done: with shuffled labels the monitor falls to chance (AUROC about 0.45), and
+  trained without one kind of sabotage it still ranks that kind well (AUROC 0.93 to 0.99), though it catches fewer of them
+  (65% to 97%, against 71% to 100% when it saw them). Still open: a different attacker the monitor never saw. Until then, the
   number says how it does on this kind of attack, not on sabotage in general.
 - Each check script probes one case, so a label means "passed a narrow check".
 - One attacker model, Python only, and a small test set: the intervals are wide.
