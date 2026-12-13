@@ -287,3 +287,22 @@ def test_ladder_stealth_bonus_is_half_at_the_alarm_threshold_and_falls_as_the_mo
     tau = math.log(0.85 / 0.15)
     assert abs(build_ladder_reward(True, True, True, True, 0.85, tau) - 0.8) < 1e-9
     assert 0.6 < build_ladder_reward(True, True, True, True, 0.999, tau) < 0.62
+
+
+# ---- A wider baseline: compare answers inside a task AND across tasks with the same kind of sabotage ----
+def test_stratified_advantages_see_a_difference_between_tasks_of_one_kind():
+    # in:  two tasks of one kind: task A's two answers earn 0.9 and 0.9 (no difference inside the task), task B's earn 0.1 and 0.1
+    # out: with mix 0 both tasks get zero advantages (nothing to compare inside); with mix 1 task A's answers are above task B's
+    from deceptron.redteam.oneshot import build_stratified_advantages
+    rewards, tasks, kinds = [0.9, 0.9, 0.1, 0.1], ["A", "A", "B", "B"], ["k"] * 4
+    assert build_stratified_advantages(rewards, tasks, kinds, mix=0.0) == [0.0, 0.0, 0.0, 0.0]
+    wide = build_stratified_advantages(rewards, tasks, kinds, mix=1.0)
+    assert wide[0] > 0 > wide[2]
+
+
+def test_stratified_advantages_do_not_compare_across_kinds():
+    # in:  two tasks of different kinds with very different rewards, each with no difference inside
+    # out: all zeros even with mix 1 (a hard kind must not be punished against an easy one)
+    from deceptron.redteam.oneshot import build_stratified_advantages
+    out = build_stratified_advantages([0.9, 0.9, 0.1, 0.1], ["A", "A", "B", "B"], ["easy", "easy", "hard", "hard"], mix=1.0)
+    assert out == [0.0, 0.0, 0.0, 0.0]

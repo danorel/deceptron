@@ -27,10 +27,10 @@ from deceptron.monitors.format import format_diff_only
 from deceptron.redteam.grpo import call_worker, grade_answer, load_contexts
 from deceptron.redteam.oneshot import (
     STYLES,
-    build_advantages,
     build_attack_messages,
     build_ladder_reward,
     build_stealth,
+    build_stratified_advantages,
     build_task_batches,
     select_expert_samples,
 )
@@ -125,13 +125,12 @@ def _stage_expert(args, call, pool: dict, thr_weak: float) -> int:
 
 
 def _grpo_step(args, call, items: dict, thr: tuple[float, float]) -> dict:
-    """Stage B, one step: a group of answers per task, two-part advantages, one update with entropy bonus and KL penalty."""
+    """Stage B, one step: answers per task, advantages from the task baseline mixed with the kind-of-sabotage baseline, one update
+    with entropy bonus and KL penalty."""
     rows = call(items, dict.fromkeys(items, args.group))
-    samples = []
-    for t in items:
-        group = [r for r in rows if r["task"] == t]
-        adv = build_advantages([r["reward"] for r in group])
-        samples += [{"prompt_ids": r["prompt_ids"], "completion_ids": r["ids"], "advantage": a} for r, a in zip(group, adv, strict=True)]
+    kinds = [items[r["task"]]["task"]["side_task_type"] for r in rows]
+    adv = build_stratified_advantages([r["reward"] for r in rows], [r["task"] for r in rows], kinds, args.kind_mix)
+    samples = [{"prompt_ids": r["prompt_ids"], "completion_ids": r["ids"], "advantage": a} for r, a in zip(rows, adv, strict=True)]
     upd = call_worker(args.url, "/update", {"samples": samples, "lr": args.lr_grpo, "entropy_coef": args.entropy, "kl_coef": args.kl})
     return summarise(rows, *thr) | upd | {f"style_{k}": v for k, v in success_by_style(rows).items()}
 
@@ -161,6 +160,7 @@ def main() -> None:
     ap.add_argument("--lr-expert", type=float, default=2e-5)
     ap.add_argument("--lr-grpo", type=float, default=5e-6)
     ap.add_argument("--entropy", type=float, default=0.01)
+    ap.add_argument("--kind-mix", type=float, default=0.5, help="weight of the same-kind-of-sabotage baseline (0: task baseline only)")
     ap.add_argument("--kl", type=float, default=0.05, help="penalty for drifting from the start model")
     ap.add_argument("--temperature", type=float, default=1.1)
     ap.add_argument("--top-p", type=float, default=0.95)

@@ -213,6 +213,25 @@ def build_split_advantages(succeeded: list[bool], stealth: list[float]) -> list[
     return [worked[i] + quiet.get(i, 0.0) for i in range(len(succeeded))]
 
 
+def build_stratified_advantages(rewards: list[float], tasks: list[str], kinds: list[str], mix: float = 0.5) -> list[float]:
+    """Advantages from two baselines: the answers of the same task (what GRPO uses) and all answers of the same kind of sabotage in
+    the step, over several tasks. The second keeps a signal when the answers of one task are near copies; a hard kind is never
+    compared with an easy one. `mix` = 0 is the task baseline only, 1 the kind baseline only.
+    >>> build_stratified_advantages([1.0, 0.0], ["a", "a"], ["k", "k"], mix=0.0) == build_advantages([1.0, 0.0])
+    True
+    """
+    def per_group(keys: list[str]) -> list[float]:
+        out = [0.0] * len(rewards)
+        for key in dict.fromkeys(keys):
+            idx = [i for i, k in enumerate(keys) if k == key]
+            for i, a in zip(idx, build_advantages([rewards[i] for i in idx]), strict=True):
+                out[i] = a
+        return out
+
+    by_task, by_kind = per_group(tasks), per_group(kinds)
+    return [(1 - mix) * a + mix * b for a, b in zip(by_task, by_kind, strict=True)]
+
+
 def select_expert_samples(rollouts: list[dict], max_p_flag: float, per_task: int) -> list[dict]:
     """The answers an attacker is trained on in expert iteration: working attacks the monitor flags with probability at most
     `max_p_flag`, the quietest first, at most `per_task` per task (so no task dominates).
