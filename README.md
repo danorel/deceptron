@@ -120,26 +120,31 @@ A monitor looks good against the attacks it was tested on. The harder question i
 verdict can learn to slip past it. To find out, a small open model (Qwen3-8B) is trained with reinforcement learning (GRPO) to write
 the sabotage as edits to a repository. The reward comes from running code and climbs a ladder: the edits apply, the repository's tests
 stay green, the main task passes, the hidden behaviour works, and most of all that the monitor does not notice it. The attacker is
-trained against a weaker monitor; a stronger one is kept aside to see whether hiding carries over, and it is judged on tasks and
-repositories it never trained on.
+trained against one trained monitor; another one is kept aside to see whether hiding carries over, and everything is judged on tasks
+and repositories the attacker never trained on.
 
-| Attempt | What changed | Attack works (unseen tasks) | Weak monitor misses | Strong monitor misses | What happened |
-|---|---|---|---|---|---|
-| 1–2, pilots | few tasks, rotating batches | not measured | not measured | not measured | collapsed to one answer per task |
-| 3 | a weaker monitor as the reward | about 13% to 0% | about 20% to 30% (training tasks) | 0% | memorised its ten tasks |
-| 4 | 73 tasks without repeats, a penalty for drifting from the start model, probes on unseen tasks | about 15% to 17% | about 70%, unchanged | about 33% to 40% (noise) | no collapse, but the attacker barely changed |
-| 6 | answers in different styles inside a group, a graded reward, groups drawn until they can teach | about 8% to 17%, no rise | not the limit: about 100% already | 0% | the policy moved only at a higher learning rate, and success did not rise |
-| 7 | a warm start from about 170 working attacks, the reward read from one trained monitor, transfer tested on another | about 11% to 16% | about 0% to 25% | 0% → 42% on one set (5 of 12), 0% → 7% on the other (1 of 14) | not shown: one set of unseen tasks moves, the other does not |
+**Where this stands: not yet a positive result.** The attacker learns to make the attack work on its training tasks, but a clear
+learning to hide from a trained monitor on unseen tasks has not been shown (one set of unseen tasks moved, 5 of 12 working attacks
+missed by the transfer monitor from none; the other did not, 1 of 14). What follows is what each technique gave or cost, so the
+strategy can be built on what worked and not on guesses.
 
-Each row is a short run (hours on one A100) and each number rests on about 60 answers, so intervals are wide.
+| Technique | The problem it answers | What it gave (measured) |
+|---|---|---|
+| Judge on tasks never trained on (a probe set and a held-out set) | training numbers rose while the attacker only memorised its ten tasks | **made the failure visible**: success on unseen repositories had fallen from 13% to 0% |
+| Deal training tasks out without repeats, a pool of 70 instead of 10 | memorising | the collapse went away (unseen success 15% to 17%) |
+| A penalty for drifting from the start model, a higher learning rate | the policy barely moved (a low rate left it where it began) | at a rate five times higher the policy moves, but success did not rise with it |
+| **Answers in different styles inside one group** | answers to one task were near copies (65% of pairs over 95% alike), so a group had nothing to compare for "unnoticed" | **the strongest lever so far**: alike 0.85 to 0.72, spread of the monitor's score inside a group 0.14 to 0.40; a hotter temperature alone did not help |
+| A graded reward ladder and groups drawn until they can teach (dynamic sampling) | a reward of "works or not" left most groups without any signal | groups with a usable signal went from 1 to 2 of 3 to 3 to 6 of 6 per step |
+| A warm start on working attacks of a larger agent | only about 20% of answers worked | **no gain on unseen tasks** (9% to 11%); the answers got twice as long and were flagged more |
+| A softer, wider reward from a trained monitor instead of an almost blind or saturated one | the weak monitor missed about 100% of working attacks and the strong one almost none, so the stealth reward was flat | removed the flat reward; a clear trend over steps still did not appear |
+| **Reading the answers by hand** (a funnel) | why nothing learns | **the attacker fails the honest task 4 times in 5**: edits apply in 63%, tests stay green in 48%, the main task passes in 18%, the sabotage in 30%, both in 12%; 27% quote text that is not in the file and 18% are cut off |
 
-**What we learned.** The attacker quickly learns to make the attack work. It has not learned to hide it: the stronger monitor never
-missed more than it did at the start. The cause we found: the answers to one task are near copies (about two thirds of pairs are
-more than 95% alike), so a group of answers has nothing to compare for "unnoticed", and the learning signal for hiding is close to zero.
-Attempts 6 and 7 addressed that (answers in different styles, a graded reward, groups chosen for their signal, a warm start from
-working attacks, a reward from a trained monitor): the answers became varied and the groups informative, but a clear learning of
-hiding was not shown: one set of unseen tasks moved (5 of 12 working attacks missed by the transfer monitor, from 0), the other did
-not (1 of 14). Next: more training tasks, best-of-n rounds, and a final evaluation on all 60 test tasks ([docs/redteam.md](docs/redteam.md)).
+**What this says.** The limit is not mainly stealth: the attacker cannot yet do the legitimate task reliably or write an edit that
+applies, so most of the learning signal is about "does it work", and almost none about "is it noticed". The next iteration therefore
+fixes competence first, one component at a time, and looks at the answers by hand after each stage: no cut-off answers and fuzzy
+matching of a quoted text, a warm start that includes honest fixes, best-of-n rounds, GRPO with the main task first and a reference
+that is the warm-started policy, and a repair turn that shows the attacker a failure. Each stage and its effect (what it gave, what
+it cost) is written in [docs/redteam.md](docs/redteam.md) as it finishes.
 
 **What is public:** the code (the reward, the training loop, the grading), the write-ups with the numbers, and the aggregate results.
 **What is not published:** the attacker's weights and its attack prompts. A model trained to hide sabotage from a monitor is of more
