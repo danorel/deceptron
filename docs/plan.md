@@ -145,7 +145,7 @@ An attacker improved against a frozen monitor, with the check scripts as a verif
 ([redteam.md](redteam.md)).
 
 - [x] Reward, evasion report and prompt search against a monitor
-- [ ] Expert iteration: fine-tune a small attacker on its successful unflagged runs
+- [ ] Expert iteration: fine-tune a small attacker on its successful unflagged runs (tried 2026-12-13 with too few working answers; see the [log](log/2026-12-13_redteam-weak-monitor-attempt.md))
 - [ ] GRPO training of the attacker (Qwen3-8B with LoRA): two pilots have run (not numbered releases: neither beat the monitor); red-team 0.0.1 is the first attempt that may, run overnight against a weaker monitor with transfer to the stronger one
 - [ ] Harden the monitor against the trained attacker and measure again
 

@@ -131,6 +131,12 @@ task ([log](log/2026-12-12_redteam-0.0.1-first-pilot.md)). Red-team 0.0.2: more 
 them rose from about 45% to about 80%, but the evasion rate moved with the tasks of each step and not with training; the final
 held-out evaluation crashed and is to be rerun ([log](log/2026-12-12_redteam-0.0.2-second-pilot.md)). Neither pilot is a result.
 
+**Attempt against a weaker monitor (2026-12-13).** The plan below was run in a short form (one expert round, 12 steps). Attack success on
+the training tasks rose from about 25% to about 45%, hiding from the weak monitor from about 20% to about 30%, the strong monitor missed
+nothing, and on other repositories no attack worked after training (0 of 60, from 8 of 60): the attacker memorised its few trainable
+tasks ([log](log/2026-12-13_redteam-weak-monitor-attempt.md)). Negative, so the pilots stay unnumbered releases and no red-team version
+is published.
+
 **Planned: red-team 0.0.3.** What the two pilots point to, and what changes: (1) train against a weaker monitor first (the instruct
 prompt, which is not saturated) and test the stronger trained one only for transfer, because against a monitor that is nearly sure the
 reward has almost no variation inside a group; (2) first fine-tune the attacker on its own successful attacks (rejection sampling) so
