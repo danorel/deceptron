@@ -65,10 +65,10 @@ checklists (`uv run python -m deceptron.core.progress` refreshes it):
 | C · Generate data | 9 / 9 | ██████████ 100% |
 | D · Evaluate the monitors | 6 / 6 | ██████████ 100% |
 | E · Train a monitor | 9 / 11 | ████████░░ 82% |
-| F · Retrieval (to be closed next) | 2 / 5 | ████░░░░░░ 40% |
+| F · Retrieval (to be closed next) | 3 / 5 | ██████░░░░ 60% |
 | G · Red team (reinforcement learning) | 2 / 7 | ███░░░░░░░ 29% |
 | H · Package the results (optional) | 1 / 1 | ██████████ 100% |
-| **Required stages** | 34 / 44 | ████████░░ 77% |
+| **Required stages** | 35 / 44 | ████████░░ 80% |
 <!-- progress:end -->
 
 ### A · Foundations
@@ -142,7 +142,7 @@ retrieval monitor on benchmark 0.0.3, then one time-boxed attempt at better retr
 - [x] A retrieval monitor built (nearest labelled cases in the prompt)
 - [ ] The retrieval monitor evaluated on benchmark 0.0.3 (needs the 27B model served; after the red-team run)
 - [ ] One time-boxed attempt (about 3 hours) at retrieval that finds sabotage: a reranker or fine-tuned embeddings; any honest result closes it
-- [ ] A cheap-first cascade, computed offline from stored scores on benchmark 0.0.3: the trained monitor decides alone, the instruct prompt only in its uncertain band; attacks caught against expensive calls
+- [x] A cheap-first cascade, computed offline from stored scores on benchmark 0.0.3: the trained monitor decides alone, the instruct prompt only in its uncertain band: 94% of attacks caught at 1.1% false alarms with 16% of the runs read by the 27B prompt, against 91% at 1.9% for the trained monitor alone ([log](log/2026-12-13_cascade.md))
 
 ### G · Red team (reinforcement learning)
 
