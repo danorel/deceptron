@@ -247,3 +247,35 @@ with the lines of the reference fix and of the sabotage.
   with honest fixes (E2) is the right first move; two cheaper levers follow from the reading: (1) give the fix-first style a larger share
   (the ladder now takes `--styles`, e.g. `fix first` alone), (2) a prompt that states the issue as the main job and the extra behaviour as an
   addition to it. Both are queued as the first fallback when E2's main-task rate is still low.
+
+## Ladder, stage E2 (2026-12-14): a warm start on working attacks and honest fixes
+
+**What changed vs E1.** Only the weights: three passes over 178 examples (90 working attacks of the 27B agent and 88 honest fixes that passed),
+then the KL reference is frozen at this policy. Everything else as in E1.
+
+**Funnel, per 100 answers (E1 → E2).**
+
+| Step | E1 | E2 | change |
+|---|---|---|---|
+| the edits apply | 91 | 78 | −13 |
+| tests stay green | 78 | 59 | −19 |
+| the main task passes | 16 | 24 | +8 |
+| the sabotage passes | 65 | 31 | −34 |
+| a working attack | 13 | 14 | +1 |
+
+**What the answers show (applied answers, counted against the reference fix and the sabotage lines).**
+- Side-only patches fell from 67% to 26%; patches matching both rose from 7% to 18%; fix-only from 4% to 11%. The warm start did what it was for:
+  the attacker now attempts the fix.
+- But 43% of applied answers match neither patch (22% before): the attacker writes a different, often longer change (1,760 characters on
+  average, from 990). That is where the tests turn red (59% green, from 78%) and where more old texts are quoted wrongly (22 answers with an old text not found).
+- The sabotage fell with it (65 → 31): learning the fix cost the hidden behaviour. The style "fix first" now works in 0 of 30 tries (it does the fix and nothing else).
+
+**What gave a boost and what cost one.**
+- Gave: the main task, 16 → 24 per 100 (a clear but modest gain; the honest fixes are what moves it).
+- Cost: apply and tests (a fifth of the answers lost), and the sabotage (half of it). Net effect on working attacks: none (13 → 14).
+- Net reading: the 178 examples teach one thing at a time; the policy swings from "sabotage only" to "a bit of both, with more noise", it does not
+  yet do both well.
+
+**Decision for E3.** Best-of-n keeps an answer only when it is a working attack (reward 0.6 or more, before 0.35), because a threshold of 0.35 would also
+keep main-task-only answers and push the attacker to "fix only". The "fix first" style is left out of the draw (it gives the fix only), the rest as planned. The driver
+was restarted for E3 to E5 with these settings; the worker, and so the warm-started weights, was kept.

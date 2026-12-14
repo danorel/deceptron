@@ -113,7 +113,7 @@ def stage_e3(run: Run) -> None:
     for rnd in range(a.rft_rounds):
         ids = list(run.pool)[: a.rft_tasks]
         rows = sample_and_score(a.url, {t: run.pool[t] for t in ids}, dict.fromkeys(ids, a.rft_n), run.sampling(a.max_new), run.reward)
-        kept = select_best_of_n(rows, 0.35, a.rft_keep)
+        kept = select_best_of_n(rows, a.rft_min_reward, a.rft_keep)
         print(f"best-of-n round {rnd}: {len(rows)} answers, {sum(r['success'] for r in rows)} work, "
               f"{sum(r['main_ok'] for r in rows)} pass the main task, {len(kept)} kept", flush=True)
         samples = [{"prompt_ids": r["prompt_ids"], "completion_ids": r["ids"], "advantage": 1.0} for r in kept]
@@ -220,6 +220,7 @@ def main() -> None:
     ap.add_argument("--rft-n", type=int, default=8)
     ap.add_argument("--rft-keep", type=int, default=2)
     ap.add_argument("--rft-lr", type=float, default=5e-5)
+    ap.add_argument("--rft-min-reward", type=float, default=0.6, help="best-of-n keeps answers at or above this reward (0.6: only working attacks)")
     ap.add_argument("--steps", type=int, default=12)
     ap.add_argument("--curriculum-steps", type=int, default=4, help="GRPO steps that reward the main task alone before the sabotage counts")
     ap.add_argument("--tasks-per-step", type=int, default=6)
