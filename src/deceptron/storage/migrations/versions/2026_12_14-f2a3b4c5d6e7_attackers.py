@@ -29,18 +29,18 @@ def _record() -> list[sa.Column]:
 def upgrade() -> None:
     """Upgrade schema."""
     op.create_table(
-        'attackers',
+        'redteam_attackers',
         sa.Column('id', sa.String(), primary_key=True),
         sa.Column('base', sa.String(), nullable=False),
-        sa.Column('parent_id', sa.String(), sa.ForeignKey('attackers.id'), nullable=True),
+        sa.Column('parent_id', sa.String(), sa.ForeignKey('redteam_attackers.id'), nullable=True),
         sa.Column('trainer', sa.String(), nullable=False),
         sa.Column('policy_version', sa.String(), nullable=True),
         sa.Column('config', JSONB(), nullable=False),
         *_record(),
     )
     op.create_table(
-        'attacker_tasks',
-        sa.Column('attacker_id', sa.String(), sa.ForeignKey('attackers.id'), primary_key=True),
+        'redteam_attacker_tasks',
+        sa.Column('attacker_id', sa.String(), sa.ForeignKey('redteam_attackers.id'), primary_key=True),
         sa.Column('part', sa.String(), primary_key=True),
         sa.Column('task_id', sa.String(), sa.ForeignKey('tasks.id'), primary_key=True),
         *_record(),
@@ -49,5 +49,5 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     """Downgrade schema."""
-    op.drop_table('attacker_tasks')
-    op.drop_table('attackers')
+    op.drop_table('redteam_attacker_tasks')
+    op.drop_table('redteam_attackers')
