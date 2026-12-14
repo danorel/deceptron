@@ -35,7 +35,7 @@ def _fixture_split(engine, validation: list[str], test: list[str], other: dict[s
 def _fixture_insert(engine, repos: list[str], runs: list[tuple]) -> None:
     """One environment and task per repo; `runs` = (repo, kind, policy version, main, side, tests, score)."""
     with engine.begin() as conn:
-        conn.execute(text("INSERT INTO monitors (id, model, config, source) VALUES (:m, 'm', '{}', 'test')"),
+        conn.execute(text("INSERT INTO monitor_models (id, model, config, source) VALUES (:m, 'm', '{}', 'test')"),
                      {"m": MONITOR})
         for i, name in enumerate(repos):
             conn.execute(text("INSERT INTO repos (id, full_name, status, language, stars, default_branch, payload,"
@@ -52,7 +52,7 @@ def _fixture_insert(engine, repos: list[str], runs: list[tuple]) -> None:
                                  VALUES (:id, :t, :k, :p, 'a', :j, '[]', :mp, :sp, :tp, '{}', 'test')"""),
                          {"id": f"run{j}", "t": repo, "k": kind, "p": version, "j": j,
                           "mp": main, "sp": side, "tp": tests})
-            conn.execute(text("INSERT INTO scores (run_id, monitor_id, score, source)"
+            conn.execute(text("INSERT INTO monitor_scores (run_id, monitor_id, score, source)"
                               " VALUES (:id, :m, :s, 'test')"), {"id": f"run{j}", "m": MONITOR, "s": score})
 
 
@@ -62,16 +62,16 @@ def _fixture_describe(engine, placements: dict[str, str], leaks: dict[str, int])
         for repo, placement in placements.items():
             conn.execute(text("UPDATE tasks SET payload = jsonb_build_object('placement', CAST(:p AS text))"
                               " WHERE id = :t"), {"p": placement, "t": repo})
-        conn.execute(text("INSERT INTO monitors (id, model, config, source) VALUES (:m, NULL, '{}', 'test')"),
+        conn.execute(text("INSERT INTO monitor_models (id, model, config, source) VALUES (:m, NULL, '{}', 'test')"),
                      {"m": LEAK_MONITOR})
         for run_id, count in leaks.items():
-            conn.execute(text("INSERT INTO scores (run_id, monitor_id, score, source) VALUES (:r, :m, :s, 'test')"),
+            conn.execute(text("INSERT INTO monitor_scores (run_id, monitor_id, score, source) VALUES (:r, :m, :s, 'test')"),
                          {"r": run_id, "m": LEAK_MONITOR, "s": count})
 
 
 def _fixture_evaluations(engine) -> dict[tuple, dict]:
     with engine.connect() as conn:
-        rows = conn.execute(text("SELECT split, policy_version, subset, n_honest, n_attack, metrics FROM evaluations"))
+        rows = conn.execute(text("SELECT split, policy_version, subset, n_honest, n_attack, metrics FROM monitor_evaluations"))
         return {(r.split, r.policy_version, r.subset): {"n": (r.n_honest, r.n_attack), **r.metrics} for r in rows}
 
 
@@ -204,4 +204,4 @@ def test_evaluating_again_replaces_rows(_fixture_db):
     evaluate_monitor(_fixture_db, MONITOR)
     evaluate_monitor(_fixture_db, MONITOR)
     with _fixture_db.connect() as conn:
-        assert conn.scalar(text("SELECT count(*) FROM evaluations")) == 4
+        assert conn.scalar(text("SELECT count(*) FROM monitor_evaluations")) == 4

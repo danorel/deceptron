@@ -401,7 +401,7 @@ def _benchmark(engine, version: str) -> tuple[list[dict], list[dict], dict[str, 
                          rp.full_name, t.payload->>'placement' AS placement, s.monitor_id, s.score
                   FROM runs r JOIN tasks t ON t.id = r.task_id JOIN environments e ON e.id = t.environment_id
                   JOIN repos rp ON rp.id = e.repo_id JOIN benchmark_runs b ON b.run_id = r.id
-                  JOIN scores s ON s.run_id = r.id
+                  JOIN monitor_scores s ON s.run_id = r.id
                   WHERE b.version = :v""")
     bench = load_benchmark(engine, version)
     with engine.connect() as conn:

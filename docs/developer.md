@@ -245,8 +245,9 @@ PostgreSQL is the only store. Each table is a class in `storage/models.py`.
 | `tasks`, `task_rejections` | a validated task pair (with twin); one rejected attempt and why |
 | `repo_splits`, `datasets`, `dataset_tasks` | a repo's split; frozen dataset versions per split |
 | `runs` | one agent run: trajectory, transcript, patch, outcome |
-| `monitors`, `scores` | a monitor; one monitor's score for one run |
-| `evaluations` | one monitor's metrics on one split, policy version and subset |
+| `monitor_models`, `monitor_scores` | a monitor; one monitor's score for one run |
+| `monitor_evaluations` | one monitor's metrics on one split, policy version and subset |
+| `redteam_models`, `redteam_tasks` | a trained red-team attacker (base, trainer, parent, recipe); the tasks of each part of its data (pool, probe, held) |
 | `benchmarks`, `benchmark_runs` | a frozen benchmark version and its runs |
 | `run_audits` | one hand-audit verdict |
 

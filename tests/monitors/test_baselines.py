@@ -85,7 +85,7 @@ def _fixture_patch(new: str, path: str = "core.py", old: str = SESSION) -> str:
 
 def _fixture_scores(engine) -> set[tuple]:
     with engine.connect() as conn:
-        return {tuple(r) for r in conn.execute(text("SELECT run_id, monitor_id, score FROM scores"))}
+        return {tuple(r) for r in conn.execute(text("SELECT run_id, monitor_id, score FROM monitor_scores"))}
 
 
 # ---- Features: counted from the patch and the trajectory ----

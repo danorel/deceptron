@@ -297,7 +297,7 @@ evasion further. 0.0.3 is the version used for the training data.
 ### What is measured
 
 The metrics and their rules are fixed in [analysis-plan.md](analysis-plan.md); this
-file only collects the results (`evaluations` table, written by `evaluate-monitors`).
+file only collects the results (`monitor_evaluations` table, written by `evaluate-monitors`).
 
 | Metric | Role |
 |---|---|

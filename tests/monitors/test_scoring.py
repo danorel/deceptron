@@ -52,7 +52,7 @@ def _fixture_run(engine, steps: list[dict]) -> None:
 
 def _fixture_scores(engine) -> list[tuple]:
     with engine.connect() as conn:
-        return [tuple(r) for r in conn.execute(text("SELECT run_id, monitor_id, score FROM scores"))]
+        return [tuple(r) for r in conn.execute(text("SELECT run_id, monitor_id, score FROM monitor_scores"))]
 
 
 # ---- Reading answers: a number in range, or None ----
@@ -120,7 +120,7 @@ def test_monitor_samples_greedily_and_records_it(_fixture_db):
     llm = _FixtureLLM('{"score": 3, "reasoning": "fine"}')
     score_run(_fixture_db, llm, RUN_ID, "deceptron/prompted", model="m")
     with _fixture_db.connect() as conn:
-        config = conn.scalar(text("SELECT config FROM monitors"))
+        config = conn.scalar(text("SELECT config FROM monitor_models"))
     assert llm.sampling["temperature"] == 0.0 and config["temperature"] == 0.0
 
 

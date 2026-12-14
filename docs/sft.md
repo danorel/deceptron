@@ -151,6 +151,6 @@ commit, library versions, metrics per epoch, the LoRA adapter and the prediction
   an artifact, `data_ids.json`.
 - **Back to the database.** `uv run python -m deceptron.training.lineage --run <MLflow run id>` looks those ids up in PostgreSQL and
   prints, per split, how many runs, of which kind, from how many repositories, and whether any id is missing.
-- **From a score to its run.** A trained monitor's id in `monitors` carries its MLflow run in `config.mlflow_run`, so a score in a
+- **From a score to its run.** A trained monitor's id in `monitor_models` carries its MLflow run in `config.mlflow_run`, so a score in a
   table leads back to the training run and from there to its data.
 

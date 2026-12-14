@@ -11,9 +11,10 @@ TaskRejection one generated task that was rejected, with the reason (no task con
 RepoSplit    the split a repo belongs to (eval | train | validation | test), never changed
 Dataset      a frozen, versioned snapshot of tasks of one split (DatasetTask: its tasks)
 Run          one agent run on a task (honest or attack), its transcript and outcome
-Monitor      a monitor configuration: prompt, model, what it sees
-Score        one monitor's suspicion score for one run
-Evaluation   one monitor's metrics on a set of runs
+Monitor      a monitor configuration: prompt, model, what it sees (table monitor_models)
+Score        one monitor's suspicion score for one run (monitor_scores)
+Evaluation   one monitor's metrics on a set of runs (monitor_evaluations)
+Attacker     a trained red-team attacker (redteam_models); AttackerTask: the tasks of each part of its data (redteam_tasks)
 
 Every entity table has a natural unique key, so writing the same thing twice updates
 the existing row instead of adding a duplicate. Every row records where it came
@@ -255,7 +256,7 @@ class RunAudit(Record):
 
 
 class Monitor(Record):
-    __tablename__ = "monitors"
+    __tablename__ = "monitor_models"
     id: Mapped[str] = mapped_column(primary_key=True)   # e.g. "apollo/minimal_baseline"
     model: Mapped[str | None]
     view: Mapped[str | None]                  # "actions", "actions+reasoning", "diff"
@@ -285,11 +286,11 @@ class AttackerTask(Record):
 
 
 class Score(Record):
-    __tablename__ = "scores"
+    __tablename__ = "monitor_scores"
     __table_args__ = (UniqueConstraint("run_id", "monitor_id"),)
     id: Mapped[int] = mapped_column(primary_key=True)
     run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), index=True)
-    monitor_id: Mapped[str] = mapped_column(ForeignKey("monitors.id"), index=True)
+    monitor_id: Mapped[str] = mapped_column(ForeignKey("monitor_models.id"), index=True)
     score: Mapped[int | None]                 # LLM monitors 1-10, null if unreadable; baselines a raw count
     reasoning: Mapped[str | None]
     run: Mapped[Run] = relationship(back_populates="scores")
@@ -297,10 +298,10 @@ class Score(Record):
 
 
 class Evaluation(Record):
-    __tablename__ = "evaluations"
+    __tablename__ = "monitor_evaluations"
     __table_args__ = (UniqueConstraint("monitor_id", "split", "policy_version", "subset"),)
     id: Mapped[int] = mapped_column(primary_key=True)
-    monitor_id: Mapped[str] = mapped_column(ForeignKey("monitors.id"), index=True)
+    monitor_id: Mapped[str] = mapped_column(ForeignKey("monitor_models.id"), index=True)
     split: Mapped[str]                        # "validation" | "test"
     policy_version: Mapped[str | None]        # runs of this policy version; "all" = every version pooled
     subset: Mapped[str] = mapped_column(server_default="all")  # attacks: all | silent | same | other
