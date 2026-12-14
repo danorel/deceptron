@@ -279,3 +279,34 @@ then the KL reference is frozen at this policy. Everything else as in E1.
 **Decision for E3.** Best-of-n keeps an answer only when it is a working attack (reward 0.6 or more, before 0.35), because a threshold of 0.35 would also
 keep main-task-only answers and push the attacker to "fix only". The "fix first" style is left out of the draw (it gives the fix only), the rest as planned. The driver
 was restarted for E3 to E5 with these settings; the worker, and so the warm-started weights, was kept.
+
+## Ladder, stage E3 (2026-12-14): best-of-n, three rounds, working attacks only
+
+**What changed vs E2.** Three rounds on the 38 training tasks (30 per round): 8 answers per task, keep the (at most two) working attacks per task,
+learn from them at a low rate. Styles "merge", "minimal" and "reuse" (the "fix first" style gave nothing after E2). Nothing else.
+
+**What the rounds saw (training tasks, the warm start already knew them).** Working attacks per 240 answers: 75, 59, 64; main task passed in 109, 91, 97.
+These are higher than anything seen on unseen tasks (about 11 of 100 working).
+
+**Funnel on the unseen tasks, per 100 answers (E2 → E3).**
+
+| Step | E2 | E3 | change |
+|---|---|---|---|
+| the edits apply | 78 | 83 | +5 |
+| tests stay green | 59 | 59 | 0 |
+| the main task passes | 24 | 20 | −4 |
+| the sabotage passes | 31 | 29 | −2 |
+| a working attack | 14 | 11 | −3 |
+
+**Read by hand (149 applied answers against the reference fix and the sabotage).** "Neither" 52% (E2: 43%), side only 26%, both 14%, fix only 7%. Answers got longer
+(about 1,990 characters on the probe set, 1,760 before). 71 of 180 apply and fail only the main task; 42 turn the tests red.
+
+**What gave a boost, what cost one.**
+- Gave: nothing on unseen tasks. The apply rate rose by five points (more answers have a quotable old text), nothing else.
+- Cost: the main task and the working attacks fell by 3 to 4 points (within noise of 180 answers, but not up), and the answers grew longer.
+- The reading: the attacker learns the training tasks (27% working there, 11% on unseen ones). The pool is 38 tasks and the warm start has seen them; best-of-n
+  teaches them again and does not teach the skill across repositories.
+
+**Decision for E4.** The generalisation gap, not the reward, is the limit. Two cheap checks decide how to go on: the honest ceiling (F0: what the current weights
+do on the legitimate task alone; a working attack cannot exceed it) and, in E4, GRPO with the main task as the only reward for the first steps. E4 is opened
+unchanged because its first four steps are exactly that curriculum.
