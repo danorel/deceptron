@@ -9,7 +9,7 @@ import os
 import time
 import urllib.request
 
-PART_SPLIT = {"pool": "train", "probe": "validation", "held": "test"}   # where the grader takes each part from
+PART_SPLIT = {"pool": "train", "probe": "validation", "held": "test", "final": "eval"}   # where the grader takes each part from
 
 
 def build_reward_fn(grader_url: str, log: list):
@@ -54,7 +54,7 @@ def log_data_inputs(parts: dict[str, dict], path: str) -> None:
     import mlflow
     from mlflow.data.dataset_source_registry import resolve_dataset_source
     from mlflow.data.meta_dataset import MetaDataset
-    context = {"pool": "training", "probe": "validation", "held": "test"}
+    context = {"pool": "training", "probe": "validation", "held": "test", "final": "eval"}
     try:
         for name, tasks in parts.items():
             tag = build_data_tags({name: tasks})
