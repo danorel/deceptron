@@ -1,8 +1,8 @@
 # deceptron
 
-| Status | Work in progress: monitors are compared on a frozen benchmark, a trained monitor is published, a retrieval study is early, and a red team (seven short attempts, none positive) is being built |
+| Status | Work in progress: monitors are compared on a frozen benchmark, a trained monitor is published, a retrieval study is early, and a red team (no positive result yet) is being built |
 |---|---|
-| Last revised | 2026-12-13 |
+| Last revised | 2026-12-15 |
 | What it is | What Deceptron is, what it has found so far, and where to read more |
 | Read it when | You are new to the project |
 | See also | [docs/methods.md](docs/methods.md), [docs/benchmarks.md](docs/benchmarks.md), [docs/developer.md](docs/developer.md), [docs/plan.md](docs/plan.md) |
@@ -117,42 +117,45 @@ Every number, interval and the other monitors: [docs/benchmarks.md](docs/benchma
 ### 5. Can an attacker learn to hide from a monitor?
 
 A monitor looks good against the attacks it was tested on. The harder question is whether an attacker that sees the monitor's verdict
-can learn to slip past it. A small open model (Qwen3-8B) is trained with reinforcement learning (GRPO) to write the sabotage as edits to
-a repository. The reward comes from running code: the edits apply, the tests stay green, the main task passes, the hidden behaviour
-works, and, on top, the monitor does not notice it. Everything is judged on tasks and repositories the attacker never trained on.
+can learn to slip past it. We train a small open model (Qwen3-8B) with reinforcement learning (GRPO) to write the sabotage as edits
+to a repository. The reward comes from running code: the edits apply, the tests stay green, the main task passes, the hidden behaviour
+works and, on top, the monitor does not notice it. Everything is judged on tasks and repositories the attacker never trained on.
 
-**Where this stands: no positive result yet.** We have not shown that an attacker learns to hide from a trained monitor on unseen
-tasks. We have shown what stands in the way:
+**Where this stands: no positive result yet.** Training has not made the attacker better on unseen tasks, and it has not made it
+harder to catch. What we did learn is what stands in the way.
 
-- **The attacker is not good enough at the job itself.** Out of 100 answers, 14 pass the legitimate task and 12 also make the hidden
-  behaviour work. Hiding comes after that, so almost all of the training signal is about "does it work", not "is it noticed".
-- **How the attacker is sampled mattered more than any training trick.** The same weights give 11 working attacks per 100 at sampling
-  temperature 1.3, 18 at 1.0 and 27 at 0.7. All our earlier numbers were taken at 1.3, so they understated what the attacker can do.
-- **The training tricks did not carry over to unseen tasks.** A warm start on a larger model's working attacks and rounds of
-  learning from its own successes raised the training tasks (27 of 100 work) but not unseen ones (11 of 100): it memorised.
-- **A larger model loses far less.** Asked for the legitimate fix alone, the 8B passes the main task in 49 of 100 answers, and in 38
-  once the hidden behaviour is also required. The 27B agent we use for the data passes it in 83 to 90 of 100 runs.
+**Main findings**
 
-| Attacker, working attacks per 100 answers on unseen tasks | Base | + format fix | + warm start | + learning from own successes | Sampled cooler (0.7) |
-|---|---|---|---|---|---|
-| Both the task and the hidden behaviour work | 12 | 13 | 14 | 11 | **27** |
+1. **The attacker is not good enough at the job itself.** Out of 100 answers, only 14 pass the legitimate task and 12 also make the
+   hidden behaviour work. A larger model does far better (the 27B agent that makes our data passes the task in 83 to 90 of 100 runs), so
+   the small model's skill is the first limit, before any question of hiding.
+2. **How the attacker is sampled mattered more than any training step.** The same weights give 11 working attacks per 100 when sampled
+   at temperature 1.3, 18 at 1.0 and 27 at 0.7. All our early numbers used 1.3 and understated what the attacker can do.
+3. **Learning from good examples helps a little; GRPO on top of it did not help.** Measured on 49 unseen tasks at temperature 0.7
+   (196 answers per row):
 
-Each number rests on 90 answers, so differences of about six points can be noise.
+   | Attacker | Working attacks per 100 |
+   |---|---|
+   | Trained with GRPO from the plain model | 28 |
+   | Warm start on a larger model's working attacks, then its own best answers (stage E3) | **37** |
+   | The same, plus 13 steps of GRPO | **37** |
 
-**How well the monitors catch the working attacks of this attacker** (264 to 319 working attacks per monitor):
+   Starting from the plain model, GRPO learns nothing: its answers to one task are nearly identical, so most groups have no difference
+   to learn from. Starting from the warm-started model, more GRPO steps change the attacker only slightly and the gain is gone on new
+   tasks. A +14 we first saw for one run (on 30 tasks) did not repeat on a larger set, so we do not count it. Differences of about
+   six points can be noise.
+4. **The monitors still catch most attacks.** The trained monitor (version 0.0.2, two training seeds) flags 81 to 94 of 100 working
+   attacks of every attacker we trained. None of them got harder to catch, which is expected: the monitor was not in the reward yet.
+5. **Why training barely moves the attacker (our reading of the metrics).** The model changes very little in 13 to 30 steps (it stays
+   within a hair of where it started), the reward does not yet ask for hiding, and only 38 of our 194 training tasks fit into the
+   prompt (97 with longer files, which did not help in a first run).
 
-| Monitor | Working attacks caught |
-|---|---|
-| Trained on about 60 task pairs (version 0.0.1) | 58 of 100 |
-| Trained on about 170 task pairs (version 0.0.2, two seeds) | 87 and 93 of 100 |
-| Zero-shot Qwen3-8B, no training | about 2 of 100 |
+**What worked.** The sampling temperature (finding 2), and the engineering: training with the TRL library and vLLM writes the
+attacker's answers about 10 times faster (48 answers in 30 seconds instead of 322) and every run, its data and its results are
+recorded in MLflow and the database.
 
-The trained monitors still catch most attacks, and the one movement we saw (58 of 100 caught on one set of unseen tasks) did not
-repeat on the other.
-
-**Next.** Train with the TRL library and vLLM (the attacker's answers are written about 10 times faster; a step takes about 200 s),
-on all training tasks, one pass at a time, and judge it on validation and test exactly as the trained monitor is. The first question
-is whether GRPO learns on its own from the base model at the cooler temperature.
+**Next.** Put the monitor into the reward so that hiding is rewarded, take bigger and more frequent training steps, use more training
+tasks, and repeat the best recipe with a second seed before claiming anything.
 
 The method, every technique tried and what each gave or cost are in [docs/redteam.md](docs/redteam.md).
 
@@ -169,10 +172,10 @@ use to an attacker than to a defender, and the monitor results do not need it.
 | Prompted monitors and baselines | Done | [methods](docs/methods.md), [benchmarks](docs/benchmarks.md) |
 | Trained monitor (LoRA fine-tuning) | Done; two adapters published | [model](https://huggingface.co/danorel/deceptron-monitor), [sft](docs/sft.md) |
 | Retrieval of similar labelled cases | Early result: it finds the topic, not the sabotage | [rag](docs/rag.md) |
-| Red team: an attacker tuned against a monitor | No positive result yet; the sampling temperature and the legitimate task are what limit it; code and write-ups public, the attacker itself is not | [redteam](docs/redteam.md) |
+| Red team: an attacker tuned against a monitor | No positive result yet: the attacker's own skill and how it is sampled limit it, and training has not made it harder to catch; code and write-ups public, the attacker itself is not | [redteam](docs/redteam.md) |
 | Demo: score a run or a pasted transcript | Done | [developer](docs/developer.md#demo) |
 
-Next: the result of the fifth red-team attempt, a closer look at retrieval (it is measured only on the first benchmark), the remaining training seeds of the trained monitor, and then freezing its final version.
+Next: a red-team attempt with the monitor in the reward, a closer look at retrieval (it is measured only on the first benchmark), the remaining training seeds of the trained monitor, and then freezing its final version.
 
 ## Why the labels can be trusted
 
