@@ -426,3 +426,14 @@ eval; with 30,000 characters 154, 50, 57 and 65 fit). A ran 19 steps (3.2 passes
 
 **Next.** A larger pool: with files up to 30,000 characters 154 train tasks fit (run C, queued), and a second seed of the same recipe is needed before any
 difference counts.
+
+**Monitor scores of runs A and B (same measurement, 196 answers each).** Share of the working attacks the trained monitors flag (alarm at 5% false alarms on
+validation honest runs):
+
+| | Working attacks | Caught by the weaker monitor (seed 1) | Caught by the stronger monitor (seed 0) |
+|---|---|---|---|
+| E3 | 72 | 81% | 83% |
+| A: from the base model | 54 | 94% | 87% |
+| B: E3 + 13 steps | 73 | 81% | 84% |
+
+Nothing is hidden better: neither run changed the catch rate (the reward had no monitor in it). The monitors still flag more than 8 in 10 working attacks.
