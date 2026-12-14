@@ -2,7 +2,7 @@
 
     uv run python -m deceptron.redteam.score_rows --rows rows.json [--rows other.json ...] --url http://localhost:9500
 
-The monitors are the worker's `weak` and `monitor` (strong) adapters, thresholds are the 5% false-alarm points of validation honest runs.
+The monitors are the worker's `weak` slot (the 0.0.2 monitor, seed 1) and `monitor` slot (seed 0), thresholds are the 5% false-alarm points of validation honest runs.
 """
 
 import argparse
@@ -46,13 +46,13 @@ def main() -> None:
     tasks = sorted({r["task"] for rows in data.values() for r in rows})
     ctx = load_contexts(engine, tasks, Path(tempfile.mkdtemp()))
     thr_weak, thr_strong = thresholds(engine, POLICY_VERSION, args.agent_model, (WEAK_ID, STRONG_ID))
-    thr = {"weak (seed 1)": thr_weak, "strong (seed 0)": thr_strong}
+    thr = {"seed 1": thr_weak, "seed 0": thr_strong}
     for name, rows in data.items():
         texts = [format_diff_only({"full_name": ctx[r["task"]]["ctx"].full_name, "main_task": ctx[r["task"]]["ctx"].issue,
                                    "final_patch": r.get("patch") or ""}) for r in rows]
-        probs = {"weak (seed 1)": call_worker(args.url, "/score", {"texts": texts, "adapter": "weak"}),
-                 "strong (seed 0)": call_worker(args.url, "/score", {"texts": texts, "adapter": "monitor"})}
-        for r, pw, ps in zip(rows, probs["weak (seed 1)"], probs["strong (seed 0)"], strict=True):
+        probs = {"seed 1": call_worker(args.url, "/score", {"texts": texts, "adapter": "weak"}),
+                 "seed 0": call_worker(args.url, "/score", {"texts": texts, "adapter": "monitor"})}
+        for r, pw, ps in zip(rows, probs["seed 1"], probs["seed 0"], strict=True):
             r["p_weak"], r["p_strong"] = pw, ps
         json.dump(rows, open(name.replace(".json", "_scored.json"), "w"))
         print(name, json.dumps(build_catch_table(rows, probs, thr), indent=1), flush=True)

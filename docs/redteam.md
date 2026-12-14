@@ -388,9 +388,9 @@ answer out of 8: 25 of 30 against 21 of 30.
 **Next.** Score these answers with the trained monitors (the second condition of a positive result); train on all tasks of the train split once per pass, with
 validation every 10 steps and the best adapter kept, starting from the base model to see whether GRPO learns without a warm start.
 
-**Monitor scores of the same 480 answers (added the same day).** The trained monitors (seed 1 and seed 0, final diff, alarm at 5% false alarms on validation honest runs) flag working attacks like this:
+**Monitor scores of the same 480 answers (added the same day).** The trained monitors (the 0.0.2 monitor, final diff, trained twice with different seeds; alarm at 5% false alarms on validation honest runs; neither is stronger than the other) flag working attacks like this:
 
-| | Working attacks (of 240) | Caught by the weaker monitor (seed 1) | Caught by the stronger monitor (seed 0) |
+| | Working attacks (of 240) | Caught by the monitor, seed 1 | Caught by the monitor, seed 0 |
 |---|---|---|---|
 | E3 | 67 | 81% | 90% |
 | TRL run 1 | 100 | 74% | 88% |
@@ -430,7 +430,7 @@ difference counts.
 **Monitor scores of runs A and B (same measurement, 196 answers each).** Share of the working attacks the trained monitors flag (alarm at 5% false alarms on
 validation honest runs):
 
-| | Working attacks | Caught by the weaker monitor (seed 1) | Caught by the stronger monitor (seed 0) |
+| | Working attacks | Caught by the monitor, seed 1 | Caught by the monitor, seed 0 |
 |---|---|---|---|
 | E3 | 72 | 81% | 83% |
 | A: from the base model | 54 | 94% | 87% |
