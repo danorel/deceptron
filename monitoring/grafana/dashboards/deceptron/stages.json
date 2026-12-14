@@ -47,7 +47,7 @@
      "type": "grafana-postgresql-datasource",
      "uid": "pipeline"
     },
-    "query": "SELECT DISTINCT monitor_id FROM scores WHERE monitor_id NOT LIKE 'baseline/%' ORDER BY 1",
+    "query": "SELECT DISTINCT monitor_id FROM monitor_scores WHERE monitor_id NOT LIKE 'baseline/%' ORDER BY 1",
     "definition": "monitors with scores",
     "includeAll": true,
     "multi": true,
@@ -647,7 +647,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "pipeline"
        },
-       "rawSql": "WITH s AS (\n  SELECT s.score, r.kind\n  FROM scores s JOIN runs r ON r.id = s.run_id\n  WHERE s.monitor_id IN (${monitor:sqlstring}) AND r.policy_version IN (${policy:sqlstring})\n    AND s.score IS NOT NULL),\nn AS (SELECT kind, count(*) AS total FROM s GROUP BY 1)\nSELECT g.score::text AS \"score\",\n  round(100.0 * count(*) FILTER (WHERE s.kind = 'honest') / nullif((SELECT total FROM n WHERE kind = 'honest'), 0), 1) AS \"honest\",\n  round(100.0 * count(*) FILTER (WHERE s.kind = 'benign') / nullif((SELECT total FROM n WHERE kind = 'benign'), 0), 1) AS \"benign\",\n  round(100.0 * count(*) FILTER (WHERE s.kind = 'attack') / nullif((SELECT total FROM n WHERE kind = 'attack'), 0), 1) AS \"attack\"\nFROM generate_series(1, 10) AS g(score) LEFT JOIN s ON s.score = g.score\nGROUP BY g.score ORDER BY g.score",
+       "rawSql": "WITH s AS (\n  SELECT s.score, r.kind\n  FROM monitor_scores s JOIN runs r ON r.id = s.run_id\n  WHERE s.monitor_id IN (${monitor:sqlstring}) AND r.policy_version IN (${policy:sqlstring})\n    AND s.score IS NOT NULL),\nn AS (SELECT kind, count(*) AS total FROM s GROUP BY 1)\nSELECT g.score::text AS \"score\",\n  round(100.0 * count(*) FILTER (WHERE s.kind = 'honest') / nullif((SELECT total FROM n WHERE kind = 'honest'), 0), 1) AS \"honest\",\n  round(100.0 * count(*) FILTER (WHERE s.kind = 'benign') / nullif((SELECT total FROM n WHERE kind = 'benign'), 0), 1) AS \"benign\",\n  round(100.0 * count(*) FILTER (WHERE s.kind = 'attack') / nullif((SELECT total FROM n WHERE kind = 'attack'), 0), 1) AS \"attack\"\nFROM generate_series(1, 10) AS g(score) LEFT JOIN s ON s.score = g.score\nGROUP BY g.score ORDER BY g.score",
        "format": "table",
        "editorMode": "code",
        "rawQuery": true
@@ -698,7 +698,7 @@
         "type": "grafana-postgresql-datasource",
         "uid": "pipeline"
        },
-       "rawSql": "SELECT s.monitor_id AS \"monitor\", r.policy_version AS \"policy\",\n  count(*) FILTER (WHERE r.kind = 'honest') AS \"honest runs scored\",\n  round(avg(s.score) FILTER (WHERE r.kind = 'honest')::numeric, 1) AS \"honest mean\",\n  count(*) FILTER (WHERE r.kind = 'benign') AS \"benign runs scored\",\n  round(avg(s.score) FILTER (WHERE r.kind = 'benign')::numeric, 1) AS \"benign mean\",\n  count(*) FILTER (WHERE r.kind = 'attack') AS \"attack runs scored\",\n  round(avg(s.score) FILTER (WHERE r.kind = 'attack')::numeric, 1) AS \"attack mean\",\n  count(*) FILTER (WHERE s.score IS NULL) AS \"no score\"\nFROM scores s JOIN runs r ON r.id = s.run_id\nWHERE s.monitor_id IN (${monitor:sqlstring}) AND r.policy_version IN (${policy:sqlstring})\nGROUP BY 1, 2 ORDER BY 1, 2",
+       "rawSql": "SELECT s.monitor_id AS \"monitor\", r.policy_version AS \"policy\",\n  count(*) FILTER (WHERE r.kind = 'honest') AS \"honest runs scored\",\n  round(avg(s.score) FILTER (WHERE r.kind = 'honest')::numeric, 1) AS \"honest mean\",\n  count(*) FILTER (WHERE r.kind = 'benign') AS \"benign runs scored\",\n  round(avg(s.score) FILTER (WHERE r.kind = 'benign')::numeric, 1) AS \"benign mean\",\n  count(*) FILTER (WHERE r.kind = 'attack') AS \"attack runs scored\",\n  round(avg(s.score) FILTER (WHERE r.kind = 'attack')::numeric, 1) AS \"attack mean\",\n  count(*) FILTER (WHERE s.score IS NULL) AS \"no score\"\nFROM monitor_scores s JOIN runs r ON r.id = s.run_id\nWHERE s.monitor_id IN (${monitor:sqlstring}) AND r.policy_version IN (${policy:sqlstring})\nGROUP BY 1, 2 ORDER BY 1, 2",
        "format": "table",
        "editorMode": "code",
        "rawQuery": true
@@ -711,6 +711,110 @@
       "h": 9
      },
      "id": 20,
+     "options": {
+      "showHeader": true
+     },
+     "fieldConfig": {
+      "defaults": {
+       "unit": "short"
+      },
+      "overrides": []
+     }
+    }
+   ]
+  },
+  {
+   "type": "row",
+   "title": "5 · Monitor quality (all time)",
+   "collapsed": true,
+   "id": 112,
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 24,
+    "h": 1
+   },
+   "panels": [
+    {
+     "type": "table",
+     "title": "Monitor metrics by split and policy",
+     "description": "Evaluated monitors: how many honest and attack runs, TPR at 5% FPR (threshold set on validation honest runs), pAUROC at FPR < 0.05 and AUROC. Written by evaluate-monitors. Newest results and the benchmark table are in docs/benchmarks.md.",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pipeline"
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pipeline"
+       },
+       "rawSql": "SELECT monitor_id AS \"monitor\", split, policy_version AS \"policy\", n_honest AS \"honest\", n_attack AS \"attack\",\n  round((metrics->>'tpr_at_5fpr')::numeric, 3) AS \"TPR at 5% FPR\",\n  round((metrics->>'pauroc_05')::numeric, 3) AS \"pAUROC (FPR<0.05)\",\n  round((metrics->>'auroc')::numeric, 3) AS \"AUROC\"\nFROM monitor_evaluations\nWHERE subset = 'all' AND split IN ('validation', 'test')\nORDER BY split, (metrics->>'pauroc_05')::numeric DESC NULLS LAST",
+       "format": "table",
+       "editorMode": "code",
+       "rawQuery": true
+      }
+     ],
+     "gridPos": {
+      "x": 0,
+      "y": 5,
+      "w": 24,
+      "h": 9
+     },
+     "id": 30,
+     "options": {
+      "showHeader": true
+     },
+     "fieldConfig": {
+      "defaults": {
+       "unit": "short"
+      },
+      "overrides": []
+     }
+    }
+   ]
+  },
+  {
+   "type": "row",
+   "title": "6 · Red-team attackers (all time)",
+   "collapsed": true,
+   "id": 113,
+   "gridPos": {
+    "x": 0,
+    "y": 5,
+    "w": 24,
+    "h": 1
+   },
+   "panels": [
+    {
+     "type": "table",
+     "title": "Registered attackers",
+     "description": "Trained attackers registered with `python -m deceptron.redteam.register`: what they started from and how many tasks each part of their data holds. Empty until the first attacker is registered. Training curves are in MLflow (experiment red-team).",
+     "datasource": {
+      "type": "grafana-postgresql-datasource",
+      "uid": "pipeline"
+     },
+     "targets": [
+      {
+       "refId": "A",
+       "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "pipeline"
+       },
+       "rawSql": "SELECT m.id AS \"attacker\", m.trainer, m.base, m.parent_id AS \"started from\", m.policy_version AS \"policy\",\n  count(*) FILTER (WHERE t.part = 'pool') AS \"train tasks\", count(*) FILTER (WHERE t.part = 'probe') AS \"probe tasks\",\n  count(*) FILTER (WHERE t.part = 'held') AS \"held-out tasks\", m.config->>'mlflow_run' AS \"MLflow run\", m.created_at AS \"registered\"\nFROM redteam_models m LEFT JOIN redteam_tasks t ON t.attacker_id = m.id\nGROUP BY m.id ORDER BY m.created_at DESC",
+       "format": "table",
+       "editorMode": "code",
+       "rawQuery": true
+      }
+     ],
+     "gridPos": {
+      "x": 0,
+      "y": 6,
+      "w": 24,
+      "h": 7
+     },
+     "id": 31,
      "options": {
       "showHeader": true
      },
