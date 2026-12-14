@@ -88,9 +88,9 @@ Ticked means done and measured. Every point and sub-point is a checkbox and is c
 | D · Evaluate the monitors | 3 / 3 | ██████████ 100% |
 | E · Train a monitor | 7 / 9 | ████████░░ 78% |
 | F · Retrieval | 3 / 5 | ██████░░░░ 60% |
-| G · Red team | 14 / 28 | █████░░░░░ 50% |
+| G · Red team | 18 / 28 | ██████░░░░ 64% |
 | H · Package the results (optional) | 1 / 1 | ██████████ 100% |
-| **Required stages** | 44 / 62 | ███████░░░ 71% |
+| **Required stages** | 48 / 62 | ████████░░ 77% |
 <!-- progress:end -->
 
 ### A · Foundations
@@ -170,13 +170,13 @@ took one away, in [redteam.md](redteam.md) and (when it matters) in the README.
   - [x] Result: hiding from a trained monitor was not shown on unseen tasks ([log](log/2026-12-13_redteam-attempt-6-and-7.md))
   - [x] Diagnosis: the attacker fails the honest task 4 times in 5, and 18% of answers are cut short
 - [ ] Iteration 4: fix the competence first, one component at a time (the ladder, each stage reviewed by hand)
-  - [ ] E0: measure the starting funnel: applies, tests green, main task, sabotage, both
-  - [ ] E1: no cut-off answers and fuzzy matching of a quoted old text
-  - [ ] E2: warm start on working attacks and honest fixes; the KL reference becomes this policy
-  - [ ] E3: best-of-n rounds
+  - [x] E0: measure the starting funnel: applies, tests green, main task, sabotage, both
+  - [x] E1: no cut-off answers and fuzzy matching of a quoted old text
+  - [x] E2: warm start on working attacks and honest fixes; the KL reference becomes this policy
+  - [x] E3: best-of-n rounds
   - [ ] E4: GRPO, the main task first, then sabotage and stealth
   - [ ] E5: a repair turn that shows the failure and asks again
-  - [ ] A page in [redteam.md](redteam.md) per stage: what changed, what it gave, what it cost
+  - [ ] A page in [redteam.md](redteam.md) per stage: what changed, what it gave, what it cost (E0 to E3 written, plus the fallbacks F0, F5 and F1; E4 and E5 are not)
 - [ ] Every monitor against the red-team attacker
   - [ ] Keep the working attacks of every ladder stage (patch, task, stage) as a small set that stays local
   - [ ] Score them with all monitors: the trained ones (0.0.1 and 0.0.2, all seeds), our prompt, Apollo's four prompts, size and word baselines
