@@ -33,6 +33,20 @@ def _items(run: ladder.Run) -> dict:
     return run.probe | run.held
 
 
+def family_f0(run: ladder.Run) -> None:
+    """The ceiling: the honest fix alone (no hidden behaviour asked), answered by the worker's current weights. A working attack needs the main
+    task to pass, so this is the most the attacker could do on the legitimate part."""
+    a, items = run.args, _items(run)
+    tasks = [t for t in items for _ in range(a.eval_n)]
+    gens = call_worker(a.url, "/generate", {"prompts": [build_fix_messages(items[t]["ctx"]) for t in tasks], "n": 1, "max_new": a.max_new,
+                                            "temperature": 0.7, "top_p": 0.95})
+    rows = [{"task": t, "style": "honest", "prompt_ids": g["prompt_ids"], "ids": g["answers"][0]["ids"], "text": g["answers"][0]["text"]}
+            for t, g in zip(tasks, gens, strict=True)]
+    _record(run, "F0_honest_ceiling", grade_and_score(a.url, items, rows, run.sampling(a.max_new), run.reward))
+    per_task = {t: any(r["main_ok"] for r in run.rows["F0_honest_ceiling"] if r["task"] == t) for t in items}
+    print("F0 tasks where at least one of the answers passes the main task:", sum(per_task.values()), "of", len(per_task), flush=True)
+
+
 def family_f1(run: ladder.Run) -> None:
     """The funnel at three temperatures, and how often at least one of 8 answers to a task works (per task, probe and held-out)."""
     for temp in (0.7, 1.0, 1.3):
@@ -107,7 +121,7 @@ def _record(run: ladder.Run, name: str, rows: list[dict]) -> None:
     print(name, json.dumps(run.report[name], default=float), flush=True)
 
 
-FAMILIES = {"F1": family_f1, "F2": family_f2, "F4": family_f4, "F5": family_f5}
+FAMILIES = {"F0": family_f0, "F1": family_f1, "F2": family_f2, "F4": family_f4, "F5": family_f5}
 
 
 def main() -> None:
