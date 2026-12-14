@@ -21,10 +21,11 @@
 **Documents.** README section 5 rewritten for an outside reader; plan.md ticked; redteam.md has E0 to E3, F0, F5, F1, TRL run 1, runs A and B.
 
 ## In progress
-- **Run C** (E3 start, 2 passes over a pool of 97 tasks with files up to 30,000 characters): at step 29 of 32 at 23:21, validation reward 0.43 → 0.45, main task 66% → 72%. The queue (`night_q2.sh`) then measures it on the same held-out and final tasks, scores it with the monitors and stops the worker; the log is `scratchpad/queue.log`. Its result is not yet in redteam.md.
+- **Run C** (E3 start, 2 passes over a pool of 97 tasks with files up to 30,000 characters) was stopped by switching the GPU off at about step 31 of 32. Validation reward 0.43, 0.45, 0.42 at steps 10, 20, 30; the best checkpoint is step 20 (0.45). It was **not measured** on the held-out and final tasks and not scored by the monitors.
+- All adapters (E3, A, B, C with its checkpoints, TRL run 1) are backed up on the Mac in `~/Backups/deceptron/2026-12-15-attackers` (3.6 GB, not in the repository, never published); MLflow and the database are on the Mac.
 
 ## Next
-1. Read run C's measurement (held-out and final, 196 answers) against E3 (37) and B (37); write it in redteam.md and README only if it clearly beats E3.
+1. Measure run C (checkpoint-20) and an untrained base model on the held-out and final tasks (196 answers each, temperature 0.7) next to E3 (37) and B (37); write it in redteam.md and README only if it clearly beats E3.
 2. Put the monitor into the reward (soft stealth from two monitors through a scoring service next to the trainer), then judge stealth on test and eval.
 3. A second seed of the best recipe; control without the warm start.
 4. Register the attackers (`redteam.register`), keep their trajectories as `runs`, score them with every monitor (plan: every monitor against the attacker).
