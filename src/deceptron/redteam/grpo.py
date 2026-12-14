@@ -45,7 +45,7 @@ def call_worker(url: str, path: str, body: dict, timeout: int = 3600):
     for attempt in range(3 if repeat else 1):
         req = urllib.request.Request(url + path, json.dumps(body).encode(), {"Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=900 if repeat else timeout) as resp:
+            with urllib.request.urlopen(req, timeout=1500 if repeat else timeout) as resp:
                 return json.load(resp)
         except TimeoutError:
             if attempt == 2:
