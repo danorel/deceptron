@@ -15,6 +15,7 @@
 | 2026-12-12 21:15 → morning | Planned: one A100 (deceptron) overnight, about 11 h: trained-monitor main run (two base models, three seeds), controls, red-team 0.0.2 | about 11 | about $17 | about $129 |
 | 2026-12-12 21:15 → 2026-12-13 about 10:00 | One A100 (deceptron) all night: trial attacks scored, seed 1, shuffled-label and leave-one-type-out controls, a short red-team run; no API spend | about 13 | about $20 | about $126 (estimate; the Sesterce dashboard is the source) |
 | 2026-12-13 about 10:00 → 23:40 | One A100 (deceptron) all day: the seeds of the trained monitor, the diversity test and red-team attempts 4 to 7, the review page; no API spend | about 13.7 | about $21 | about $105 (estimate; the Sesterce dashboard is the source) |
+| 2026-12-13 23:40 → 2026-12-14 about 23:50 | One A100 (deceptron) all day: the red-team ladder, TRL with vLLM runs A, B and C, measurements and monitor scoring; no API spend | about 24 | about $37 | about $142 |
 
 **Plan from 2026-12-11 20:45 (revised 20:40 after measuring).** One A100 80 GB (priced here at $2.75 per hour; the real rate is $1.54, corrected 2026-12-12) was thought to mean
 about 77 hours of balance; at the real rate it is about 138. Measured speed of task generation: 12 environments at a time, 41 minutes
@@ -33,4 +34,3 @@ include API spend (none today). The overnight plan is capped by what the queue c
 **Machine facts (Sesterce, 2026-12-12).** `deceptron`: 1 x A100 80 GB, $1.54 per hour, created 2026-12-10 12:49, so about 56 hours
 and about $87 in all by 2026-12-12 21:15 (about $38 of it since the balance reported on 2026-12-11 20:45). `support` was the
 same type at the same price. The instance bills while idle.
-
