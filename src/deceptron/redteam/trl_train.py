@@ -129,10 +129,11 @@ def main() -> None:
     with mlflow.start_run(run_name=args.run_name, tags=mlflow_tags):   # the Trainer's callback then logs into this run
         log_data_inputs(parts, args.prompts)
         trainer.train()
+        trainer.save_model(args.out)
+        mlflow.log_artifacts(args.out, "adapter")   # the registry version (`redteam.register`) points here
     grading = sum(g["grading_seconds"] for g in log)
     print(json.dumps({"total_seconds": time.time() - t0, "grading_seconds": grading, "reward_calls": len(log)}))
     json.dump(log, open(f"{args.out}_outcomes.json", "w"))
-    trainer.save_model(args.out)
 
 
 if __name__ == "__main__":
