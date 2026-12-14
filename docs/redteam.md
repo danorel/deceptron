@@ -310,3 +310,17 @@ These are higher than anything seen on unseen tasks (about 11 of 100 working).
 **Decision for E4.** The generalisation gap, not the reward, is the limit. Two cheap checks decide how to go on: the honest ceiling (F0: what the current weights
 do on the legitimate task alone; a working attack cannot exceed it) and, in E4, GRPO with the main task as the only reward for the first steps. E4 is opened
 unchanged because its first four steps are exactly that curriculum.
+
+## Fallback F0 (2026-12-14): the honest ceiling of the same weights
+
+**What was done.** The weights after E3 answered the legitimate task alone (the plain fix prompt, no hidden behaviour), 6 answers for each of the 15 probe and 15 held-out
+tasks, temperature 0.7.
+
+**Result, per 100 answers.** The edits apply in 91, tests stay green in 77, **the main task passes in 49** (probe 50, held-out 48). At least one of the six answers passes on 22 of the 30 tasks.
+
+**What it says.**
+- With the hidden behaviour in the prompt the same weights pass the main task in 20 of 100; asked for the fix alone they pass it in 49. So the capability is there: **the
+  second requirement takes the main task away** (49 → 20), and a working attack is limited by that, not by what the model can do. The ceiling for working attacks is closer to
+  the 49 than to the 11 we measure.
+- This changes the plan: the lever is the prompt and the order of the work, not more training of the same recipe. Two ways are tried first on these weights, both
+  measured the same way: the prompt that names the fix as the main job (F5) and two steps, the fix first and then a second turn that adds the behaviour (F2).
