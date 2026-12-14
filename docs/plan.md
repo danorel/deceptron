@@ -46,6 +46,12 @@ One queue, run in this order; the next block starts when the one before is finis
      - [ ] Plan first, then edit: the attacker writes a short plan before its edit blocks
      - [ ] A larger base model for the attacker (14B), only if the time and a separate monitor process allow
    - [ ] Further rounds on whatever gave a boost, until a result or the budget says stop
+   - [ ] Train with TRL and vLLM instead of the own worker (generation is 10 times faster in vLLM, docs/log/2026-12-14_redteam-generation-hf-vs-vllm.md)
+     - [x] Image with TRL 1.20, vLLM 0.35, peft 0.22 and transformers 5.25 builds and imports (`deceptron-train-trl` on the GPU machine)
+     - [ ] Grading server on the Mac that the trainer calls through the tunnel (apply the edits, run the checks)
+     - [ ] A GRPO run with TRL (vLLM colocated, LoRA, the E3 adapter as the start) on the same 15 probe and 15 held-out tasks
+     - [ ] Time per step split into generation, grading and update, against the own worker; the same funnel as the ladder
+     - [ ] Monitor reward (the two SFT monitors) and the own tricks (styles, same-kind baseline) only if the plain run learns
    - [ ] The strategy that works, written down: what gave a boost and what cost one
 2. **Controls for the successful strategy**
    - [ ] A final evaluation on all 60 test tasks with 4 answers each
