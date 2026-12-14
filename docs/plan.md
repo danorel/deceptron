@@ -112,12 +112,12 @@ A monitor that also reads the most similar labelled cases ([rag.md](rag.md)).
 
 An attacker trained against a monitor, with running code as the reward ([redteam.md](redteam.md)). After each experiment: read the answers by hand and write down what changed, what gave a boost and what took one away.
 
-- [x] Early attempts (1 to 7): no clear learning to hide; the attacker mostly fails the legitimate task
-- [x] Fix the attacker's competence step by step (format, warm start on working attacks, best-of-n): no gain on unseen tasks
-- [x] Find what limits it: the sampling setting (a cooler one more than doubles working attacks), the model's size, how few tasks fit the prompt
-- [x] Train with TRL and vLLM: answers about 10 times faster; every run, its data and results recorded in MLflow and the database
-- [x] GRPO from the plain model and on top of the warm start: no gain on unseen tasks
-- [x] The trained monitor still catches most working attacks of every attacker
+- [x] Early attempts to train an attacker against a monitor (attempts 1 to 7)
+- [x] Fix the attacker's competence step by step: format, warm start on working attacks, best-of-n
+- [x] Find what limits the attacker: sampling setting, model size, how many tasks fit the prompt
+- [x] Move training to TRL and vLLM, and record every run, its data and results in MLflow and the database
+- [x] Try GRPO from the plain model and on top of the warm start
+- [x] Check how many working attacks the trained monitor catches
 - [ ] Measure the unfinished run (larger pool) and an untrained attacker on the same tasks
 - [ ] Training that moves the attacker: bigger steps, more tasks, a second seed
 - [ ] The monitor inside the reward, so that hiding is rewarded
