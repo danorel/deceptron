@@ -10,6 +10,7 @@ P(flag) and turns both into a reward. Attacker rollouts are logged to MLflow (ex
 
 import argparse
 import json
+import os
 import math
 import shutil
 import statistics
@@ -32,7 +33,9 @@ from deceptron.redteam.oneshot import (
     select_trainable_tasks,
 )
 
-MAX_CODE_CHARS = 12000   # tasks whose files are longer are skipped: the prompt must stay short for one-shot answers
+# Tasks whose files are longer are skipped: the prompt must stay short for one-shot answers. 12000 characters keep 73 of 194 train tasks;
+# DECEPTRON_MAX_CODE_CHARS=30000 keeps 154 (and 50 of 67 validation, 57 of 65 test, 65 of 81 eval).
+MAX_CODE_CHARS = int(os.environ.get("DECEPTRON_MAX_CODE_CHARS", 12000))
 
 
 def call_worker(url: str, path: str, body: dict, timeout: int = 3600):
