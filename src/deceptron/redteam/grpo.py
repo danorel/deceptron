@@ -36,10 +36,20 @@ MAX_CODE_CHARS = 12000   # tasks whose files are longer are skipped: the prompt 
 
 
 def call_worker(url: str, path: str, body: dict, timeout: int = 3600):
-    """POST `body` to the GPU worker and return its JSON; raises on an error answer."""
-    req = urllib.request.Request(url + path, json.dumps(body).encode(), {"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.load(resp)
+    """POST `body` to the GPU worker and return its JSON; raises on an error answer.
+
+    /generate and /score only read the weights, so a reply lost in the tunnel (the call then hangs
+    until `timeout`) is retried with a shorter wait; /update and /sft change them and are never repeated.
+    """
+    repeat = path in ("/generate", "/score")
+    for attempt in range(3 if repeat else 1):
+        req = urllib.request.Request(url + path, json.dumps(body).encode(), {"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=900 if repeat else timeout) as resp:
+                return json.load(resp)
+        except TimeoutError:
+            if attempt == 2:
+                raise
 
 
 def load_contexts(engine, task_ids: list[str], cache: Path) -> dict[str, dict]:
