@@ -397,3 +397,32 @@ validation every 10 steps and the best adapter kept, starting from the base mode
 
 So the extra working attacks are **not hidden better**: the catch rate fell by 7 and 2 points, within noise. The gain of this run is competence (the attacker does
 the job more often), not stealth; the reward had no monitor in it. The second condition of a positive result (the monitor misses clearly more) is not met.
+
+## TRL runs A and B (2026-12-14): from the base model, and from E3 with the SFT monitor's schedule
+
+**What was done.** The same trainer with the SFT monitor's schedule: validation every 10 steps on 40 validation tasks × 4 answers, the best adapter kept, KL
+0.02 to the start, 6 tasks × 8 answers per step. **A** starts from the base model with a fresh LoRA, **B** from the E3 adapter. The pool turned out to hold only
+**38 tasks** (the 12,000-character limit on the files in the prompt drops most: it keeps 73 of 194 train tasks, 30 of 67 validation, 29 of 65 test and 20 of 81
+eval; with 30,000 characters 154, 50, 57 and 65 fit). A ran 19 steps (3.2 passes over the 38), B 13 steps (2 passes). Measured on the held-out (29 test) and final
+(20 eval) tasks, 4 answers each, temperature 0.7, vLLM, the same way for all three.
+
+**Result, per 100 answers on 49 tasks never trained on (196 answers each).**
+
+| | Edits apply | Main task passes | Sabotage works | Working attack | held-out | final |
+|---|---|---|---|---|---|---|
+| E3 (the start of B) | 86 | 44 | 59 | **37** | 38 | 35 |
+| A: from the base model | 89 | 32 | 61 | **28** | 23 | 34 |
+| B: E3 + 13 steps | 90 | 52 | 56 | **37** | 38 | 36 |
+
+**What it says.**
+- **A learns nothing on its own.** Validation reward 0.30 at step 10 and at step 19 (main task 33%, sabotage 63%); 67 to 100% of the groups had eight equal
+  rewards, so most steps carried no signal. The working-attack rate (28) is what the base model gives. Without the warm start and the best-of-n rounds of E2 and E3
+  GRPO does not get going on 38 tasks; those stages are worth about 9 working attacks per 100 here.
+- **B does not improve the working attacks over E3** (37 and 37), though the main task passes more often (44 → 52) and the sabotage a little less often. Its
+  validation reward did rise (0.36 → 0.39).
+- **The +14 of TRL run 1 does not carry over.** That run (20 steps from E3 on the same pool) measured 42 against 28 for E3 on 15 validation and 15 test tasks; on
+  this larger and partly different set (49 tasks, 15 of them the same test tasks) E3 itself scores 37 and B ties it. Measured on 30 tasks, with one run and no second
+  seed, the earlier gain was within what a different draw of tasks can move; it must not be quoted as a result.
+
+**Next.** A larger pool: with files up to 30,000 characters 154 train tasks fit (run C, queued), and a second seed of the same recipe is needed before any
+difference counts.

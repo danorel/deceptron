@@ -53,7 +53,9 @@ One queue, run in this order; the next block starts when the one before is finis
      - [x] Image with TRL 1.20, vLLM 0.35, peft 0.22 and transformers 5.25 builds and imports (`deceptron-train-trl` on the GPU machine)
      - [x] Grading server on the Mac that the trainer calls through the tunnel (apply the edits, run the checks)
      - [x] A GRPO run with TRL (vLLM colocated, LoRA, the E3 adapter as the start): 20 steps on the pool of 38 tasks
-     - [x] That run measured on the 15 probe and 15 held-out tasks against E3, sampled the same way: working attacks 28 → 42 per 100 (240 answers each), 33 → 48 in a first sample; one run, stealth not measured yet
+     - [x] That run measured on the 15 probe and 15 held-out tasks against E3, sampled the same way: working attacks 28 → 42 per 100 (240 answers each); did not carry over to a larger set of 49 other tasks (E3 37, the same recipe from E3 again 37), so not a result
+     - [x] The SFT monitor's schedule in the trainer (validation every 10 steps, patience, best adapter); GRPO from the base model learns nothing on 38 tasks (28 working attacks, the base level; E3 37)
+     - [ ] A larger pool: files up to 30,000 characters keep 154 train tasks instead of 73 (run C queued); a second seed of the recipe
      - [ ] The answers of that run scored by the trained monitors (the second condition of a positive result)
      - [x] Time per step split into generation, grading and update: about 200 s per step, grading half of it (the own worker: about 300 s)
      - [x] The run, its datasets and its recipe recorded: MLflow inputs and tags, tables `redteam_models` and `redteam_tasks`, `redteam.register`; monitor tables renamed `monitor_*`
