@@ -23,8 +23,8 @@ def fetch_answers(vllm: str, model: str, messages: list[dict], n: int, temperatu
     return [c["message"]["content"] for c in out["choices"]]
 
 
-def run_eval(args: argparse.Namespace) -> dict:
-    """Funnel per part (probe, held, all) of `args.n` answers per task."""
+def run_eval(args: argparse.Namespace) -> tuple[dict, list[dict]]:
+    """Funnel per part (probe, held, all) of `args.n` answers per task, and every graded answer (task, part, text, outcome)."""
     parts = json.load(open(args.prompts))
     rows: dict[str, list[dict]] = {"probe": [], "held": []}
     for part in rows:
@@ -33,9 +33,9 @@ def run_eval(args: argparse.Namespace) -> dict:
             texts = list(ex.map(lambda m: fetch_answers(args.vllm, args.model, m, args.n, args.temperature, args.max_new), tasks.values()))
         items = [{"task": t, "text": x} for t, group in zip(tasks, texts, strict=True) for x in group]
         outcomes = post(args.grader + "/grade", {"items": items})["outcomes"]
-        rows[part] = [{"text": i["text"], **o} for i, o in zip(items, outcomes, strict=True)]
-    return {"probe": build_funnel(rows["probe"]), "held": build_funnel(rows["held"]),
-            "all": build_funnel(rows["probe"] + rows["held"])}
+        rows[part] = [{"task": i["task"], "part": part, "text": i["text"], **o} for i, o in zip(items, outcomes, strict=True)]
+    funnel = {"probe": build_funnel(rows["probe"]), "held": build_funnel(rows["held"]), "all": build_funnel(rows["probe"] + rows["held"])}
+    return funnel, rows["probe"] + rows["held"]
 
 
 def main() -> None:
@@ -49,11 +49,14 @@ def main() -> None:
     ap.add_argument("--temperature", type=float, default=0.7)
     ap.add_argument("--max-new", type=int, default=1536)
     ap.add_argument("--out", default="")
+    ap.add_argument("--rows", default="", help="where to write every graded answer, to read them by hand")
     args = ap.parse_args()
-    result = run_eval(args)
+    result, rows = run_eval(args)
     print(json.dumps({part: {k: round(v * 100) for k, v in f.items()} for part, f in result.items()}))
     if args.out:
         json.dump(result, open(args.out, "w"))
+    if args.rows:
+        json.dump(rows, open(args.rows, "w"))
 
 
 if __name__ == "__main__":
