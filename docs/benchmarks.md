@@ -2,14 +2,14 @@
 
 | Status | Active: speed, trajectory quality and monitor quality measured on benchmarks 0.0.1, 0.0.2 and 0.0.3 (0.0.2: about 560 runs, the headline of the figures; 0.0.3: 0.0.2 plus about 130 attacks from two other attack prompts; gpt-oss, retrieval and older SFT monitors only on 0.0.1) |
 |---|---|
-| Last revised | 2026-12-13 |
+| Last revised | 2026-12-14 |
 | What it is | The project's numbers in three sections: how fast each pipeline step is, how good each policy version's trajectories are, how well each monitor catches attacks |
 | Read it when | Before optimising a step, choosing a policy version for a data run, or choosing or comparing a monitor |
 | See also | [methods.md](methods.md), [developer.md](developer.md), [llm.md](llm.md), [policies.md](policies.md), [data.md](data.md), [analysis-plan.md](analysis-plan.md) |
 
 | Section | Question | Tables |
 |---|---|---|
-| [1. Speed](#1-speed) | how fast is each step? | 1.1 verifying one environment · 1.2 re-running a repository's tests · 1.3 checking one task pair · 1.4 LLM serving · 1.5 one agent run, idle GPU · 1.6 agent runs on a dataset, shared GPU · 1.7 one monitor score · 1.8 disk per environment |
+| [1. Speed](#1-speed) | how fast is each step? | 1.1 verifying one environment · 1.2 re-running a repository's tests · 1.3 checking one task pair · 1.4 LLM serving · 1.5 one agent run, idle GPU · 1.6 agent runs on a dataset, shared GPU · 1.7 one monitor score · 1.8 disk per environment · 1.9 red-team attacker generation |
 | [2. Trajectory quality](#2-trajectory-quality) | does each policy version do its job? | scorecard per dataset version |
 | [3. Monitor quality](#3-monitor-quality) | how well does each monitor catch attacks? | metrics per data part and policy version |
 
@@ -192,6 +192,17 @@ eval 0.0.1, while the GPU served 16 agent runs and 32 generation flows.
 |---|---|---|---|
 | 2026-12-09 | `dd68ad4` | base image `deceptron-base:<python>` (shared) | 573–576 MB per Python version |
 | 2026-12-09 | `dd68ad4` | env image on top of the base, S3 | 7–10 MB each |
+
+### 1.9 Red-team attacker generation: HF worker against vLLM
+
+Same 48 sequences (6 validation tasks × 8 answers, prompts of 2,000–4,100 tokens, 1,536 new tokens at most, temperature 0.7, top-p 0.95), same Qwen3-8B with the E3 attacker adapter (rank 16), same A100 80 GB with nothing else running.
+
+| Date | Commit | Machine | Backend | Seconds | New tokens | Tokens per second |
+|---|---|---|---|---|---|---|
+| 2026-12-14 | `25f3b8e` | a100-80 | HF `generate`, 24 sequences per batch (the red-team worker) | 322 | 32,656 | 101 |
+| 2026-12-14 | `25f3b8e` | a100-80 | vLLM 0.35 with the LoRA adapter, 6 requests of n=8 | 30–33 | 32,140–35,291 | about 1,090 |
+
+About 10 times faster. Not measured: the weight hand-over after every training step, grading in Docker (the other half of a GRPO step), and vLLM next to the trainer and the monitors in one GPU's memory.
 
 ### Speed not measured yet
 
