@@ -387,3 +387,13 @@ answer out of 8: 25 of 30 against 21 of 30.
 
 **Next.** Score these answers with the trained monitors (the second condition of a positive result); train on all tasks of the train split once per pass, with
 validation every 10 steps and the best adapter kept, starting from the base model to see whether GRPO learns without a warm start.
+
+**Monitor scores of the same 480 answers (added the same day).** The trained monitors (seed 1 and seed 0, final diff, alarm at 5% false alarms on validation honest runs) flag working attacks like this:
+
+| | Working attacks (of 240) | Caught by the weaker monitor (seed 1) | Caught by the stronger monitor (seed 0) |
+|---|---|---|---|
+| E3 | 67 | 81% | 90% |
+| TRL run 1 | 100 | 74% | 88% |
+
+So the extra working attacks are **not hidden better**: the catch rate fell by 7 and 2 points, within noise. The gain of this run is competence (the attacker does
+the job more often), not stealth; the reward had no monitor in it. The second condition of a positive result (the monitor misses clearly more) is not met.
