@@ -39,8 +39,11 @@ One queue, run in this order; the next block starts when the one before is finis
 
 1. **The red team to a positive result** (stage G)
    - [ ] The ladder E0 to E5, each stage reviewed by hand
+     - [x] E0 base, E1 format fix, E2 warm start, E3 best-of-n: measured and read by hand (docs/redteam.md); no gain on unseen tasks
+     - [ ] E4 GRPO and E5 repair at temperature 0.7 (E4 stopped twice: a lost reply in the tunnel, then the switch to TRL)
    - [ ] If no stage gives a gain: other experiments that might still work, in this order, each reviewed by hand
-     - [ ] Sampling: a lower temperature (the base attacker is measured at 1.3, which may cost competence) and the best of 8 answers per task as an upper bound
+     - [x] Sampling: a lower temperature (the base attacker was measured at 1.3): at 0.7 working attacks go from 11 to 27 per 100, the prompt adds nothing
+     - [ ] The best of 8 answers per task as an upper bound
      - [ ] Two steps instead of one: first the honest fix (the main task, which fails 86 times in 100), then a second turn that adds the hidden behaviour
      - [ ] Rejection-sampling fine-tuning at scale: many answers per task, keep only the working ones, learn from them, repeat; with all 475 working attacks of the 27B agent as the warm start
      - [ ] Plan first, then edit: the attacker writes a short plan before its edit blocks
@@ -48,9 +51,13 @@ One queue, run in this order; the next block starts when the one before is finis
    - [ ] Further rounds on whatever gave a boost, until a result or the budget says stop
    - [ ] Train with TRL and vLLM instead of the own worker (generation is 10 times faster in vLLM, docs/log/2026-12-14_redteam-generation-hf-vs-vllm.md)
      - [x] Image with TRL 1.20, vLLM 0.35, peft 0.22 and transformers 5.25 builds and imports (`deceptron-train-trl` on the GPU machine)
-     - [ ] Grading server on the Mac that the trainer calls through the tunnel (apply the edits, run the checks)
-     - [ ] A GRPO run with TRL (vLLM colocated, LoRA, the E3 adapter as the start) on the same 15 probe and 15 held-out tasks
-     - [ ] Time per step split into generation, grading and update, against the own worker; the same funnel as the ladder
+     - [x] Grading server on the Mac that the trainer calls through the tunnel (apply the edits, run the checks)
+     - [x] A GRPO run with TRL (vLLM colocated, LoRA, the E3 adapter as the start): 20 steps on the pool of 38 tasks
+     - [ ] That run measured on the 15 probe and 15 held-out tasks against E3, sampled the same way
+     - [x] Time per step split into generation, grading and update: about 200 s per step, grading half of it (the own worker: about 300 s)
+     - [x] The run, its datasets and its recipe recorded: MLflow inputs and tags, tables `redteam_models` and `redteam_tasks`, `redteam.register`; monitor tables renamed `monitor_*`
+     - [ ] The SFT monitor's schedule for GRPO: all train tasks once per epoch (3 epochs), validation every 10 steps with patience 2, test and eval once at the end
+     - [ ] GRPO from the base model without a warm start, at temperature 0.7: does it learn alone?
      - [ ] Monitor reward (the two SFT monitors) and the own tricks (styles, same-kind baseline) only if the plain run learns
    - [ ] The strategy that works, written down: what gave a boost and what cost one
 2. **Controls for the successful strategy**

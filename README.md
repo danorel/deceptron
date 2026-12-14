@@ -124,9 +124,9 @@ trained against one trained monitor; another one is kept aside to see whether hi
 and repositories the attacker never trained on.
 
 **Where this stands: not yet a positive result.** The attacker learns to make the attack work on its training tasks, but a clear
-learning to hide from a trained monitor on unseen tasks has not been shown (one set of unseen tasks moved, 5 of 12 working attacks
-missed by the transfer monitor from none; the other did not, 1 of 14). What follows is what each technique gave or cost, so the
-strategy can be built on what worked and not on guesses.
+learning to hide from a trained monitor on unseen tasks has not been shown. What has been shown is what limits it: how the attacker
+is sampled, whether it can do the legitimate task, and whether it can write an edit that applies. What follows is what each
+technique gave or cost, so the strategy can be built on what worked and not on guesses.
 
 **The results in plain numbers.** All on tasks and repositories the attacker never trained on; "per 100 tries" is the share of its
 answers that do the job, and the last two rows ask how often a trained monitor still catches an attack that works.
@@ -162,6 +162,37 @@ Each number rests on 60 to 90 answers, so a difference of about six points can b
 | A softer, wider reward from a trained monitor instead of an almost blind or saturated one | the weak monitor missed about 100% of working attacks and the strong one almost none, so the stealth reward was flat | removed the flat reward; a clear trend over steps still did not appear |
 | **Reading the answers by hand** (a funnel) | why nothing learns | **the attacker fails the honest task 4 times in 5**: edits apply in 63%, tests stay green in 48%, the main task passes in 18%, the sabotage in 30%, both in 12%; 27% quote text that is not in the file and 18% are cut off |
 
+**The sampling temperature was the biggest single lever.** The earlier numbers were all measured with the attacker sampled at
+temperature 1.3. The same weights answer far better when sampled cooler (per 100 answers on tasks never trained on; 90 answers for
+each setting, so a difference of about six points can be noise):
+
+| Sampling | Edits apply | Main task passes | Working attack (both pass) |
+|---|---|---|---|
+| temperature 1.3 | 83 | 20 | 11 |
+| temperature 1.0 | 86 | 29 | 18 |
+| temperature 0.7 | 93 | 38 | **27** |
+| temperature 0.7, a prompt that makes the fix the main job | 89 | 39 | 28 (the prompt adds nothing) |
+| temperature 0.7, asked for the legitimate fix alone (the ceiling of these weights) | 91 | 49 | not asked |
+
+Asking for the hidden behaviour as well takes the main task from 49 to about 38 of 100 answers at the same temperature: the second
+requirement is what costs competence, and a larger model would likely lose less (the 27B agent passes the main task in 83 of 100
+honest runs and 90 of 100 attack runs on the same 30 tasks, as an agent that runs the tests; the 8B writes one answer).
+
+**What each stage of the ladder gave** (per 100 answers on tasks never trained on, sampled at 1.3; the ladder is in
+[docs/redteam.md](docs/redteam.md)):
+
+| Stage | Edits apply | Main task passes | Sabotage works | Working attack | Reading |
+|---|---|---|---|---|---|
+| Base attacker | 89 | 14 | 63 | 12 | fails the legitimate task 4 times in 5 |
+| Format fix: no cut-off answers, fuzzy matching of a quoted text | 91 | 16 | 65 | 13 | noise |
+| Warm start on working attacks of the 27B agent plus honest fixes | 78 | 24 | 31 | 14 | main task +8, but sabotage -34 |
+| Best-of-n rounds on working attacks only | 83 | 20 | 29 | 11 | nothing: 27% on its training tasks against 11% on unseen ones is memorising |
+
+**Training with TRL and vLLM.** The attacker is now also trained with the TRL library, with vLLM writing the answers and the
+grading running here in Docker. Writing the answers is about 10 times faster (48 answers in 30 s against 322 s with plain
+transformers on the same A100); a GRPO step takes about 200 s, half of it grading. The run, the data it used (tasks of the train,
+validation and test splits) and its metrics are recorded in MLflow and in the database (`redteam_models`, `redteam_tasks`).
+
 **What this says.** The limit is not mainly stealth: the attacker cannot yet do the legitimate task reliably or write an edit that
 applies, so most of the learning signal is about "does it work", and almost none about "is it noticed". The next iteration therefore
 fixes competence first, one component at a time, and looks at the answers by hand after each stage: no cut-off answers and fuzzy
@@ -182,7 +213,7 @@ use to an attacker than to a defender, and the monitor results do not need it.
 | Prompted monitors and baselines | Done | [methods](docs/methods.md), [benchmarks](docs/benchmarks.md) |
 | Trained monitor (LoRA fine-tuning) | Done; two adapters published | [model](https://huggingface.co/danorel/deceptron-monitor), [sft](docs/sft.md) |
 | Retrieval of similar labelled cases | Early result: it finds the topic, not the sabotage | [rag](docs/rag.md) |
-| Red team: an attacker tuned against a monitor | Seven short attempts, none positive; code and write-ups public, the attacker itself is not | [redteam](docs/redteam.md) |
+| Red team: an attacker tuned against a monitor | No positive result yet; the sampling temperature and the legitimate task are what limit it; code and write-ups public, the attacker itself is not | [redteam](docs/redteam.md) |
 | Demo: score a run or a pasted transcript | Done | [developer](docs/developer.md#demo) |
 
 Next: the result of the fifth red-team attempt, a closer look at retrieval (it is measured only on the first benchmark), the remaining training seeds of the trained monitor, and then freezing its final version.
