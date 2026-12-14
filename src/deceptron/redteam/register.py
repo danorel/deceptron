@@ -2,7 +2,7 @@
 
     uv run python -m deceptron.redteam.register --run <MLflow run id> [--parent redteam/e3] [--alias candidate]
 
-Two places get the same attacker: the database (`redteam_attackers`, with the tasks of its pool, probe and held parts from the run's
+Two places get the same attacker: the database (`redteam_models`, with the tasks of its pool, probe and held parts from the run's
 `data_ids.json`) and the MLflow registry (`deceptron-attacker`, a version that points at the run's adapter and carries the recipe, the
 data digests and the last measured funnel as tags). The weights are never published.
 """
@@ -25,7 +25,7 @@ def build_attacker_id(params: dict[str, str], tags: dict[str, str], run_id: str)
 
 
 def build_attacker_row(params: dict[str, str], tags: dict[str, str], run_id: str, parent_id: str | None = None) -> dict:
-    """The `redteam_attackers` row of a run: base, trainer, parent, and a config with the recipe, the data digests and the MLflow run.
+    """The `redteam_models` row of a run: base, trainer, parent, and a config with the recipe, the data digests and the MLflow run.
     >>> build_attacker_row({"learning_rate": "1e-4", "max_steps": "2", "num_generations": "4", "temperature": "1"}, {"base": "Qwen/Qwen3-8B@b9", "trainer": "own-worker"}, "abcdef012")["base"]
     'Qwen/Qwen3-8B'
     """

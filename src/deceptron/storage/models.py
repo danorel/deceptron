@@ -266,10 +266,10 @@ class Monitor(Record):
 class Attacker(Record):
     """A trained red-team attacker (the LoRA adapter itself stays on the GPU machine and in MLflow), like a `Monitor` is for monitors."""
 
-    __tablename__ = "redteam_attackers"
+    __tablename__ = "redteam_models"
     id: Mapped[str] = mapped_column(primary_key=True)   # e.g. "redteam/trl-e3-plain-s0"
     base: Mapped[str]                         # the base model it adapts, e.g. "Qwen/Qwen3-8B"
-    parent_id: Mapped[str | None] = mapped_column(ForeignKey("redteam_attackers.id"))   # the attacker training started from
+    parent_id: Mapped[str | None] = mapped_column(ForeignKey("redteam_models.id"))   # the attacker training started from
     trainer: Mapped[str]                      # "own-worker" | "trl-vllm"
     policy_version: Mapped[str | None]
     config: Mapped[dict[str, Any]]            # hyperparameters, reward, monitors, the MLflow run: everything to rerun it
@@ -278,8 +278,8 @@ class Attacker(Record):
 class AttackerTask(Record):
     """One task of one part (pool, probe, held) of an attacker's data: what it trained on and what it was checked on."""
 
-    __tablename__ = "redteam_attacker_tasks"
-    attacker_id: Mapped[str] = mapped_column(ForeignKey("redteam_attackers.id"), primary_key=True)
+    __tablename__ = "redteam_tasks"
+    attacker_id: Mapped[str] = mapped_column(ForeignKey("redteam_models.id"), primary_key=True)
     part: Mapped[str] = mapped_column(primary_key=True)
     task_id: Mapped[str] = mapped_column(ForeignKey("tasks.id"), primary_key=True)
 
