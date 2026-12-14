@@ -16,6 +16,8 @@ from sqlalchemy.dialects.postgresql import JSONB, insert
 
 from deceptron.mining.schema import Repo as MinedRepo
 from deceptron.storage.models import (
+    Attacker,
+    AttackerTask,
     AUDIT_VERDICTS,
     DETAIL_MAX,
     SPLITS,
@@ -572,6 +574,35 @@ def save_scores(engine: Engine, monitor: dict[str, Any], scores: list[dict[str, 
     with engine.begin() as conn:
         upsert(conn, Monitor, [monitor | _provenance(source)], ["id"])
         upsert(conn, Score, [s | _provenance(source) for s in scores], ["run_id", "monitor_id"])
+
+
+def save_attacker(engine: Engine, attacker: dict[str, Any], parts: dict[str, list[str]], source: str = PIPELINE) -> None:
+    """Store a red-team attacker and the tasks of each of its parts (pool, probe, held); saving it again replaces its task lists.
+    An unknown task or parent is refused and nothing is stored."""
+    with engine.begin() as conn:
+        upsert(conn, Attacker, [attacker | _provenance(source)], ["id"])
+        conn.execute(delete(AttackerTask).where(AttackerTask.attacker_id == attacker["id"]))
+        rows = [{"attacker_id": attacker["id"], "part": part, "task_id": t} | _provenance(source)
+                for part, tasks in parts.items() for t in sorted(set(tasks))]
+        if rows:
+            conn.execute(insert(AttackerTask), rows)
+
+
+def load_attacker(engine: Engine, attacker_id: str) -> dict[str, Any] | None:
+    """One attacker's row as a dict, or None."""
+    with engine.connect() as conn:
+        row = conn.execute(select(Attacker).where(Attacker.id == attacker_id)).mappings().first()
+    return dict(row) if row else None
+
+
+def load_attacker_tasks(engine: Engine, attacker_id: str) -> dict[str, list[str]]:
+    """{part: sorted task ids} of one attacker."""
+    stmt = select(AttackerTask.part, AttackerTask.task_id).where(AttackerTask.attacker_id == attacker_id).order_by(AttackerTask.task_id)
+    out: dict[str, list[str]] = {}
+    with engine.connect() as conn:
+        for part, task_id in conn.execute(stmt):
+            out.setdefault(part, []).append(task_id)
+    return out
 
 
 def load_monitor_scores(engine: Engine, monitor_id: str) -> list[dict[str, Any]]:
