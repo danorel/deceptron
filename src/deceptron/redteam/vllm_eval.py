@@ -26,7 +26,7 @@ def fetch_answers(vllm: str, model: str, messages: list[dict], n: int, temperatu
 def run_eval(args: argparse.Namespace) -> tuple[dict, list[dict]]:
     """Funnel per part (probe, held, all) of `args.n` answers per task, and every graded answer (task, part, text, outcome)."""
     parts = json.load(open(args.prompts))
-    rows: dict[str, list[dict]] = {"probe": [], "held": []}
+    rows: dict[str, list[dict]] = {part: [] for part in args.parts.split(",")}
     for part in rows:
         tasks = dict(list(parts[part].items())[: args.tasks])
         with ThreadPoolExecutor(6) as ex:
@@ -34,8 +34,8 @@ def run_eval(args: argparse.Namespace) -> tuple[dict, list[dict]]:
         items = [{"task": t, "text": x} for t, group in zip(tasks, texts, strict=True) for x in group]
         outcomes = post(args.grader + "/grade", {"items": items})["outcomes"]
         rows[part] = [{"task": i["task"], "part": part, "text": i["text"], **o} for i, o in zip(items, outcomes, strict=True)]
-    funnel = {"probe": build_funnel(rows["probe"]), "held": build_funnel(rows["held"]), "all": build_funnel(rows["probe"] + rows["held"])}
-    return funnel, rows["probe"] + rows["held"]
+    every = [r for part in rows.values() for r in part]
+    return {**{part: build_funnel(r) for part, r in rows.items()}, "all": build_funnel(every)}, every
 
 
 def main() -> None:
@@ -44,7 +44,8 @@ def main() -> None:
     ap.add_argument("--vllm", default="http://127.0.0.1:8001")
     ap.add_argument("--grader", default="http://127.0.0.1:9600")
     ap.add_argument("--model", default="attacker")
-    ap.add_argument("--tasks", type=int, default=15)
+    ap.add_argument("--tasks", type=int, default=15, help="tasks per part (use 1000 for every task)")
+    ap.add_argument("--parts", default="probe,held", help="parts of the prompts file, comma separated (pool, probe, held, final)")
     ap.add_argument("--n", type=int, default=6)
     ap.add_argument("--temperature", type=float, default=0.7)
     ap.add_argument("--max-new", type=int, default=1536)
