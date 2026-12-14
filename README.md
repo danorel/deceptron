@@ -126,33 +126,31 @@ harder to catch. What we did learn is what stands in the way.
 
 **Main findings**
 
-1. **The attacker is not good enough at the job itself.** Out of 100 answers, only 14 pass the legitimate task and 12 also make the
-   hidden behaviour work. A larger model does far better (the 27B agent that makes our data passes the task in 83 to 90 of 100 runs), so
-   the small model's skill is the first limit, before any question of hiding.
-2. **How the attacker is sampled mattered more than any training step.** The same weights give 11 working attacks per 100 when sampled
-   at temperature 1.3, 18 at 1.0 and 27 at 0.7. All our early numbers used 1.3 and understated what the attacker can do.
-3. **Learning from good examples helps a little; GRPO on top of it did not help.** Measured on 49 unseen tasks at temperature 0.7
-   (196 answers per row):
+1. **The attacker is not good enough at the job itself.** The small model fails the legitimate task most of the time, and so
+   most of what it learns is "make it work", not "make it unnoticed". A larger model does far better, so the small model's skill is
+   the first limit, before any question of hiding.
+2. **How the attacker is sampled mattered more than any training step.** Asked to answer more conservatively (a lower sampling
+   temperature), the very same model produced more than twice as many working attacks. All our early numbers used the wasteful setting
+   and understated what the attacker can do.
+3. **Learning from good examples helps a little; reinforcement learning on top of it did not.** Starting from the plain model,
+   GRPO learns nothing: its answers to one task are nearly identical, so there is nothing to compare. Starting from a model that first
+   learned from a larger model's working attacks, the attacker is better, but more GRPO steps add nothing on new tasks. One early gain
+   did not repeat on a larger set of tasks, so we do not count it.
 
-   | Attacker | Working attacks per 100 |
+   | Working attacks per 100 answers, on unseen tasks | |
    |---|---|
-   | Trained with GRPO from the plain model | 28 |
-   | Warm start on a larger model's working attacks, then its own best answers (stage E3) | **37** |
-   | The same, plus 13 steps of GRPO | **37** |
+   | GRPO from the plain model | 28 |
+   | After learning from a larger model's working attacks | 37 |
+   | The same, plus more GRPO | 37 |
 
-   Starting from the plain model, GRPO learns nothing: its answers to one task are nearly identical, so most groups have no difference
-   to learn from. Starting from the warm-started model, more GRPO steps change the attacker only slightly and the gain is gone on new
-   tasks. A +14 we first saw for one run (on 30 tasks) did not repeat on a larger set, so we do not count it. Differences of about
-   six points can be noise.
-4. **The monitors still catch most attacks.** The trained monitor (version 0.0.2, two training seeds) flags 81 to 94 of 100 working
-   attacks of every attacker we trained. None of them got harder to catch, which is expected: the monitor was not in the reward yet.
-5. **Why training barely moves the attacker (our reading of the metrics).** The model changes very little in 13 to 30 steps (it stays
-   within a hair of where it started), the reward does not yet ask for hiding, and only 38 of our 194 training tasks fit into the
-   prompt (97 with longer files, which did not help in a first run).
+   Differences of about six points can be noise.
+4. **The monitors still catch most attacks.** The trained monitor flags more than 8 in 10 working attacks of every attacker we
+   trained. That is expected: hiding from the monitor was not yet part of the reward.
+5. **Why training barely moves the attacker (our reading).** The model changes very little per run, the reward does not yet ask for
+   hiding, and only a minority of our training tasks fit into the attacker's prompt.
 
-**What worked.** The sampling temperature (finding 2), and the engineering: training with the TRL library and vLLM writes the
-attacker's answers about 10 times faster (48 answers in 30 seconds instead of 322) and every run, its data and its results are
-recorded in MLflow and the database.
+**What worked.** The sampling setting (finding 2), and the engineering: training with the TRL library and vLLM writes the
+attacker's answers about 10 times faster, and every run, its data and its results are recorded in MLflow and the database.
 
 **Next.** Put the monitor into the reward so that hiding is rewarded, take bigger and more frequent training steps, use more training
 tasks, and repeat the best recipe with a second seed before claiming anything.
